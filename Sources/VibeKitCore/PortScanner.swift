@@ -461,8 +461,8 @@ public final class PortScanner: @unchecked Sendable {
 
     /// `npm run dev` rewrites its argv to the title "npm run dev". The title keeps the script's arguments but drops npm's
     /// own options, among them `--workspace` and `--prefix`, which pick another package. The process npm started names
-    /// the package.json its script came from. Only when that is the one in npm's own folder is the run rebuilt, as
-    /// `npm run <script> -- <arguments>`.
+    /// the package.json its script came from. Only when that is the one in npm's own folder, and its argv shows the
+    /// title's arguments unchanged, is the run rebuilt, as `npm run <script> -- <arguments>`.
     static func npmScript(_ chain: [Inspected]) -> LaunchSpec? {
         guard chain.count > 1, let root = chain.first, !root.argvIntact, let dir = root.facts.cwd else { return nil }
         var words = root.title.split(separator: " ").map(String.init)
@@ -481,6 +481,9 @@ public final class PortScanner: @unchecked Sendable {
         let started = chain[1].environment
         guard started.contains("npm_package_json=" + (dir as NSString).appendingPathComponent("package.json")),
               started.contains("npm_lifecycle_event=" + script) else { return nil }
+        // The title joins arguments with spaces, so `--config 'my config.json'` reads as three words. Rebuild only
+        // when the process npm started ends with the same words, one argument each.
+        guard words.isEmpty || chain[1].facts.argv.suffix(words.count).elementsEqual(words) else { return nil }
         let command = (["npm", "run", script] + (words.isEmpty ? [] : ["--"] + words)).joined(separator: " ")
         guard Self.isReplayableTitle(command) else { return nil }
         return LaunchSpec(executable: "/bin/sh", arguments: [command], directory: dir,

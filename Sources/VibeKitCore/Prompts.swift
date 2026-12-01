@@ -125,9 +125,24 @@ public enum PromptLibrary {
         var url = link
         for _ in 0..<32 {
             guard let target = try? FileManager.default.destinationOfSymbolicLink(atPath: url.path) else { break }
-            url = URL(fileURLWithPath: target, relativeTo: url.deletingLastPathComponent()).standardizedFileURL
+            // Plain path strings: resolving a relative URL removes `..` as text, before any link is followed.
+            let next = target.hasPrefix("/") ? target : (url.deletingLastPathComponent().path as NSString).appendingPathComponent(target)
+            // The folder part is resolved on disk, so `..` after a linked folder goes up from where that folder really
+            // is. The file itself may not exist yet.
+            let name = (next as NSString).lastPathComponent
+            if name != "..", name != ".", let folder = realPath((next as NSString).deletingLastPathComponent) {
+                url = URL(fileURLWithPath: folder).appendingPathComponent(name)
+            } else {
+                url = URL(fileURLWithPath: next).standardizedFileURL
+            }
         }
         return url
+    }
+
+    private static func realPath(_ path: String) -> String? {
+        guard let resolved = realpath(path, nil) else { return nil }
+        defer { free(resolved) }
+        return String(cString: resolved)
     }
 
     public static func save(_ prompts: [Prompt], to link: URL) throws {

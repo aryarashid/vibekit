@@ -135,7 +135,13 @@ struct RunnerTests {
         #expect(spec.directory == "/Users/dev/code/app")
         // Arguments for the script stay the script's, after `--`, rather than becoming npm options.
         let withArgs = process(10, node, ["npm run dev --port 3001"])
-        #expect(PortScanner.launchSpec(for: [withArgs, vite])?.arguments == ["npm run dev -- --port 3001"])
+        let viteWithArgs = process(12, node, vite.facts.argv + ["--port", "3001"], env: scriptEnv)
+        #expect(PortScanner.launchSpec(for: [withArgs, viteWithArgs])?.arguments == ["npm run dev -- --port 3001"])
+        // The title joins arguments with spaces, so `--config 'my config.json'` cannot be told apart from two arguments.
+        // Unless the process below shows the same arguments, restart runs that process instead.
+        let spaced = process(10, node, ["npm run dev --config my config.json"])
+        let viteSpaced = process(12, node, vite.facts.argv + ["--config", "my config.json"], env: scriptEnv)
+        #expect(PortScanner.launchSpec(for: [spaced, viteSpaced])?.arguments == viteSpaced.facts.argv)
         // A title that is not an npm script still falls back to the intact process.
         let next = process(10, node, ["next-server (v15.1.0)"])
         #expect(PortScanner.launchSpec(for: [next, vite])?.arguments == vite.facts.argv)
