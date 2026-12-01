@@ -55,10 +55,16 @@ public enum LibProc {
 
     /// Process start time as a wall clock date.
     public static func startDate(_ pid: pid_t) -> Date? {
+        parentAndStart(pid)?.start
+    }
+
+    /// The parent and the start time, read in one call so both describe the same process even if `pid` is reused.
+    static func parentAndStart(_ pid: pid_t) -> (ppid: pid_t, start: Date)? {
         var info = proc_bsdinfo()
         let size = Int32(MemoryLayout<proc_bsdinfo>.size)
         guard proc_pidinfo(pid, PROC_PIDTBSDINFO, 0, &info, size) == size else { return nil }
-        return Date(timeIntervalSince1970: TimeInterval(info.pbi_start_tvsec) + TimeInterval(info.pbi_start_tvusec) / 1_000_000)
+        let start = Date(timeIntervalSince1970: TimeInterval(info.pbi_start_tvsec) + TimeInterval(info.pbi_start_tvusec) / 1_000_000)
+        return (pid_t(info.pbi_ppid), start)
     }
 
     // MARK: Sockets
@@ -181,6 +187,14 @@ public enum LibProc {
         for _ in 0..<max(argc, 0) {
             guard let arg = readString() else { break }
             argv.append(arg)
+        }
+        // A runtime that rewrote its title (node's `process.title`) leaves the rest of the old argv as NUL padding
+        // before the environment. Only skip it then: with an intact argv, an empty string here is the end of an empty
+        // environment, and what follows it is Apple's startup metadata, not environment.
+        let rewritten = argv.count > 1 ? argv.dropFirst().allSatisfy(\.isEmpty)
+            : argv.first.map { $0.contains(" ") && $0 != executable } ?? false
+        if rewritten {
+            while index < bytes.count, bytes[index] == 0 { index += 1 }
         }
         var environment: [String] = []
         while let entry = readString(), !entry.isEmpty {

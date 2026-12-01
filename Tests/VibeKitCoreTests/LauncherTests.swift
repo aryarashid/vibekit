@@ -108,3 +108,22 @@ struct RunnerTests {
         #expect(!PortScanner.isWatchMode(["node", "--watch-preserve-output-only-is-not-a-flag", "x.js"]))
     }
 }
+
+@Suite("Process trees")
+struct ProcessTreeTests {
+    @Test func aReusedPIDIsNotTakenForAChild() {
+        let t0 = Date(timeIntervalSince1970: 1_000)
+        let table: [pid_t: (ppid: pid_t, start: Date)] = [
+            100: (1, t0),
+            101: (100, t0.addingTimeInterval(1)),
+            102: (101, t0.addingTimeInterval(2)),
+            // An old process whose parent PID happens to be 100's: 100 was reused after it started.
+            200: (100, t0.addingTimeInterval(-50)),
+            300: (1, t0.addingTimeInterval(3)),
+        ]
+        let tree = ProcessControl.tree(of: 100, table: table)
+        #expect(tree.map(\.pid) == [100, 101, 102])
+        #expect(tree.map(\.start) == [t0, t0.addingTimeInterval(1), t0.addingTimeInterval(2)])
+        #expect(ProcessControl.tree(of: 999, table: table).isEmpty)
+    }
+}

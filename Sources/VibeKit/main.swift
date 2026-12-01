@@ -39,7 +39,7 @@ do {
         DistributedNotificationCenter.default().postNotificationName(
             AppDelegate.toggleNotification, object: nil, userInfo: info, deliverImmediately: true)
     case .bench(let seconds, let open): Bench.run(seconds: seconds, panelOpen: open)
-    case .snapshot(let path): Snapshot.render(to: path)
+    case .snapshot(let path): try Snapshot.render(to: path)
     case .app:
         // Running bare `vibekit` through a CLI symlink leaves Bundle.main pointing at the symlink folder,
         // breaking Info.plist, Sparkle updates, and bundled helpers. Hand off to the real .app bundle instead.

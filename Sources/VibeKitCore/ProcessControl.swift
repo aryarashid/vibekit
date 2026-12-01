@@ -43,9 +43,31 @@ public enum ProcessControl {
     static func identities(of root: pid_t, started: Date) -> [Identity] {
         func isRoot() -> Bool { LibProc.startDate(root).map { abs($0.timeIntervalSince(started)) < 0.001 } ?? false }
         guard isRoot() else { return [] }
-        let tree = PortScanner.processTree(of: root).compactMap { pid in LibProc.startDate(pid).map { Identity(pid: pid, start: $0) } }
+        // Parent and start time come from one read per process. Reading the tree first and start times after would
+        // let a child that exits in between hand its PID, and its place in the tree, to an unrelated new process.
+        var table: [pid_t: (ppid: pid_t, start: Date)] = [:]
+        for pid in LibProc.userPids() { table[pid] = LibProc.parentAndStart(pid) }
+        let tree = tree(of: root, table: table)
         // Check again: if the root was replaced while the table was read, the tree belongs to someone else.
         return isRoot() ? tree : []
+    }
+
+    /// `root` and its descendants in `table`. A child that started before its parent is a reused PID, not a child.
+    static func tree(of root: pid_t, table: [pid_t: (ppid: pid_t, start: Date)]) -> [Identity] {
+        var children: [pid_t: [pid_t]] = [:]
+        for (pid, entry) in table where pid != root { children[entry.ppid, default: []].append(pid) }
+        guard let rootEntry = table[root] else { return [] }
+        var result = [Identity(pid: root, start: rootEntry.start)]
+        var index = 0
+        while index < result.count {
+            let parent = result[index]
+            for child in children[parent.pid] ?? [] {
+                guard let entry = table[child], entry.start >= parent.start else { continue }
+                result.append(Identity(pid: child, start: entry.start))
+            }
+            index += 1
+        }
+        return result
     }
 
     /// True for a live process. Zombies count as dead.

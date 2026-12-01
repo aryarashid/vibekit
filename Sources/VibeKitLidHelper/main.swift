@@ -18,8 +18,7 @@ guard let system = HelperSystem(environment: ProcessInfo.processInfo.environment
 let arguments = Array(ProcessInfo.processInfo.arguments.dropFirst())
 
 if arguments == ["--off"] {
-    _ = system.perform(.disableSleep(false))
-    exit(0)
+    exit(system.clearSleepFlag() ? 0 : 1)
 } else if arguments.count == 2, arguments[0] == "--tick" {
     var engine = LidSleepEngine(state: HelperSystem.loadState(arguments[1]))
     let status = engine.tick(system.readInputs(), perform: system.perform, log: system.log)

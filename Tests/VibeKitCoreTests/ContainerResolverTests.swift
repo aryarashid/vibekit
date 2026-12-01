@@ -51,9 +51,9 @@ private let sampleJSON = """
 ]
 """
 
-private func runtime(_ ports: [UInt16], framework: Framework = .orbstack) -> Server {
+private func runtime(_ ports: [UInt16], framework: Framework = .orbstack, id: String = "runtime") -> Server {
     var server = Server(
-        id: "runtime", pid: 700, rootPid: 690, listenerPids: [700], startDate: Date(timeIntervalSince1970: 1_000),
+        id: id, pid: 700, rootPid: 690, listenerPids: [700], startDate: Date(timeIntervalSince1970: 1_000),
         ports: ports.map { PortBinding(port: $0, address: "*", isIPv6: false) }, framework: framework, project: nil,
         processName: "OrbStack Helper", executable: "/Applications/OrbStack.app/Contents/MacOS/OrbStack Helper",
         command: "OrbStack Helper", directory: nil, launch: nil, launcher: "launchd")
@@ -131,6 +131,11 @@ struct ContainerResolverTests {
 
         // Resolving twice changes nothing more.
         #expect(ContainerResolver.resolve(servers: all, containers: try containers()).map(\.id) == all.map(\.id))
+
+        // Two runtimes on the same port number: the container shows once, never twice under one ID.
+        let docker = runtime([5433], framework: .docker, id: "docker")
+        let both = ContainerResolver.resolve(servers: [runtime([5433]), docker], containers: try containers())
+        #expect(both.map(\.id) == ["container-8dfafdbc3a40", "docker"])
     }
 
     @Test func resolveWithoutARuntimeOpensNoSocket() {
@@ -198,6 +203,39 @@ struct ContainerResolverTests {
         #expect(ContainerResolver.parseResponse(Data("HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n-1\r\n[]\r\n0\r\n\r\n".utf8)) == nil)
         #expect(ContainerResolver.parseResponse(Data("HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n2\r\n[]XX0\r\n\r\n".utf8)) == nil)
         #expect(ContainerResolver.parseResponse(Data("HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n2\r\n[]\r\n".utf8)) == nil)
+        // The largest Int as a chunk size used to overflow `size + 2` and trap.
+        #expect(ContainerResolver.parseResponse(Data("HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n7fffffffffffffff\r\n[]\r\n0\r\n\r\n".utf8)) == nil)
+    }
+
+    /// OrbStack answering with no containers must not hide Docker Desktop's.
+    @Test func asksEveryRuntime() throws {
+        let home = "/tmp/vk-\(UUID().uuidString.prefix(6))"
+        defer { try? FileManager.default.removeItem(atPath: home) }
+        let orb = home + "/.orbstack/run/docker.sock", docker = home + "/.docker/run/docker.sock"
+        for path in [orb, docker] {
+            try FileManager.default.createDirectory(atPath: (path as NSString).deletingLastPathComponent, withIntermediateDirectories: true)
+        }
+        let empty = try FakeEngine(path: orb, response: "HTTP/1.0 200 OK\r\n\r\n[]")
+        defer { empty.stop() }
+        let full = try FakeEngine(path: docker, response: "HTTP/1.0 200 OK\r\n\r\n\(sampleJSON)")
+        defer { full.stop() }
+        let containers = try #require(ContainerResolver.fetchContainers(home: home, timeout: 1))
+        #expect(containers.contains { $0.names == ["/shop-db-1"] })
+    }
+
+    @Test func mergesRuntimesAndSkipsLinkedSockets() throws {
+        let a = DockerContainer(id: "a", names: ["/a"], image: "redis", ports: [])
+        let b = DockerContainer(id: "b", names: ["/b"], image: "postgres", ports: [])
+        #expect(ContainerResolver.merge([nil, nil]) == nil)
+        #expect(ContainerResolver.merge([[], nil]) == [])
+        #expect(ContainerResolver.merge([[a], [a, b]]) == [a, b])
+
+        let folder = "/tmp/vk-\(UUID().uuidString.prefix(6))"
+        try FileManager.default.createDirectory(atPath: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(atPath: folder) }
+        FileManager.default.createFile(atPath: folder + "/real.sock", contents: nil)
+        try FileManager.default.createSymbolicLink(atPath: folder + "/link.sock", withDestinationPath: folder + "/real.sock")
+        #expect(ContainerResolver.uniqueSockets([folder + "/real.sock", folder + "/link.sock"]) == [folder + "/real.sock"])
     }
 
     @Test func remappedWebUIPortGetsHTTPAndCanOpenInBrowser() throws {

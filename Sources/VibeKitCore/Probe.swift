@@ -50,12 +50,16 @@ public enum Probe {
             var data = Data()
             let isHTML = (http.value(forHTTPHeaderField: "Content-Type") ?? "").localizedCaseInsensitiveContains("html")
             if isHTML {
-                for try await byte in bytes {
-                    data.append(byte)
-                    if data.count >= 128 * 1024 { break }
-                    // Stop as soon as the title has arrived.
-                    if byte == UInt8(ascii: ">"), data.count > 16, data.suffix(8) == Data("</title>".utf8) { break }
-                }
+                // The status line has already arrived. A body that stalls, such as an error page streamed by a server
+                // that then hangs, must not turn a known 500 into no answer at all.
+                do {
+                    for try await byte in bytes {
+                        data.append(byte)
+                        if data.count >= 128 * 1024 { break }
+                        // Stop as soon as the title has arrived.
+                        if byte == UInt8(ascii: ">"), data.count > 16, data.suffix(8) == Data("</title>".utf8) { break }
+                    }
+                } catch {}
             }
             bytes.task.cancel()
             return .success(PageInfo(status: http.statusCode, title: isHTML ? title(in: data) : nil, isSecure: scheme == "https"))

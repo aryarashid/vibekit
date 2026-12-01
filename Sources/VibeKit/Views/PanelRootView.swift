@@ -379,7 +379,7 @@ struct ServerListPage: View {
                 let port = portCheck.port, free = portCheck.free
                 Text(free ? "Port \(String(port)) is free" : "Port \(String(port)) is taken")
                     .font(.system(size: 13, weight: .semibold))
-                Text(free ? "Nothing is listening on it." : "Another user or a system service holds it, so Vibe Kit can't show or stop it.")
+                Text(free ? "Nothing is listening on it." : "Another user or a system service holds it, so Vibe\u{00A0}Kit can't show or stop it.")
                     .font(Theme.metaFont)
                     .foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)
@@ -402,8 +402,14 @@ struct ServerListPage: View {
         }
         .frame(maxWidth: .infinity)
         .padding(.vertical, 26)
-        // Checked again each time this shows, so a port freed after you typed it reads as free.
-        .onAppear { portCheck = queriedPort.map { ($0, Network.isPortFree($0)) } }
+        // Checked while this shows, so a port freed, or taken by a listener Vibe Kit cannot see, after you typed it
+        // reads right. Nothing in the list changes in either case, so this view stays up and has to look again itself.
+        .task(id: queriedPort) {
+            while !Task.isCancelled {
+                portCheck = queriedPort.map { ($0, Network.isPortFree($0)) }
+                try? await Task.sleep(for: .seconds(2))
+            }
+        }
     }
 
     // MARK: Footer

@@ -34,6 +34,23 @@ struct ProbeServerTests {
         #expect(page?.isSecure == false)
     }
 
+    @Test func anErrorPageThatStallsStillReportsItsStatus() async throws {
+        let (server, port) = try await serve("""
+        import sys, time, http.server
+        class H(http.server.BaseHTTPRequestHandler):
+            protocol_version = "HTTP/1.1"
+            def do_GET(self):
+                self.send_response(500); self.send_header("Content-Type", "text/html"); self.send_header("Content-Length", "100000")
+                self.end_headers(); self.wfile.write(b"<html><head>"); self.wfile.flush(); time.sleep(30)
+            def log_message(self, *a): pass
+        http.server.HTTPServer(("127.0.0.1", int(sys.argv[1])), H).serve_forever()
+        """)
+        defer { server.terminate() }
+        let page = await Probe.page(host: "127.0.0.1", port: port)
+        #expect(page?.status == 500)
+        #expect(page?.title == nil)
+    }
+
     @Test func anHTTPSOnlyServerWithADevelopmentCertificateAnswers() async throws {
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent("vk-tls-\(UUID())")
         defer { try? FileManager.default.removeItem(at: dir) }
