@@ -11,6 +11,14 @@ private func facts(_ executable: String, _ argv: [String], cwd: String? = "/User
 
 @Suite("Classifier")
 struct ClassifierTests {
+    /// `wrangler dev` serves from workerd, a native binary inside the wrangler package.
+    @Test func nativeWorkerdIsWrangler() {
+        let workerd = facts("/Users/dev/code/app/node_modules/@cloudflare/workerd-darwin-arm64/bin/workerd",
+                            ["/Users/dev/code/app/node_modules/@cloudflare/workerd-darwin-arm64/bin/workerd", "serve", "--binary",
+                             "--experimental", "--socket-addr=entry=localhost:8787"])
+        #expect(classifier.classify(workerd) == .wrangler)
+    }
+
     @Test func viteFromNodeModules() {
         let f = facts("/opt/homebrew/bin/node", ["node", "/Users/dev/code/app/node_modules/.bin/vite", "--port", "5173"])
         #expect(classifier.classify(f) == .vite)

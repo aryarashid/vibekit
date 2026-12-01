@@ -257,8 +257,9 @@ public final class PortScanner: @unchecked Sendable {
         }
 
         while current.ppid > 1, table[current.ppid] != nil, chain.count < 8, let parent = inspect(current.ppid) {
-            // Something that runs several servers (turbo, concurrently) is not part of this one.
-            if runsAnotherServer(parent.pid, besides: current.pid) { break }
+            // Something that runs several servers (turbo, concurrently) is not part of this one. Wrangler's CLI is one
+            // server made of several listeners: its proxy, and a workerd for the worker and one for its internals.
+            if !Self.isWranglerCLI(parent.facts.argv), runsAnotherServer(parent.pid, besides: current.pid) { break }
             // Vibe Kit started this process, so it is the top of the unit even if it is a shell.
             if parent.ppid == ownPid {
                 chain.insert(parent, at: 0)
@@ -303,7 +304,7 @@ public final class PortScanner: @unchecked Sendable {
         "nest", "storybook", "vite-node", "dotenv", "cross-env", "env-cmd",
     ]
 
-    private func isRunner(_ p: Inspected, child: Inspected) -> Bool {
+    func isRunner(_ p: Inspected, child: Inspected) -> Bool {
         let exe = p.exeName.lowercased()
         if Self.runnerNames.contains(exe) { return true }
         if exe == "node" || exe == "bun" {
@@ -317,6 +318,8 @@ public final class PortScanner: @unchecked Sendable {
                 let name = ((arg as NSString).lastPathComponent as NSString).deletingPathExtension.lowercased()
                 if Self.jsRunnerScripts.contains(name) { return true }
                 if arg.contains("/node_modules/") && arg.contains("/bin/") { return true }
+                // `wrangler dev` runs its bundled CLI, which starts workerd.
+                if Self.isWranglerCLI(p.facts.argv) { return true }
             }
             return false
         }
@@ -327,6 +330,11 @@ public final class PortScanner: @unchecked Sendable {
             return Self.isPythonReloader(parent: p.facts.argv, child: child.facts.argv)
         }
         return false
+    }
+
+    /// `node .../wrangler/wrangler-dist/cli.js dev`, the process `wrangler dev` runs.
+    static func isWranglerCLI(_ argv: [String]) -> Bool {
+        argv.dropFirst().prefix(3).contains { $0.contains("/wrangler/wrangler-dist/") }
     }
 
     /// True for `node --watch app.js`, `node --watch-path=src app.js` and `bun --watch run dev`. Only options
@@ -387,7 +395,7 @@ public final class PortScanner: @unchecked Sendable {
         // another copy on Restart would collide with it on the same port and data folder.
         let launchdManaged = Self.isLaunchdManaged(ppid: unit.root.ppid, environment: unit.root.environment)
             && (framework.category == .database || framework.category == .service)
-        let launch = framework.category == .other || launchdManaged ? nil : launchSpec(for: unit.chain)
+        let launch = framework.category == .other || launchdManaged ? nil : Self.launchSpec(for: unit.chain)
         let ports = Self.orderedPorts(sortedListeners.flatMap(\.1), hints: unit.chain.flatMap(\.facts.argv),
                                       preferred: framework.preferredPorts)
         let launcher = framework.category == .other ? nil : launcher(above: unit.root, table: table)
@@ -437,16 +445,17 @@ public final class PortScanner: @unchecked Sendable {
         return project
     }
 
-    /// The process to run again on restart: the topmost one in the chain whose argv is still exact.
-    private func launchSpec(for chain: [Inspected]) -> LaunchSpec? {
-        if let exact = chain.first(where: \.argvIntact), let dir = exact.facts.cwd {
-            return LaunchSpec(executable: exact.facts.executable, arguments: exact.facts.argv, directory: dir,
-                              viaShell: false, environment: Self.cleaned(exact.environment))
+    /// The process to run again on restart: the top of the chain, so a script runner's own steps (`predev`) run again.
+    /// When Node rewrote its argv into a title such as "npm run dev", that title is replayed through a shell if it reads
+    /// as a command. Otherwise it is the topmost process below whose argv is still exact.
+    static func launchSpec(for chain: [Inspected]) -> LaunchSpec? {
+        if let root = chain.first, !root.argvIntact, let dir = root.facts.cwd, Self.isReplayableTitle(root.title) {
+            return LaunchSpec(executable: "/bin/sh", arguments: [root.title], directory: dir,
+                              viaShell: true, environment: Self.cleaned(root.environment))
         }
-        // Node rewrote argv into a title such as "npm run dev". Replay it through a shell only when it reads as a command.
-        guard let root = chain.first, let dir = root.facts.cwd, Self.isReplayableTitle(root.title) else { return nil }
-        return LaunchSpec(executable: "/bin/sh", arguments: [root.title], directory: dir,
-                          viaShell: true, environment: Self.cleaned(root.environment))
+        guard let exact = chain.first(where: \.argvIntact), let dir = exact.facts.cwd else { return nil }
+        return LaunchSpec(executable: exact.facts.executable, arguments: exact.facts.argv, directory: dir,
+                          viaShell: false, environment: Self.cleaned(exact.environment))
     }
 
     /// A title such as "pnpm run dev" can be run again through `sh -c`. One such as "next-server (v15.1.0)"
@@ -472,6 +481,7 @@ public final class PortScanner: @unchecked Sendable {
     }
 
     /// One entry per port: the one named in argv first, then the framework's web UI ports in its order, then ascending.
+    /// A debugger port (`--inspect`, or 9229 by default) goes last: it answers only WebSocket requests.
     /// When a port is bound on several addresses, all interfaces wins, then localhost, so the URL reaches it.
     static func orderedPorts(_ bindings: [PortBinding], hints: [String], preferred: [UInt16] = []) -> [PortBinding] {
         func reach(_ binding: PortBinding) -> Int {
@@ -481,6 +491,12 @@ public final class PortScanner: @unchecked Sendable {
         for binding in bindings {
             if let existing = byPort[binding.port], reach(existing) >= reach(binding) { continue }
             byPort[binding.port] = binding
+        }
+        var inspectors: Set<UInt16> = [9229]
+        for (i, arg) in hints.enumerated() where arg.hasPrefix("--inspect") {
+            let value = arg.contains("=") ? arg.split(separator: "=", maxSplits: 1).last.map(String.init)
+                : arg == "--inspect-port" && i + 1 < hints.count ? hints[i + 1] : nil
+            if let value, let port = UInt16(value.split(separator: ":").last ?? "") { inspectors.insert(port) }
         }
         var hinted: UInt16?
         for (i, arg) in hints.enumerated() {
@@ -492,8 +508,8 @@ public final class PortScanner: @unchecked Sendable {
                 break
             }
         }
-        func rank(_ port: UInt16) -> (Int, Int, UInt16) {
-            (port == hinted ? 0 : 1, preferred.firstIndex(of: port) ?? preferred.count, port)
+        func rank(_ port: UInt16) -> (Int, Int, Int, UInt16) {
+            (port == hinted ? 0 : 1, inspectors.contains(port) ? 1 : 0, preferred.firstIndex(of: port) ?? preferred.count, port)
         }
         return byPort.values.sorted { rank($0.port) < rank($1.port) }
     }

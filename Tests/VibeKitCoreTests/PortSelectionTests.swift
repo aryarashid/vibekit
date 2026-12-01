@@ -34,6 +34,18 @@ struct PortSelectionTests {
         #expect(PortScanner.orderedPorts([v4(5174), v4(5173)], hints: []).map(\.port) == [5173, 5174])
     }
 
+    /// A debugger port answers only WebSocket requests, so it is never the page to open.
+    @Test func anInspectorPortIsNeverThePage() {
+        let named = PortScanner.orderedPorts([v4(43183), v4(43184)], hints: ["node", "--inspect=127.0.0.1:43183", "server.js"])
+        #expect(named.map(\.port) == [43184, 43183])
+        let separate = PortScanner.orderedPorts([v4(4000), v4(4001)], hints: ["node", "--inspect-port", "4000", "server.js"])
+        #expect(separate.map(\.port) == [4001, 4000])
+        // workerd under `wrangler dev` holds the default inspector port, 9229, below a higher app port.
+        #expect(PortScanner.orderedPorts([v4(9229), v4(43185)], hints: ["workerd", "serve"]).map(\.port) == [43185, 9229])
+        // A debugger the argv names as the app port still comes first.
+        #expect(PortScanner.orderedPorts([v4(9229), v4(43185)], hints: ["x", "--port", "9229"]).map(\.port) == [9229, 43185])
+    }
+
     @Test func frameworksDeclareTheirWebUIs() {
         #expect(Framework.mailpit.preferredPorts == [8025])
         #expect(Framework.minio.preferredPorts == [9001, 9000])

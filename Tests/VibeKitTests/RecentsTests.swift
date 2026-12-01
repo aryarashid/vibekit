@@ -16,6 +16,25 @@ final class RecentsTests: XCTestCase {
         XCTAssertTrue(ServerStore.isWorthRemembering(reason: .exited, lifetime: 3, managed: true))
     }
 
+    /// Two copies of one command on different ports (`PORT=3001 npm start`). Stopping one must not hide it from
+    /// Recently Stopped just because the other copy is still running.
+    func testAnotherCopyStillRunningIsNotTheStoppedOneBack() {
+        let spec = LaunchSpec(executable: "/usr/bin/env", arguments: ["node", "server.js"], directory: "/Users/dev/app",
+                              viaShell: false, environment: nil)
+        func server(_ id: String, port: UInt16) -> Server {
+            Server(id: id, pid: 1, rootPid: 1, listenerPids: [1], startDate: Date(), ports: [PortBinding(port: port, address: "127.0.0.1", isIPv6: false)],
+                   framework: .node, project: nil, processName: "node", executable: "/usr/bin/node", command: "node server.js",
+                   directory: "/Users/dev/app", launch: spec)
+        }
+        let recent = RecentServer(title: "app", frameworkName: "Node.js", frameworkColor: nil, port: 3001, branch: nil,
+                                  launch: spec, stoppedAt: Date())
+        let survivor = server("survivor", port: 3000)
+        XCTAssertTrue(ServerStore.returned([recent], running: [survivor], previousIDs: ["survivor", "stopped"]).isEmpty)
+        // The same command started again is new since the last scan, so it is the stopped one back.
+        XCTAssertEqual(ServerStore.returned([recent], running: [survivor, server("again", port: 3001)],
+                                            previousIDs: ["survivor"]), [recent.id])
+    }
+
     func testRowsSayHowTheyStoppedInWholeUnits() {
         let now = Date(timeIntervalSince1970: 100_000)
         func label(_ reason: StopReason?, _ secondsAgo: TimeInterval) -> String {

@@ -107,6 +107,36 @@ struct RunnerTests {
         #expect(!PortScanner.isWatchMode(["node", "server.js"]))
         #expect(!PortScanner.isWatchMode(["node", "--watch-preserve-output-only-is-not-a-flag", "x.js"]))
     }
+
+    private func process(_ pid: pid_t, _ executable: String, _ argv: [String], env: [String] = ["PATH=/usr/bin:/bin"]) -> PortScanner.Inspected {
+        PortScanner.Inspected(pid: pid, ppid: pid - 1, start: Date(), facts: ProcessFacts(comm: (executable as NSString).lastPathComponent,
+                              executable: executable, argv: argv, cwd: "/Users/dev/code/app"), environment: env)
+    }
+
+    /// `wrangler dev` runs its CLI as `node .../wrangler/wrangler-dist/cli.js`, which starts workerd.
+    @Test func wranglersCLIRunsItsWorker() {
+        let node = "/Users/dev/.nvm/versions/node/v22/bin/node"
+        let cli = process(20, node, [node, "--no-warnings", "/Users/dev/.nvm/versions/node/v22/lib/node_modules/wrangler/wrangler-dist/cli.js", "dev"])
+        let workerd = process(21, "/Users/dev/.nvm/versions/node/v22/lib/node_modules/wrangler/node_modules/@cloudflare/workerd-darwin-arm64/bin/workerd",
+                              ["workerd", "serve", "--binary"])
+        #expect(PortScanner().isRunner(cli, child: workerd))
+    }
+
+    /// `npm run dev` rewrites its argv into a title. Restart replays that, so `predev` and other npm hooks run again,
+    /// rather than the intact `vite` below it.
+    @Test func restartReplaysTheScriptNotTheServerBelowIt() throws {
+        let node = "/opt/homebrew/bin/node"
+        let npm = process(10, node, ["npm run dev"], env: ["PATH=/opt/homebrew/bin:/usr/bin:/bin", "HOME=/Users/dev"])
+        let shell = process(11, "/bin/sh", ["sh", "-c", "vite"])
+        let vite = process(12, node, [node, "/Users/dev/code/app/node_modules/.bin/vite"])
+        let spec = try #require(PortScanner.launchSpec(for: [npm, shell, vite]))
+        #expect(spec.viaShell)
+        #expect(spec.arguments == ["npm run dev"])
+        #expect(spec.directory == "/Users/dev/code/app")
+        // A title that is not a command still falls back to the intact process.
+        let next = process(10, node, ["next-server (v15.1.0)"])
+        #expect(PortScanner.launchSpec(for: [next, vite])?.arguments == vite.facts.argv)
+    }
 }
 
 @Suite("Process trees")
