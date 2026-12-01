@@ -502,20 +502,21 @@ public final class PortScanner: @unchecked Sendable {
             byPort[binding.port] = binding
         }
         // Node's debugger runs only with --inspect, --inspect-brk or --inspect-wait, on 9229 unless they or
-        // --inspect-port name another port. workerd's --inspector-addr runs one on its own.
+        // --inspect-port (or its alias --debug-port) name another port. workerd's --inspector-addr runs one on its own.
         func port(_ value: String) -> UInt16? { UInt16(value.split(separator: ":").last ?? "") }
         let enabling = ["--inspect", "--inspect-brk", "--inspect-wait"]
+        let setting = ["--inspect-port", "--debug-port"]
         var nodeInspector = false
         var nodePort: UInt16?
         var inspectors: Set<UInt16> = []
-        for (i, arg) in hints.enumerated() where arg.hasPrefix("--inspect") {
+        for (i, arg) in hints.enumerated() where arg.hasPrefix("--inspect") || arg.hasPrefix("--debug-port") {
             let name = String(arg.prefix { $0 != "=" })
             let value = arg.contains("=") ? String(arg.drop { $0 != "=" }.dropFirst())
-                : name == "--inspect-port" && i + 1 < hints.count ? hints[i + 1] : nil
+                : setting.contains(name) && i + 1 < hints.count ? hints[i + 1] : nil
             if enabling.contains(name) {
                 nodeInspector = true
                 if let value, let p = port(value) { nodePort = p }
-            } else if name == "--inspect-port", let value, let p = port(value) {
+            } else if setting.contains(name), let value, let p = port(value) {
                 nodePort = p  // As in Node, the last port named wins.
             } else if name == "--inspector-addr", let value, let p = port(value) {
                 inspectors.insert(p)

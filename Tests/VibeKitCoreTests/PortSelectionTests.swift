@@ -43,6 +43,11 @@ struct PortSelectionTests {
         // The last port named wins, as in Node.
         let moved = PortScanner.orderedPorts([v4(43183), v4(43184)], hints: ["node", "--inspect=127.0.0.1:43183", "--inspect-port=43184", "s.js"])
         #expect(moved.map(\.port) == [43183, 43184])
+        // --debug-port is Node's alias for --inspect-port.
+        let alias = PortScanner.orderedPorts([v4(43183), v4(43184)], hints: ["node", "--inspect=127.0.0.1:43183", "--debug-port=43184", "s.js"])
+        #expect(alias.map(\.port) == [43183, 43184])
+        let aliasSeparate = PortScanner.orderedPorts([v4(4000), v4(4001)], hints: ["node", "--inspect", "--debug-port", "4000", "s.js"])
+        #expect(aliasSeparate.map(\.port) == [4001, 4000])
         // --inspect-port alone only sets the port for a debugger that is not running, so the app may use it.
         let unused = PortScanner.orderedPorts([v4(43183), v4(43184)], hints: ["node", "--inspect-port=43183", "server.js"])
         #expect(unused.map(\.port) == [43183, 43184])
