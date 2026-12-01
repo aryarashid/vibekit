@@ -119,9 +119,35 @@ public enum PromptLibrary {
         return entries.contains { $0.id == nil }
     }
 
+    /// Where a symlink chain ends, even when its last target does not exist yet. `resolvingSymlinksInPath()` gives
+    /// back a dangling link unchanged, and an atomic write there would replace the link with a plain file.
+    public static func destination(of link: URL) -> URL {
+        var url = link
+        for _ in 0..<32 {
+            guard let target = try? FileManager.default.destinationOfSymbolicLink(atPath: url.path) else { break }
+            // Plain path strings: resolving a relative URL removes `..` as text, before any link is followed.
+            let next = target.hasPrefix("/") ? target : (url.deletingLastPathComponent().path as NSString).appendingPathComponent(target)
+            // The folder part is resolved on disk, so `..` after a linked folder goes up from where that folder really
+            // is. The file itself may not exist yet.
+            let name = (next as NSString).lastPathComponent
+            if name != "..", name != ".", let folder = realPath((next as NSString).deletingLastPathComponent) {
+                url = URL(fileURLWithPath: folder).appendingPathComponent(name)
+            } else {
+                url = URL(fileURLWithPath: next).standardizedFileURL
+            }
+        }
+        return url
+    }
+
+    private static func realPath(_ path: String) -> String? {
+        guard let resolved = realpath(path, nil) else { return nil }
+        defer { free(resolved) }
+        return String(cString: resolved)
+    }
+
     public static func save(_ prompts: [Prompt], to link: URL) throws {
         // A prompts.json kept in a dotfiles repo is often a symlink. Write to its target, so the link survives.
-        let url = link.resolvingSymlinksInPath()
+        let url = destination(of: link)
         try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
         let encoder = JSONEncoder()
         encoder.dateEncodingStrategy = .iso8601

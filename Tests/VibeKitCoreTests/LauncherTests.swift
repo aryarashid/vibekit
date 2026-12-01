@@ -107,6 +107,48 @@ struct RunnerTests {
         #expect(!PortScanner.isWatchMode(["node", "server.js"]))
         #expect(!PortScanner.isWatchMode(["node", "--watch-preserve-output-only-is-not-a-flag", "x.js"]))
     }
+
+    private func process(_ pid: pid_t, _ executable: String, _ argv: [String], env: [String] = ["PATH=/usr/bin:/bin"]) -> PortScanner.Inspected {
+        PortScanner.Inspected(pid: pid, ppid: pid - 1, start: Date(), facts: ProcessFacts(comm: (executable as NSString).lastPathComponent,
+                              executable: executable, argv: argv, cwd: "/Users/dev/code/app"), environment: env)
+    }
+
+    /// `wrangler dev` runs its CLI as `node .../wrangler/wrangler-dist/cli.js`, which starts workerd.
+    @Test func wranglersCLIRunsItsWorker() {
+        let node = "/Users/dev/.nvm/versions/node/v22/bin/node"
+        let cli = process(20, node, [node, "--no-warnings", "/Users/dev/.nvm/versions/node/v22/lib/node_modules/wrangler/wrangler-dist/cli.js", "dev"])
+        let workerd = process(21, "/Users/dev/.nvm/versions/node/v22/lib/node_modules/wrangler/node_modules/@cloudflare/workerd-darwin-arm64/bin/workerd",
+                              ["workerd", "serve", "--binary"])
+        #expect(PortScanner().isRunner(cli, child: workerd))
+    }
+
+    /// Wrangler's CLI holds a proxy port and leads the unit. The workerd grouped under it also holds the debugger on
+    /// 9229, set through its config rather than argv, and names the worker's socket as "entry". Its argv counts too, so
+    /// the worker's port wins without a `--port` flag (the port set in wrangler.toml).
+    @Test func aGroupedWorkerNamesTheAppPort() {
+        let node = "/Users/dev/.nvm/versions/node/v22/bin/node"
+        let cli = process(20, node, [node, "/Users/dev/.nvm/versions/node/v22/lib/node_modules/wrangler/wrangler-dist/cli.js", "dev"])
+        let workerd = process(21, "/Users/dev/.nvm/versions/node/v22/lib/node_modules/wrangler/node_modules/@cloudflare/workerd-darwin-arm64/bin/workerd",
+                              ["workerd", "serve", "--binary", "--socket-addr=entry=localhost:43185", "--external-addr=loopback=127.0.0.1:61066"])
+        let hints = PortScanner.portHints(chain: [cli], listeners: [cli, workerd])
+        let ports = [9229, 43185, 61066].map { PortBinding(port: $0, address: "127.0.0.1", isIPv6: false) }
+        #expect(PortScanner.orderedPorts(ports, argvs: hints).first?.port == 43185)
+        // The CLI's argv alone names no port.
+        #expect(PortScanner.orderedPorts(ports, hints: cli.facts.argv).first?.port == 9229)
+    }
+
+    /// `npm run dev` rewrites its argv into a title that drops npm's own options and argument boundaries. Restart runs
+    /// the exact process below it, and replays the title only when nothing below is exact.
+    @Test func restartRunsTheExactProcessBelowARewrittenTitle() throws {
+        let node = "/opt/homebrew/bin/node"
+        let npm = process(10, node, ["npm run dev"])
+        let vite = process(12, node, [node, "/Users/dev/code/app/node_modules/.bin/vite", "--config", "my config.json"])
+        #expect(PortScanner.launchSpec(for: [npm, vite])?.arguments == vite.facts.argv)
+        let next = process(12, node, ["next-server (v15.1.0)"])
+        let spec = try #require(PortScanner.launchSpec(for: [npm, next]))
+        #expect(spec.viaShell)
+        #expect(spec.arguments == ["npm run dev"])
+    }
 }
 
 @Suite("Process trees")

@@ -59,6 +59,8 @@ public struct Classifier: Sendable {
         if process.isRuntime(["php"]) {
             return process.names.contains("artisan") ? .laravel : devOrTool(.php, facts)
         }
+        // `wrangler dev` serves from workerd, a native binary inside the wrangler package.
+        if process.exe == "workerd" { return .wrangler }
         if process.exe == "hugo" { return .hugo }
         if process.exe == "trunk" { return .trunk }
         if process.exe == "beam.smp" {

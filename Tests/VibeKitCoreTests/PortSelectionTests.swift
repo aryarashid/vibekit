@@ -34,6 +34,54 @@ struct PortSelectionTests {
         #expect(PortScanner.orderedPorts([v4(5174), v4(5173)], hints: []).map(\.port) == [5173, 5174])
     }
 
+    /// A debugger port answers only WebSocket requests, so it is never the page to open.
+    @Test func anInspectorPortIsNeverThePage() {
+        let named = PortScanner.orderedPorts([v4(43183), v4(43184)], hints: ["node", "--inspect=127.0.0.1:43183", "server.js"])
+        #expect(named.map(\.port) == [43184, 43183])
+        let separate = PortScanner.orderedPorts([v4(4000), v4(4001)], hints: ["node", "--inspect-brk", "--inspect-port", "4000", "server.js"])
+        #expect(separate.map(\.port) == [4001, 4000])
+        // The last port named wins, as in Node.
+        let moved = PortScanner.orderedPorts([v4(43183), v4(43184)], hints: ["node", "--inspect=127.0.0.1:43183", "--inspect-port=43184", "s.js"])
+        #expect(moved.map(\.port) == [43183, 43184])
+        // --debug-port is Node's alias for --inspect-port.
+        let alias = PortScanner.orderedPorts([v4(43183), v4(43184)], hints: ["node", "--inspect=127.0.0.1:43183", "--debug-port=43184", "s.js"])
+        #expect(alias.map(\.port) == [43183, 43184])
+        let aliasSeparate = PortScanner.orderedPorts([v4(4000), v4(4001)], hints: ["node", "--inspect", "--debug-port", "4000", "s.js"])
+        #expect(aliasSeparate.map(\.port) == [4001, 4000])
+        // Flags after the script name are the app's own arguments, not Node's.
+        let appArgs = PortScanner.orderedPorts([v4(43183), v4(43184), v4(43185)],
+                                               hints: ["node", "--inspect=43184", "server.js", "--inspect-port=43183"])
+        #expect(appArgs.map(\.port) == [43183, 43185, 43184])
+        #expect(PortScanner.orderedPorts([v4(9229), v4(10000)], hints: ["node", "server.js", "--inspect"]).map(\.port) == [9229, 10000])
+        // --no-inspect turns the debugger off until a later flag turns it back on.
+        let off = PortScanner.orderedPorts([v4(43183), v4(43184)], hints: ["node", "--inspect=127.0.0.1:43183", "--no-inspect", "server.js"])
+        #expect(off.map(\.port) == [43183, 43184])
+        let backOn = PortScanner.orderedPorts([v4(43183), v4(43184)],
+                                              hints: ["node", "--inspect=127.0.0.1:43183", "--no-inspect", "--inspect-wait", "server.js"])
+        #expect(backOn.map(\.port) == [43184, 43183])
+        // An inline script (-e, -p) is an option's value, not the script name, so later options still count.
+        let inline = PortScanner.orderedPorts([v4(43184), v4(43185)],
+                                              hints: ["node", "--inspect=127.0.0.1:43184", "-e", "serve()", "--inspect-port=43185"])
+        #expect(inline.map(\.port) == [43184, 43185])
+        #expect(PortScanner.orderedPorts([v4(9229), v4(9300)], hints: ["node", "--env-file", ".env", "--inspect", "server.js"])
+            .map(\.port) == [9300, 9229])
+        #expect(PortScanner.orderedPorts([v4(9229), v4(9300)], hints: ["node", "-r", "dotenv/config", "--inspect", "server.js"])
+            .map(\.port) == [9300, 9229])
+        #expect(PortScanner.orderedPorts([v4(9229), v4(9300)], hints: ["/opt/homebrew/bin/deno", "run", "--inspect", "main.ts"])
+            .map(\.port) == [9300, 9229])
+        // --inspect-port alone only sets the port for a debugger that is not running, so the app may use it.
+        let unused = PortScanner.orderedPorts([v4(43183), v4(43184)], hints: ["node", "--inspect-port=43183", "server.js"])
+        #expect(unused.map(\.port) == [43183, 43184])
+        // workerd under `wrangler dev` holds its inspector on 9229, below a higher app port.
+        #expect(PortScanner.orderedPorts([v4(9229), v4(43185)], hints: ["workerd", "serve", "--inspector-addr=localhost:9229"])
+            .map(\.port) == [43185, 9229])
+        #expect(PortScanner.orderedPorts([v4(9229), v4(9300)], hints: ["node", "--inspect", "server.js"]).map(\.port) == [9300, 9229])
+        // An app that serves on 9229 with no debugger in argv keeps it as its page.
+        #expect(PortScanner.orderedPorts([v4(9229), v4(10000)], hints: ["node", "server.js"]).map(\.port) == [9229, 10000])
+        // A debugger the argv names as the app port still comes first.
+        #expect(PortScanner.orderedPorts([v4(9229), v4(43185)], hints: ["x", "--port", "9229"]).map(\.port) == [9229, 43185])
+    }
+
     @Test func frameworksDeclareTheirWebUIs() {
         #expect(Framework.mailpit.preferredPorts == [8025])
         #expect(Framework.minio.preferredPorts == [9001, 9000])

@@ -257,8 +257,9 @@ public final class PortScanner: @unchecked Sendable {
         }
 
         while current.ppid > 1, table[current.ppid] != nil, chain.count < 8, let parent = inspect(current.ppid) {
-            // Something that runs several servers (turbo, concurrently) is not part of this one.
-            if runsAnotherServer(parent.pid, besides: current.pid) { break }
+            // Something that runs several servers (turbo, concurrently) is not part of this one. Wrangler's CLI is one
+            // server made of several listeners: its proxy, and a workerd for the worker and one for its internals.
+            if !Self.isWranglerCLI(parent.facts.argv), runsAnotherServer(parent.pid, besides: current.pid) { break }
             // Vibe Kit started this process, so it is the top of the unit even if it is a shell.
             if parent.ppid == ownPid {
                 chain.insert(parent, at: 0)
@@ -303,7 +304,7 @@ public final class PortScanner: @unchecked Sendable {
         "nest", "storybook", "vite-node", "dotenv", "cross-env", "env-cmd",
     ]
 
-    private func isRunner(_ p: Inspected, child: Inspected) -> Bool {
+    func isRunner(_ p: Inspected, child: Inspected) -> Bool {
         let exe = p.exeName.lowercased()
         if Self.runnerNames.contains(exe) { return true }
         if exe == "node" || exe == "bun" {
@@ -317,6 +318,8 @@ public final class PortScanner: @unchecked Sendable {
                 let name = ((arg as NSString).lastPathComponent as NSString).deletingPathExtension.lowercased()
                 if Self.jsRunnerScripts.contains(name) { return true }
                 if arg.contains("/node_modules/") && arg.contains("/bin/") { return true }
+                // `wrangler dev` runs its bundled CLI, which starts workerd.
+                if Self.isWranglerCLI(p.facts.argv) { return true }
             }
             return false
         }
@@ -327,6 +330,11 @@ public final class PortScanner: @unchecked Sendable {
             return Self.isPythonReloader(parent: p.facts.argv, child: child.facts.argv)
         }
         return false
+    }
+
+    /// `node .../wrangler/wrangler-dist/cli.js dev`, the process `wrangler dev` runs.
+    static func isWranglerCLI(_ argv: [String]) -> Bool {
+        argv.dropFirst().prefix(3).contains { $0.contains("/wrangler/wrangler-dist/") }
     }
 
     /// True for `node --watch app.js`, `node --watch-path=src app.js` and `bun --watch run dev`. Only options
@@ -387,8 +395,8 @@ public final class PortScanner: @unchecked Sendable {
         // another copy on Restart would collide with it on the same port and data folder.
         let launchdManaged = Self.isLaunchdManaged(ppid: unit.root.ppid, environment: unit.root.environment)
             && (framework.category == .database || framework.category == .service)
-        let launch = framework.category == .other || launchdManaged ? nil : launchSpec(for: unit.chain)
-        let ports = Self.orderedPorts(sortedListeners.flatMap(\.1), hints: unit.chain.flatMap(\.facts.argv),
+        let launch = framework.category == .other || launchdManaged ? nil : Self.launchSpec(for: unit.chain)
+        let ports = Self.orderedPorts(sortedListeners.flatMap(\.1), argvs: Self.portHints(chain: unit.chain, listeners: sortedListeners.map(\.0)),
                                       preferred: framework.preferredPorts)
         let launcher = framework.category == .other ? nil : launcher(above: unit.root, table: table)
         let projectDir = classifier.projectDirectory(primary.facts, framework: framework)
@@ -437,8 +445,10 @@ public final class PortScanner: @unchecked Sendable {
         return project
     }
 
-    /// The process to run again on restart: the topmost one in the chain whose argv is still exact.
-    private func launchSpec(for chain: [Inspected]) -> LaunchSpec? {
+    /// The process to run again on restart: the topmost one in the chain whose argv is still exact. A rewritten title
+    /// such as "npm run dev" loses npm's own options (`--workspace`, `--ignore-scripts`) and argument boundaries, so it
+    /// is replayed only when nothing below it is exact.
+    static func launchSpec(for chain: [Inspected]) -> LaunchSpec? {
         if let exact = chain.first(where: \.argvIntact), let dir = exact.facts.cwd {
             return LaunchSpec(executable: exact.facts.executable, arguments: exact.facts.argv, directory: dir,
                               viaShell: false, environment: Self.cleaned(exact.environment))
@@ -471,9 +481,93 @@ public final class PortScanner: @unchecked Sendable {
         }
     }
 
-    /// One entry per port: the one named in argv first, then the framework's web UI ports in its order, then ascending.
-    /// When a port is bound on several addresses, all interfaces wins, then localhost, so the URL reaches it.
+    /// The argv that names a unit's ports, one entry per process: its launch chain first, then every listener grouped
+    /// into it, such as the workerd whose `--socket-addr=entry=` names the worker's port below Wrangler's own proxy.
+    static func portHints(chain: [Inspected], listeners: [Inspected]) -> [[String]] {
+        let inChain = Set(chain.map(\.pid))
+        return chain.map(\.facts.argv) + listeners.filter { !inChain.contains($0.pid) }.map(\.facts.argv)
+    }
+
+    /// Node options that take a value (from `node --help`, Node 22). Each also accepts it as the next argument.
+    static let nodeValuedOptions: [String] = [
+        "-e", "--eval", "-p", "--print", "-r", "--require", "-C", "--conditions", "--import", "--loader",
+        "--experimental-loader", "--input-type", "--title", "--env-file", "--env-file-if-exists", "--watch-path",
+        "--watch-kill-signal", "--run", "--allow-fs-read", "--allow-fs-write", "--build-snapshot-config",
+        "--cpu-prof-dir", "--cpu-prof-interval", "--cpu-prof-name", "--heap-prof-dir", "--heap-prof-interval",
+        "--heap-prof-name", "--heapsnapshot-near-heap-limit", "--heapsnapshot-signal", "--diagnostic-dir",
+        "--disable-proto", "--disable-warning", "--dns-result-order", "--experimental-config-file",
+        "--experimental-default-type", "--experimental-sea-config", "--experimental-test-isolation", "--icu-data-dir",
+        "--inspect-publish-uid", "--localstorage-file", "--max-http-header-size", "--max-old-space-size-percentage",
+        "--network-family-autoselection-attempt-timeout", "--openssl-config", "--redirect-warnings",
+        "--report-directory", "--report-dir", "--report-filename", "--report-signal", "--secure-heap",
+        "--secure-heap-min", "--snapshot-blob", "--test-concurrency", "--test-coverage-branches",
+        "--test-coverage-exclude", "--test-coverage-functions", "--test-coverage-include", "--test-coverage-lines",
+        "--test-name-pattern", "--test-reporter", "--test-reporter-destination", "--test-shard", "--test-skip-pattern",
+        "--test-timeout", "--tls-cipher-list", "--tls-keylog", "--trace-event-categories", "--trace-event-file-pattern",
+        "--trace-require-module", "--unhandled-rejections", "--use-largepages", "--v8-pool-size",
+    ]
+
+    /// Ports a debugger listens on, read from each process's own options. Node's debugger runs only with `--inspect`,
+    /// `--inspect-brk` or `--inspect-wait`, on 9229 unless they or `--inspect-port` (alias `--debug-port`) name another
+    /// port; the last port named wins. Those flags count only before the script name or `--`, since what follows is
+    /// the app's own arguments. Bun reads them the same way, and Deno after its subcommand. workerd's
+    /// `--inspector-addr` runs a debugger on its own.
+    static func inspectorPorts(_ argvs: [[String]]) -> Set<UInt16> {
+        func port(_ value: String) -> UInt16? { UInt16(value.split(separator: ":").last ?? "") }
+        let enabling = ["--inspect", "--inspect-brk", "--inspect-wait"]
+        let setting = ["--inspect-port", "--debug-port"]
+        // Runtime options whose value may be the next argument, so it is not taken for the script name: every option
+        // `node --help` lists with a value, plus Deno's -c, --config and --import-map.
+        let valued = Set(setting + Self.nodeValuedOptions + ["-c", "--config", "--import-map"])
+        var inspectors: Set<UInt16> = []
+        for argv in argvs {
+            guard let exe = argv.first?.split(separator: "/").last.map(String.init) else { continue }
+            if exe == "workerd" {
+                for arg in argv where arg.hasPrefix("--inspector-addr=") {
+                    if let p = port(String(arg.dropFirst(17))) { inspectors.insert(p) }
+                }
+                continue
+            }
+            guard exe.hasPrefix("node") || exe == "bun" || exe == "deno" else { continue }
+            var options = argv.dropFirst()
+            if exe == "deno", let first = options.first, !first.hasPrefix("-") { options = options.dropFirst() }
+            var enabled = false
+            var nodePort: UInt16?
+            var i = options.startIndex
+            while i < options.endIndex {
+                let arg = options[i]
+                guard arg.hasPrefix("-"), arg != "--" else { break }
+                let name = String(arg.prefix { $0 != "=" })
+                var value: String?
+                if arg.contains("=") {
+                    value = String(arg.drop { $0 != "=" }.dropFirst())
+                } else if valued.contains(name), i + 1 < options.endIndex {
+                    i += 1
+                    value = options[i]
+                }
+                if enabling.contains(name) {
+                    enabled = true
+                    if let value, let p = port(value) { nodePort = p }
+                } else if setting.contains(name), let value, let p = port(value) {
+                    nodePort = p
+                } else if name == "--no-inspect" {
+                    enabled = false  // Until a later --inspect, --inspect-brk or --inspect-wait, as in Node.
+                }
+                i += 1
+            }
+            if enabled { inspectors.insert(nodePort ?? 9229) }
+        }
+        return inspectors
+    }
+
     static func orderedPorts(_ bindings: [PortBinding], hints: [String], preferred: [UInt16] = []) -> [PortBinding] {
+        orderedPorts(bindings, argvs: [hints], preferred: preferred)
+    }
+
+    /// One entry per port: the one named in argv first, then the framework's web UI ports in its order, then ascending.
+    /// A debugger port (`inspectorPorts`) goes last: it answers only WebSocket requests.
+    /// When a port is bound on several addresses, all interfaces wins, then localhost, so the URL reaches it.
+    static func orderedPorts(_ bindings: [PortBinding], argvs: [[String]], preferred: [UInt16] = []) -> [PortBinding] {
         func reach(_ binding: PortBinding) -> Int {
             binding.isWildcard ? (binding.acceptsIPv4 ? 4 : 3) : binding.isLocalhost ? 2 : binding.isLoopback ? 1 : 0
         }
@@ -482,18 +576,22 @@ public final class PortScanner: @unchecked Sendable {
             if let existing = byPort[binding.port], reach(existing) >= reach(binding) { continue }
             byPort[binding.port] = binding
         }
+        let inspectors = inspectorPorts(argvs)
+        let hints = argvs.flatMap { $0 }
         var hinted: UInt16?
         for (i, arg) in hints.enumerated() {
             var value: String?
             if ["--port", "-p", "--http-port", "--listen"].contains(arg), i + 1 < hints.count { value = hints[i + 1] }
             else if arg.hasPrefix("--port=") { value = String(arg.dropFirst(7)) }
+            // workerd under `wrangler dev`: the socket named "entry" serves the worker.
+            else if arg.hasPrefix("--socket-addr=entry=") { value = String(arg.dropFirst(20)) }
             if let value, let port = UInt16(value.split(separator: ":").last ?? ""), byPort[port] != nil {
                 hinted = port
                 break
             }
         }
-        func rank(_ port: UInt16) -> (Int, Int, UInt16) {
-            (port == hinted ? 0 : 1, preferred.firstIndex(of: port) ?? preferred.count, port)
+        func rank(_ port: UInt16) -> (Int, Int, Int, UInt16) {
+            (port == hinted ? 0 : 1, inspectors.contains(port) ? 1 : 0, preferred.firstIndex(of: port) ?? preferred.count, port)
         }
         return byPort.values.sorted { rank($0.port) < rank($1.port) }
     }

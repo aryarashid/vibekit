@@ -233,20 +233,23 @@ struct ListCommand {
         return try Self.tail(log, lines: lines)
     }
 
-    /// Work backwards in blocks until the requested suffix is complete, even for a very large log.
-    static func tail(_ url: URL, lines: Int) throws -> String {
+    /// Work backwards in blocks until the requested suffix is complete, even for a very large log. It reads at most
+    /// `maxBytes`, so a log with few line breaks cannot pull the whole file into memory. A line cut short starts with "…".
+    static func tail(_ url: URL, lines: Int, maxBytes: Int = 1 << 20) throws -> String {
         let handle = try FileHandle(forReadingFrom: url)
         defer { try? handle.close() }
-        guard lines > 0 else { return "" }
+        guard lines > 0, maxBytes > 0 else { return "" }
         var offset = try handle.seekToEnd()
         var blocks: [Data] = []
         var breaks = 0
-        while offset > 0, breaks <= lines {
-            let length = Int(min(offset, 16 * 1024))
+        var read = 0
+        while offset > 0, breaks <= lines, read < maxBytes {
+            let length = Int(min(offset, UInt64(min(16 * 1024, maxBytes - read))))
             offset -= UInt64(length)
             try handle.seek(toOffset: offset)
             let block = try handle.read(upToCount: length) ?? Data()
             breaks += block.filter { $0 == 10 }.count
+            read += length
             blocks.append(block)
         }
         var data = Data()
@@ -254,8 +257,11 @@ struct ListCommand {
         guard !data.isEmpty else { return "" }
         let endsInNewline = data.last == 10
         if endsInNewline { data.removeLast() }
-        let suffix = data.split(separator: 10, omittingEmptySubsequences: false).suffix(lines).joined(separator: [10])
-        let raw = String(decoding: Data(suffix), as: UTF8.self) + (endsInNewline ? "\n" : "")
+        let segments = data.split(separator: 10, omittingEmptySubsequences: false)
+        let suffix = segments.suffix(lines).joined(separator: [10])
+        // Stopped by the budget before the start of the file, and the oldest line kept is the one cut short.
+        let clipped = offset > 0 && segments.count <= lines
+        let raw = (clipped ? "…" : "") + String(decoding: Data(suffix), as: UTF8.self) + (endsInNewline ? "\n" : "")
         var plain = ANSI.parse(raw).map(\.text).joined()
         if !endsInNewline, plain.hasSuffix("\n") { plain.removeLast() }
         return plain

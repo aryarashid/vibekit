@@ -257,6 +257,19 @@ final class ServerStore {
         scanNow()
     }
 
+    /// The recently stopped servers that are running again, by id. One is back when its command starts again, or when
+    /// the same project folder holds its port again, for example after a restart with other flags or from another
+    /// working directory. Only a server new since the last scan counts by its command: another copy of the same command
+    /// that kept running (`PORT=3001 npm start` beside `npm start`) is not the stopped one back.
+    static func returned(_ recents: [RecentServer], running: [Server], previousIDs: Set<String>) -> Set<String> {
+        let commands = Set(running.filter { !previousIDs.contains($0.id) }.compactMap { $0.launch?.signature })
+        return Set(recents.filter { recent in
+            if commands.contains(recent.id) { return true }
+            guard let folder = recent.projectFolder else { return false }
+            return running.contains { $0.holds(port: recent.port, inFolder: folder) }
+        }.map(\.id))
+    }
+
     private func apply(_ scanned: [Server]) {
         guard !isDemo else { return }
         // Restarts from the CLI can publish logs while the panel is running.
@@ -278,14 +291,9 @@ final class ServerStore {
         }
         // A stopped server is back when its command runs again, or when the same project folder holds its port
         // again, for example after a restart with other flags or from another working directory.
-        let running = Set(sorted.compactMap { $0.launch?.signature })
-        func isBack(_ recent: RecentServer) -> Bool {
-            if running.contains(recent.id) { return true }
-            guard let folder = recent.projectFolder else { return false }
-            return sorted.contains { $0.holds(port: recent.port, inFolder: folder) }
-        }
-        if recents.contains(where: isBack) {
-            recents.removeAll(where: isBack)
+        let back = Self.returned(recents, running: sorted, previousIDs: Set(previous.map(\.id)))
+        if !back.isEmpty {
+            recents.removeAll { back.contains($0.id) }
             saveRecents()
         }
 

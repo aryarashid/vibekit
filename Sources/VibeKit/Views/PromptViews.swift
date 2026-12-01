@@ -520,6 +520,8 @@ struct PromptEditor: View {
     @State private var title = ""
     @State private var text = ""
     @State private var savedID: UUID?
+    /// The title and text as last loaded or saved, so only what you changed is written.
+    @State private var saved = PromptStore.Fields(title: "", text: "")
     @State private var pendingSave: Task<Void, Never>?
     @FocusState private var focus: Field?
 
@@ -619,6 +621,7 @@ struct PromptEditor: View {
             if let id, let prompt = prompts.prompt(id) {
                 title = prompt.title
                 text = prompt.text
+                saved = .init(title: prompt.title, text: prompt.text)
                 // Just saved from Services or the clipboard: it needs a name more than an edit.
                 naming = prompt.title.isEmpty && Date().timeIntervalSince(prompt.created) < 10
             }
@@ -656,8 +659,11 @@ struct PromptEditor: View {
 
     /// Saves as you type. A new prompt is created on its first character, and never saved while empty.
     private func commit() {
-        guard !isEmpty else { return }
-        if let savedID, prompts.edit(savedID, { $0.title = title; $0.text = text }) { return }
+        let current = PromptStore.Fields(title: title, text: text)
+        // Nothing typed since the last save: leave the file alone, so an edit made there is not written over.
+        guard !isEmpty, savedID == nil || current != saved else { return }
+        defer { saved = current }
+        if let savedID, prompts.update(savedID, title: title, text: text, before: saved) { return }
         // New, or deleted from the file while open: save it as a prompt of its own.
         savedID = prompts.add(text: text, title: title).id
     }

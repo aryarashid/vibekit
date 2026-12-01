@@ -81,6 +81,37 @@ struct PromptTests {
         #expect(try PromptLibrary.load(from: target).map(\.text) == ["Body"])
     }
 
+    /// A dotfiles link whose target is not there yet: the save creates the target and the link stays a link.
+    @Test func savingThroughADanglingSymlinkKeepsTheLink() throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("vk-link-\(UUID())")
+        defer { try? FileManager.default.removeItem(at: dir) }
+        try FileManager.default.createDirectory(at: dir.appendingPathComponent("dotfiles"), withIntermediateDirectories: true)
+        let link = dir.appendingPathComponent("prompts.json")
+        try FileManager.default.createSymbolicLink(atPath: link.path, withDestinationPath: "dotfiles/prompts.json")
+        try PromptLibrary.save([Prompt(title: "T", text: "Body", created: now)], to: link)
+        #expect(try FileManager.default.destinationOfSymbolicLink(atPath: link.path) == "dotfiles/prompts.json")
+        #expect(try PromptLibrary.load(from: dir.appendingPathComponent("dotfiles/prompts.json")).map(\.text) == ["Body"])
+    }
+
+    /// `..` after a linked folder goes up from where that folder really is, as the file system resolves it.
+    @Test func aLinkThroughALinkedFolderSavesWhereItPoints() throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("vk-link-\(UUID())")
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let dotfiles = dir.appendingPathComponent("dotfiles")
+        try FileManager.default.createDirectory(at: dotfiles.appendingPathComponent("releases/v1"), withIntermediateDirectories: true)
+        try FileManager.default.createSymbolicLink(atPath: dotfiles.appendingPathComponent("current").path, withDestinationPath: "releases/v1")
+        let real = dotfiles.appendingPathComponent("releases/prompts.json")
+        let decoy = dotfiles.appendingPathComponent("prompts.json")
+        try PromptLibrary.save([], to: real)
+        try PromptLibrary.save([], to: decoy)
+        let link = dir.appendingPathComponent("prompts.json")
+        try FileManager.default.createSymbolicLink(atPath: link.path, withDestinationPath: "dotfiles/current/../prompts.json")
+        try PromptLibrary.save([Prompt(title: "T", text: "Body", created: now)], to: link)
+        #expect(try PromptLibrary.load(from: real).map(\.text) == ["Body"])
+        #expect(try PromptLibrary.load(from: decoy).isEmpty)
+        #expect(try PromptLibrary.load(from: link).map(\.text) == ["Body"])
+    }
+
     @Test func expandsKnownVariablesAndLeavesUnknownOrMissingUntouched() {
         let context = PromptContext(
             clipboard: "TypeError: undefined",
