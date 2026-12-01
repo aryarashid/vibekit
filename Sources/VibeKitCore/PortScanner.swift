@@ -445,17 +445,46 @@ public final class PortScanner: @unchecked Sendable {
         return project
     }
 
-    /// The process to run again on restart: the top of the chain, so a script runner's own steps (`predev`) run again.
-    /// When Node rewrote its argv into a title such as "npm run dev", that title is replayed through a shell if it reads
-    /// as a command. Otherwise it is the topmost process below whose argv is still exact.
+    /// The process to run again on restart. An npm script runs again through npm, so `predev` and other hooks run too.
+    /// Otherwise it is the topmost process whose argv is still exact, and last a rewritten title that reads as a command.
     static func launchSpec(for chain: [Inspected]) -> LaunchSpec? {
-        if let root = chain.first, !root.argvIntact, let dir = root.facts.cwd, Self.isReplayableTitle(root.title) {
-            return LaunchSpec(executable: "/bin/sh", arguments: [root.title], directory: dir,
-                              viaShell: true, environment: Self.cleaned(root.environment))
+        if let npm = npmScript(chain) { return npm }
+        if let exact = chain.first(where: \.argvIntact), let dir = exact.facts.cwd {
+            return LaunchSpec(executable: exact.facts.executable, arguments: exact.facts.argv, directory: dir,
+                              viaShell: false, environment: Self.cleaned(exact.environment))
         }
-        guard let exact = chain.first(where: \.argvIntact), let dir = exact.facts.cwd else { return nil }
-        return LaunchSpec(executable: exact.facts.executable, arguments: exact.facts.argv, directory: dir,
-                          viaShell: false, environment: Self.cleaned(exact.environment))
+        // Node rewrote argv into a title such as "next-server". Replay it through a shell only when it reads as a command.
+        guard let root = chain.first, let dir = root.facts.cwd, Self.isReplayableTitle(root.title) else { return nil }
+        return LaunchSpec(executable: "/bin/sh", arguments: [root.title], directory: dir,
+                          viaShell: true, environment: Self.cleaned(root.environment))
+    }
+
+    /// `npm run dev` rewrites its argv to the title "npm run dev". The title keeps the script's arguments but drops npm's
+    /// own options, among them `--workspace` and `--prefix`, which pick another package. The process npm started names
+    /// the package.json its script came from. Only when that is the one in npm's own folder is the run rebuilt, as
+    /// `npm run <script> -- <arguments>`.
+    static func npmScript(_ chain: [Inspected]) -> LaunchSpec? {
+        guard chain.count > 1, let root = chain.first, !root.argvIntact, let dir = root.facts.cwd else { return nil }
+        var words = root.title.split(separator: " ").map(String.init)
+        guard words.first == "npm", words.count > 1 else { return nil }
+        words.removeFirst()
+        let script: String
+        if ["run", "run-script"].contains(words[0]), words.count > 1 {
+            script = words[1]
+            words.removeFirst(2)
+        } else if words[0] == "start" {
+            script = "start"
+            words.removeFirst()
+        } else {
+            return nil
+        }
+        let started = chain[1].environment
+        guard started.contains("npm_package_json=" + (dir as NSString).appendingPathComponent("package.json")),
+              started.contains("npm_lifecycle_event=" + script) else { return nil }
+        let command = (["npm", "run", script] + (words.isEmpty ? [] : ["--"] + words)).joined(separator: " ")
+        guard Self.isReplayableTitle(command) else { return nil }
+        return LaunchSpec(executable: "/bin/sh", arguments: [command], directory: dir,
+                          viaShell: true, environment: Self.cleaned(root.environment))
     }
 
     /// A title such as "pnpm run dev" can be run again through `sh -c`. One such as "next-server (v15.1.0)"
