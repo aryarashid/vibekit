@@ -116,6 +116,28 @@ final class LogTests: XCTestCase {
         XCTAssertEqual(text.selectedRange(), NSRange(location: 1, length: 3), "Recoloring must not drop the selection")
     }
 
+    /// The text view swaps in other fonts for glyphs the log font lacks. That must not read as a color change,
+    /// or every refresh of a quiet log would rewrite and lay out the whole text again.
+    @MainActor func testAnUnchangedLogIsLeftAlone() throws {
+        let scroll = LogTextView.makeScrollView()
+        scroll.frame = NSRect(x: 0, y: 0, width: 300, height: 100)
+        let text = try XCTUnwrap(scroll.documentView as? NSTextView)
+        let storage = try XCTUnwrap(text.textStorage)
+        let log = "\u{1B}[32m➜\u{1B}[0m  Local: http://localhost:5173/\n\u{1B}[32m✓\u{1B}[0m ready 🚀 ⠋ 完了\n"
+        LogTextView.show(ANSI.render(log), in: scroll)
+        let container = try XCTUnwrap(text.textContainer)
+        text.layoutManager?.ensureLayout(for: container)
+        var edits = 0
+        let observer = NotificationCenter.default.addObserver(
+            forName: NSTextStorage.didProcessEditingNotification, object: storage, queue: nil) { _ in edits += 1 }
+        defer { NotificationCenter.default.removeObserver(observer) }
+        for _ in 0..<3 {
+            LogTextView.show(ANSI.render(log), in: scroll)
+            text.layoutManager?.ensureLayout(for: container)
+        }
+        XCTAssertEqual(edits, 0, "The same log, shown again, edited the text")
+    }
+
     func testASlidingTailWindowIsAnOverlapNotANewText() {
         let old = "line 1\nline 2\nprogress 4"
         // The window moved: line 1 fell off, and the progress line was redrawn.

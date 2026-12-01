@@ -347,8 +347,14 @@ struct LogTextView: NSViewRepresentable {
 
     func updateNSView(_ scroll: NSScrollView, context: Context) { Self.show(text, in: scroll) }
 
+    /// Remembers the render it shows. Its storage cannot say: the text system swaps in other fonts for glyphs the
+    /// log font lacks (➜, ✓, emoji), so the storage's attributes differ from the ones it was given.
+    final class TextView: NSTextView {
+        var shown: NSAttributedString?
+    }
+
     static func makeScrollView() -> NSScrollView {
-        let scroll = NSTextView.scrollableTextView()
+        let scroll = TextView.scrollableTextView()
         scroll.drawsBackground = false
         scroll.hasVerticalScroller = true
         scroll.autohidesScrollers = true
@@ -367,12 +373,14 @@ struct LogTextView: NSViewRepresentable {
     }
 
     static func show(_ text: NSAttributedString, in scroll: NSScrollView) {
-        guard let view = scroll.documentView as? NSTextView, let storage = view.textStorage else { return }
+        guard let view = scroll.documentView as? TextView, let storage = view.textStorage else { return }
         let current = storage.string
         let incoming = text.string
+        let shown = view.shown
+        view.shown = text
         if current == incoming {
             // The same characters can still change color, when an escape that had been cut in half completes.
-            guard !storage.isEqual(to: text) else { return }
+            guard shown?.isEqual(to: text) != true else { return }
             storage.beginEditing()
             text.enumerateAttributes(in: NSRange(location: 0, length: text.length)) { attributes, range, _ in
                 storage.setAttributes(attributes, range: range)
