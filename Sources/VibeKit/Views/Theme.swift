@@ -27,6 +27,8 @@ enum Theme {
     // Room for a 7-point light, its gap and all five SF Mono digits.
     static let portColumn: CGFloat = 72
     static let rowGap: CGFloat = 8
+    /// The least space between a row's text and the readout or buttons at its trailing edge.
+    static let readoutGap: CGFloat = 12
     static let readout = Color(nsColor: dynamic(dark: 0xAEADB5, light: 0x575961))
 
     static let portFont = Font.system(size: 17, weight: .semibold, design: .monospaced)
@@ -90,13 +92,15 @@ enum Format {
     static func memory(_ bytes: UInt64) -> String {
         let mb = Double(bytes) / 1_048_576
         if mb < 1 { return "<1 MB" }
-        if mb < 1024 { return "\(Int(mb.rounded())) MB" }
+        // Compare what will be shown, so 1023.6 MB is "1.0 GB", not "1024 MB".
+        if mb.rounded() < 1024 { return "\(Int(mb.rounded())) MB" }
         return String(format: "%.1f GB", mb / 1024)
     }
 
     static func cpu(_ value: Double) -> String {
         if value < 0.05 { return "0%" }
-        if value < 10 { return String(format: "%.1f%%", value) }
+        // 9.95 and up would print as "10.0%", one character wider than the "10%" just above it.
+        if value < 9.95 { return String(format: "%.1f%%", value) }
         return "\(Int(value.rounded()))%"
     }
 

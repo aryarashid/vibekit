@@ -59,9 +59,13 @@ if [[ -n "$SPARKLE_PUBLIC_KEY" ]]; then
   plutil -replace SUPublicEDKey -string "$SPARKLE_PUBLIC_KEY" "$PLIST"
 fi
 
+# A binary's rpaths, one per line. otool prints each as "path <rpath> (offset 12)", and the path can hold
+# spaces, as in "/Applications/Xcode 27.app", so take the whole of it and not its first word.
+rpaths() { otool -l "$1" | awk '/cmd LC_RPATH/ { getline; getline; sub(/^ *path /, ""); sub(/ \(offset [0-9]+\)$/, ""); print }'; }
+
 # Find the framework in the bundle, and drop rpaths that point into this machine's .build folder.
 BINARY="$APP/Contents/MacOS/VibeKit"
-RPATHS="$(otool -l "$BINARY" | awk '/cmd LC_RPATH/ { getline; getline; print $2 }')"
+RPATHS="$(rpaths "$BINARY")"
 while IFS= read -r rpath; do
   [[ "$rpath" == *"/.build/"* ]] && install_name_tool -delete_rpath "$rpath" "$BINARY"
 done <<< "$RPATHS"
@@ -71,7 +75,7 @@ grep -qxF '@executable_path/../Frameworks' <<< "$RPATHS" || install_name_tool -a
 # system: no rpaths into this machine, no libraries of ours. The app also carries it to root
 # inside one shell command, which caps its size, so drop the symbols it does not need to run.
 HELPER="$APP/Contents/Helpers/VibeKitLidHelper"
-helper_rpaths() { otool -l "$HELPER" | awk '/cmd LC_RPATH/ { getline; getline; print $2 }' | sort -u; }
+helper_rpaths() { rpaths "$HELPER" | sort -u; }
 # Every library it uses is named by its full path, so it needs no search paths at all. Root
 # should not be left looking for libraries in a toolchain folder.
 while IFS= read -r rpath; do

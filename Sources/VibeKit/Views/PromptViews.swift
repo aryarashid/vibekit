@@ -370,7 +370,6 @@ struct PromptListPage: View {
                 }
                     .keyboardShortcut(KeyEquivalent(Character(String(number))), modifiers: .command)
             }
-            Button("") { NSApp.terminate(nil) }.keyboardShortcut("q", modifiers: .command)
         }
         .opacity(0)
         .frame(width: 0, height: 0)

@@ -128,5 +128,26 @@ else
   fails=$((fails + 1))
 fi
 
+# build-app.sh strips rpaths from the root helper, and a toolchain rpath can hold a space ("Xcode 27.app").
+# Run its own `rpaths` function against a binary that has one, then delete what it lists.
+spaced="$tmp/Xcode 27.app/Contents/Developer/usr/lib/swift"
+printf 'int main(void) { return 0; }\n' > "$tmp/rpath.c"
+if cc "$tmp/rpath.c" -o "$tmp/rpath-bin" -Wl,-rpath,"$spaced" -Wl,-rpath,/usr/lib/swift 2>/dev/null; then
+  eval "$(grep '^rpaths() ' scripts/build-app.sh)"
+  listed="$(rpaths "$tmp/rpath-bin")"
+  while IFS= read -r rpath; do
+    [[ -z "$rpath" ]] || install_name_tool -delete_rpath "$rpath" "$tmp/rpath-bin" 2>/dev/null || true
+  done <<< "$listed"
+  if [[ "$listed" == "$spaced"$'\n'"/usr/lib/swift" && -z "$(rpaths "$tmp/rpath-bin")" ]]; then
+    echo "ok   build-app.sh reads an rpath with a space in it"
+  else
+    echo "FAIL build-app.sh rpaths: listed '$listed', left '$(rpaths "$tmp/rpath-bin")'"
+    fails=$((fails + 1))
+  fi
+else
+  echo "FAIL could not compile the rpath fixture"
+  fails=$((fails + 1))
+fi
+
 (( fails == 0 )) || { echo "$fails failed"; exit 1; }
 echo "All release script checks passed"

@@ -327,7 +327,28 @@ public enum CommandLine {
         }.joined(separator: " ")
     }
 
-    /// argv with absolute paths shortened to what a person would type (`node_modules/.bin/vite` becomes `vite`).
+    /// The command a package installs, when `path` is that package's own entry script under `node_modules`:
+    /// `node_modules/.bin/vite`, `node_modules/vite/bin/vite.js` and `node_modules/astro/astro.js` are `vite`, `vite`
+    /// and `astro`. Any other script, such as `node_modules/pkg/lib/server.js`, is nil.
+    static func packageCommand(_ path: String) -> String? {
+        let parts = path.split(separator: "/").map(String.init)
+        guard let modules = parts.lastIndex(of: "node_modules"), let file = parts.last else { return nil }
+        var inside = Array(parts[(modules + 1)...].dropLast())
+        guard let first = inside.first else { return nil }
+        if first == ".bin" { return inside.count == 1 ? file : nil }
+        // A scoped package is two folders deep: `@angular/cli`.
+        inside.removeFirst(first.hasPrefix("@") ? min(2, inside.count) : 1)
+        let package = parts[modules + (first.hasPrefix("@") ? 2 : 1)]
+        var stem = file
+        for suffix in [".js", ".mjs", ".cjs"] where stem.hasSuffix(suffix) && stem.count > suffix.count {
+            stem.removeLast(suffix.count)
+            break
+        }
+        if inside.last == "bin" { return stem }
+        return inside.isEmpty && stem == package ? stem : nil
+    }
+
+    /// argv with paths shortened to what a person would type (`node_modules/.bin/vite` becomes `vite`).
     public static func friendly(_ argv: [String], home: String = NSHomeDirectory()) -> String {
         var args = argv
         if let first = args.first {
@@ -335,7 +356,9 @@ public enum CommandLine {
         }
         for i in args.indices.dropFirst() {
             let arg = args[i]
-            if arg.contains("/node_modules/.bin/") || arg.hasSuffix("/bin/npm") || arg.hasSuffix("/bin/npx")
+            if i == 1, let command = packageCommand(arg) {
+                args[i] = command
+            } else if arg.contains("/node_modules/.bin/") || arg.hasSuffix("/bin/npm") || arg.hasSuffix("/bin/npx")
                 || arg.hasSuffix("/bin/pnpm") || arg.hasSuffix("/bin/yarn") {
                 args[i] = (arg as NSString).lastPathComponent
             } else if arg.hasPrefix(home + "/") {

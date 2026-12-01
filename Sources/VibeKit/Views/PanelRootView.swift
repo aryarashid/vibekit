@@ -66,8 +66,18 @@ struct PanelRootView: View {
         // Pinned to the top: if the panel is ever shorter than its content, the bottom gives way, never the header.
         .frame(minHeight: 0, maxHeight: .infinity, alignment: .top)
         .clipped()
+        // ⌘Q quits from every page, not only the two lists.
+        .background {
+            Button("") { NSApp.terminate(nil) }.keyboardShortcut("q", modifiers: .command)
+                .opacity(0).frame(width: 0, height: 0).accessibilityHidden(true)
+        }
         .transaction { if reduceMotion { $0.animation = nil; $0.disablesAnimations = true } }
         .onChange(of: tab) { _, tab in store.settings.lastTab = tab }
+        // Leaving the server list ends its search, and with it the extra sampling. The panel can also open
+        // straight onto another page while a search was showing.
+        .onChange(of: route) { _, route in if route != .list { store.searchShowsOther = false } }
+        .onChange(of: tab) { _, tab in if tab != .servers { store.searchShowsOther = false } }
+        .onAppear { if route != .list || tab != .servers { store.searchShowsOther = false } }
     }
 }
 
@@ -191,6 +201,7 @@ struct ServerListPage: View {
             // Asking for focus in that layout can be silently ignored by AppKit.
             DispatchQueue.main.async { searchFocused = true }
             query = initial.query
+            store.searchShowsOther = !initial.query.isEmpty
             if let first = store.servers.first(where: { $0.category == .dev }) {
                 if initial.selectFirst { selection = first.id }
                 if initial.expandFirst { expanded = first.id }
@@ -236,6 +247,7 @@ struct ServerListPage: View {
                     hoverLock = NSEvent.mouseLocation
                     expanded = nil
                     portCheck = queriedPort.map { ($0, Network.isPortFree($0)) }
+                    store.searchShowsOther = !query.isEmpty
                 }
             if !query.isEmpty {
                 IconButton(symbol: "xmark.circle.fill", help: "Clear search", size: 22) { query = "" }
@@ -543,7 +555,6 @@ struct ServerListPage: View {
                 Button("") { openNumbered(number, in: visibleItems) }
                     .keyboardShortcut(KeyEquivalent(Character(String(number))), modifiers: .command)
             }
-            Button("") { NSApp.terminate(nil) }.keyboardShortcut("q", modifiers: .command)
         }
         .opacity(0)
         .frame(width: 0, height: 0)

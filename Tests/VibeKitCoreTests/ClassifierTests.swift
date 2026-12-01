@@ -152,6 +152,31 @@ struct CommandLineTests {
         #expect(CommandLine.friendly(argv, home: home) == "vite --port 3000")
     }
 
+    /// A dev server started through its package's own entry script reads as the command, wherever the path starts.
+    @Test(arguments: [
+        (["node_modules/vite/bin/vite.js", "--port", "5173", "--strictPort"], "vite --port 5173 --strictPort"),
+        (["node_modules/.bin/vite", "preview"], "vite preview"),
+        (["./node_modules/next/dist/bin/next", "dev"], "next dev"),
+        (["/Users/dev/code/app/node_modules/@angular/cli/bin/ng.js", "serve"], "ng serve"),
+        (["/Users/dev/code/app/node_modules/.pnpm/vite@6.0.0/node_modules/vite/bin/vite.js"], "vite"),
+        (["node_modules/astro/astro.js", "dev"], "astro dev"),
+        (["node_modules/nuxt/bin/nuxt.mjs", "dev"], "nuxt dev"),
+    ])
+    func friendlyNamesAPackagesOwnCommand(script: [String], expected: String) {
+        #expect(CommandLine.friendly(["/opt/homebrew/bin/node"] + script, home: home) == expected)
+    }
+
+    /// Only a package's entry script is its command. Any other file keeps its path, so it is still clear what runs.
+    @Test func friendlyKeepsOtherScriptsInsidePackages() {
+        #expect(CommandLine.friendly(["node", "node_modules/pkg/lib/server.js"], home: home) == "node node_modules/pkg/lib/server.js")
+        #expect(CommandLine.friendly(["node", "node_modules/pkg/index.js"], home: home) == "node node_modules/pkg/index.js")
+        #expect(CommandLine.friendly(["node", "node_modules/.bin/nested/tool"], home: home) == "node node_modules/.bin/nested/tool")
+        #expect(CommandLine.friendly(["node", "bin/server.js"], home: home) == "node bin/server.js")
+        // Only the script itself is renamed, never a later argument that happens to be a path.
+        #expect(CommandLine.friendly(["node", "server.js", "node_modules/vite/bin/vite.js"], home: home)
+            == "node server.js node_modules/vite/bin/vite.js")
+    }
+
     @Test func friendlyKeepsScriptsAndAbbreviatesHome() {
         let argv = ["/opt/homebrew/bin/node", "/Users/dev/code/app/server.js"]
         #expect(CommandLine.friendly(argv, home: home) == "node ~/code/app/server.js")

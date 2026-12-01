@@ -74,6 +74,71 @@ enum DemoData {
         store.showDemo(servers: servers, pages: pages, history: history, recents: recents)
     }
 
+    /// Rows that push every column at once: long names and branches, several tags, five-digit ports, big readouts
+    /// and long commands. `--snapshot --stress` renders them, and the layout tests keep them from overlapping.
+    static func loadStress(into store: ServerStore) {
+        let home = NSHomeDirectory()
+        let now = Date()
+        func dev(_ id: String, port: UInt16, address: String = "127.0.0.1", framework: Framework, project: String,
+                 subpath: String? = nil, branch: String, worktree: String? = nil, command: [String], age: TimeInterval,
+                 cpu: Double, memoryMB: UInt64) -> Server {
+            let root = "\(home)/code/\(project)"
+            let directory = subpath.map { "\(root)/\($0)" } ?? root
+            var server = Server(
+                id: id, pid: Int32(40000 + Int(port) % 9000), rootPid: Int32(39000 + Int(port) % 9000),
+                listenerPids: [Int32(40000 + Int(port) % 9000)], startDate: now.addingTimeInterval(-age),
+                ports: [PortBinding(port: port, address: address, isIPv6: address.contains(":"))], framework: framework,
+                project: Project(name: project, root: root, subpath: subpath, branch: branch, worktree: worktree),
+                processName: framework.name, executable: "/opt/homebrew/bin/node", command: CommandLine.friendly(command, home: home),
+                directory: directory,
+                launch: LaunchSpec(executable: "/opt/homebrew/bin/node", arguments: command, directory: directory,
+                                   viaShell: false, environment: nil),
+                launcher: "Claude Code")
+            server.cpu = cpu
+            server.memory = memoryMB * 1_048_576
+            server.processCount = 4
+            return server
+        }
+        let vite = ["node", "node_modules/vite/bin/vite.js", "--port", "52377", "--strictPort", "--host", "0.0.0.0"]
+        let servers = [
+            dev("long-branch", port: 3417, address: "0.0.0.0", framework: .next, project: "storefront",
+                branch: "feature/SHOP-1193-csp-enforce-report-only", worktree: "storefront-csp", command: ["next", "dev"],
+                age: 39 * 3600 + 120, cpu: 0, memoryMB: 358),
+            dev("long-name", port: 52377, address: "0.0.0.0", framework: .vite, project: "customer-dashboard-frontend-next",
+                subpath: "apps/web", branch: "renovate/major-typescript-eslint-monorepo", worktree: "customer-dashboard-frontend-next-eslint",
+                command: vite, age: 26 * 3600 + 59 * 60, cpu: 104, memoryMB: 12_700),
+            dev("shared-v4", port: 8080, address: "0.0.0.0", framework: .fastAPI, project: "billing-reconciliation",
+                subpath: "services/api", branch: "main", worktree: "billing-reconciliation-hotfix",
+                command: ["uvicorn", "app.main:app", "--reload"], age: 9 * 86400 + 23 * 3600, cpu: 9.9, memoryMB: 1023),
+            dev("shared-v6", port: 8080, address: "::", framework: .fastAPI, project: "billing-reconciliation",
+                subpath: "services/api", branch: "release/2026.12", worktree: "billing-reconciliation-release",
+                command: ["uvicorn", "app.main:app", "--reload"], age: 45, cpu: 31.4, memoryMB: 96),
+        ]
+        func recent(_ title: String, port: UInt16, command: [String], ago: TimeInterval, reason: StopReason) -> RecentServer {
+            RecentServer(title: title, frameworkName: "Vite", frameworkColor: Framework.vite.color, port: port, branch: "main",
+                         launch: LaunchSpec(executable: "/opt/homebrew/bin/node", arguments: command,
+                                            directory: "\(home)/code/\(title)", viaShell: false, environment: nil),
+                         stoppedAt: now.addingTimeInterval(-ago), reason: reason)
+        }
+        // A published container port, as ContainerResolver makes it: named by its container, with no usage of its own.
+        var container = Server(
+            id: "container-0123456789ab", pid: 900, rootPid: 900, listenerPids: [900], startDate: now.addingTimeInterval(-6 * 86400),
+            ports: [PortBinding(port: 54322, address: "0.0.0.0", isIPv6: false)], framework: .postgres, project: nil,
+            processName: "billing-reconciliation-postgres-primary-1", executable: "/Applications/OrbStack.app/Contents/MacOS/OrbStack",
+            command: "postgres:17-alpine", directory: nil, launch: nil, launcher: "OrbStack",
+            containerName: "billing-reconciliation-postgres-primary-1")
+        container.processCount = 0
+        let recents = [
+            recent("customer-dashboard-frontend-next", port: 52471, command: vite, ago: 11 * 3600, reason: .exited),
+            recent("storefront", port: 52355, command: ["node", "\(home)/code/storefront/node_modules/.bin/vite", "preview", "--port", "52355"],
+                   ago: 26 * 86400, reason: .stopped),
+            recent("billing-reconciliation-worker", port: 59000, command: vite, ago: 200, reason: .crashed(code: 137)),
+        ]
+        let pages = Dictionary(uniqueKeysWithValues: servers.map { ($0.id, PageInfo(status: 200, title: nil)) })
+        let history = Dictionary(uniqueKeysWithValues: servers.map { ($0.id, wave(base: $0.cpu, amplitude: 0.4, seed: Double($0.pid % 7))) })
+        store.showDemo(servers: servers + [container], pages: pages, history: history, recents: recents)
+    }
+
     /// Sample prompts, with use counts that give the meters some range.
     static func load(into prompts: PromptStore) {
         let now = Date()

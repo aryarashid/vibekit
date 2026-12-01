@@ -3,17 +3,18 @@ import SwiftUI
 import VibeKitCore
 
 /// `VibeKit --snapshot out.png [--dark] [--select] [--expand] [--select-port N] [--expand-port N] [--settings]
-/// [--prompts] [--edit-prompt] [--scroll-end] [--query text] [--demo] [--transparent]` renders the panel to a PNG, for design review and the README.
-/// `--demo` shows sample servers instead of yours. Glass cannot be captured offscreen, so the panel sits on the
+/// [--prompts] [--edit-prompt] [--scroll-end] [--query text] [--demo] [--stress] [--transparent]` renders the panel to a PNG, for design review and the README.
+/// `--demo` shows sample servers instead of yours, and `--stress` shows ones with long names, tags and readouts. Glass cannot be captured offscreen, so the panel sits on the
 /// window background color, or on nothing with `--transparent` for compositing.
 @MainActor
 enum Snapshot {
     static func render(to path: String) throws {
         let args = ProcessInfo.processInfo.arguments
         let store = ServerStore(settings: Settings())
-        let prompts = PromptStore(persists: !args.contains("--demo"))
-        if args.contains("--demo") {
-            DemoData.load(into: store)
+        let demo = args.contains("--demo") || args.contains("--stress")
+        let prompts = PromptStore(persists: !demo)
+        if demo {
+            if args.contains("--stress") { DemoData.loadStress(into: store) } else { DemoData.load(into: store) }
             DemoData.load(into: prompts)
         } else {
             store.isPanelOpen = true

@@ -105,8 +105,11 @@ enum CLIArguments: Equatable {
             parsed = .toggle(tab: tab, query: query)
         case "--bench":
             let open = flag("--open")
-            let seconds = args.isEmpty ? 40 : Int(try positional("seconds"))
-            parsed = .bench(seconds: seconds ?? 40, open: open)
+            // A typo must not start a 40 second run.
+            guard let seconds = args.isEmpty ? 40 : Int(try positional("seconds")), seconds > 0 else {
+                throw CLIError("Expected a number of seconds.", code: 2)
+            }
+            parsed = .bench(seconds: seconds, open: open)
         case "--snapshot": return .snapshot(try positional("an output path")) // Snapshot reads its own flags.
         case "--list":
             parsed = .action(.list(all: flag("--all"), cpu: flag("--cpu")), json: flag("--json"))
