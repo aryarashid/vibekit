@@ -53,6 +53,12 @@ struct PortSelectionTests {
                                                hints: ["node", "--inspect=43184", "server.js", "--inspect-port=43183"])
         #expect(appArgs.map(\.port) == [43183, 43185, 43184])
         #expect(PortScanner.orderedPorts([v4(9229), v4(10000)], hints: ["node", "server.js", "--inspect"]).map(\.port) == [9229, 10000])
+        // --no-inspect turns the debugger off until a later flag turns it back on.
+        let off = PortScanner.orderedPorts([v4(43183), v4(43184)], hints: ["node", "--inspect=127.0.0.1:43183", "--no-inspect", "server.js"])
+        #expect(off.map(\.port) == [43183, 43184])
+        let backOn = PortScanner.orderedPorts([v4(43183), v4(43184)],
+                                              hints: ["node", "--inspect=127.0.0.1:43183", "--no-inspect", "--inspect-wait", "server.js"])
+        #expect(backOn.map(\.port) == [43184, 43183])
         // An inline script (-e, -p) is an option's value, not the script name, so later options still count.
         let inline = PortScanner.orderedPorts([v4(43184), v4(43185)],
                                               hints: ["node", "--inspect=127.0.0.1:43184", "-e", "serve()", "--inspect-port=43185"])

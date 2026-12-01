@@ -550,6 +550,8 @@ public final class PortScanner: @unchecked Sendable {
                     if let value, let p = port(value) { nodePort = p }
                 } else if setting.contains(name), let value, let p = port(value) {
                     nodePort = p
+                } else if name == "--no-inspect" {
+                    enabled = false  // Until a later --inspect, --inspect-brk or --inspect-wait, as in Node.
                 }
                 i += 1
             }
