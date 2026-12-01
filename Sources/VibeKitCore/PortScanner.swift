@@ -99,8 +99,13 @@ public final class PortScanner: @unchecked Sendable {
                 // A multiprocessing spawn worker (`python -c "from multiprocessing.spawn ..." --multiprocessing-fork`)
                 // reads as inline Python on its own, but it is how uvicorn `--reload` and `--workers` serve. It joins
                 // the server above it. Under any other Python program it stays on its own, so Stop never reaches that program.
+                // A script in your workspace reads as plain Python, which names no server, so it does not count.
                 let above = launchChain(from: process, table: table, children: children, listeners: listeners)
-                chain = above.dropLast().contains { classify($0).category != .other } ? above : [process]
+                let serverAbove = above.dropLast().contains {
+                    let framework = classify($0)
+                    return framework.category != .other && framework != .python
+                }
+                chain = serverAbove ? above : [process]
             } else {
                 chain = [process]
             }

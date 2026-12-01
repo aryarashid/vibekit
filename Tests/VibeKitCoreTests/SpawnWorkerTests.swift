@@ -20,9 +20,10 @@ struct SpawnWorkerTests {
     """
 
     /// Runs `script` as `<folder>/<scriptPath>` from `folder`, waits until two processes hold the port, and returns the
-    /// servers that hold it.
-    private func scanSpawned(scriptPath: String, project: Bool) async throws -> [Server] {
-        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("vk-spawn-\(UUID().uuidString.prefix(8))")
+    /// servers that hold it. With `workspace`, the folder is one Vibe Kit treats as your own work, not a temporary one.
+    private func scanSpawned(scriptPath: String, project: Bool, workspace: Bool = false) async throws -> [Server] {
+        let base = workspace ? URL(fileURLWithPath: "/Users/Shared") : FileManager.default.temporaryDirectory
+        let folder = base.appendingPathComponent("vk-spawn-\(UUID().uuidString.prefix(8))")
         defer { try? FileManager.default.removeItem(at: folder) }
         let file = folder.appendingPathComponent(scriptPath)
         try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
@@ -62,9 +63,10 @@ struct SpawnWorkerTests {
     }
 
     /// Under a Python program Vibe Kit does not recognise, the worker keeps its own row, so stopping it never stops
-    /// that program.
-    @Test func aWorkerUnderAnyOtherProgramStaysOnItsOwn() async throws {
-        let servers = try await scanSpawned(scriptPath: "pool.py", project: false)
+    /// that program. In a workspace the program reads as plain Python, which is still not a server.
+    @Test(arguments: [false, true])
+    func aWorkerUnderAnyOtherProgramStaysOnItsOwn(inWorkspace: Bool) async throws {
+        let servers = try await scanSpawned(scriptPath: "pool.py", project: inWorkspace, workspace: inWorkspace)
         #expect(servers.count == 2)
         #expect(servers.allSatisfy { $0.rootPid == $0.pid })
     }
