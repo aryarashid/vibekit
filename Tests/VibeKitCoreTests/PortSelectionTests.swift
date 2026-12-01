@@ -40,6 +40,9 @@ struct PortSelectionTests {
         #expect(named.map(\.port) == [43184, 43183])
         let separate = PortScanner.orderedPorts([v4(4000), v4(4001)], hints: ["node", "--inspect-brk", "--inspect-port", "4000", "server.js"])
         #expect(separate.map(\.port) == [4001, 4000])
+        // The last port named wins, as in Node.
+        let moved = PortScanner.orderedPorts([v4(43183), v4(43184)], hints: ["node", "--inspect=127.0.0.1:43183", "--inspect-port=43184", "s.js"])
+        #expect(moved.map(\.port) == [43183, 43184])
         // --inspect-port alone only sets the port for a debugger that is not running, so the app may use it.
         let unused = PortScanner.orderedPorts([v4(43183), v4(43184)], hints: ["node", "--inspect-port=43183", "server.js"])
         #expect(unused.map(\.port) == [43183, 43184])

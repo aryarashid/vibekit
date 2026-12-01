@@ -516,7 +516,7 @@ public final class PortScanner: @unchecked Sendable {
                 nodeInspector = true
                 if let value, let p = port(value) { nodePort = p }
             } else if name == "--inspect-port", let value, let p = port(value) {
-                nodePort = nodePort ?? p
+                nodePort = p  // As in Node, the last port named wins.
             } else if name == "--inspector-addr", let value, let p = port(value) {
                 inspectors.insert(p)
             }
