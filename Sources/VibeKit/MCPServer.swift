@@ -25,20 +25,38 @@ struct MCPServer {
         init(_ code: Int, _ message: String) { self.code = code; self.message = message }
     }
 
+    /// One line of input: a request, a notification, or a JSON-RPC batch of them. Nil when nothing is owed back.
     func handleRequest(_ data: Data) async -> Data? {
-        var id: Any = NSNull()
-        func response(_ key: String, _ value: Any) -> Data? {
-            try? JSONSerialization.data(withJSONObject: ["jsonrpc": "2.0", "id": id, key: value], options: [.withoutEscapingSlashes])
+        func encoded(_ value: Any) -> Data? {
+            try? JSONSerialization.data(withJSONObject: value, options: [.withoutEscapingSlashes])
         }
+        guard let object = try? JSONSerialization.jsonObject(with: data, options: .fragmentsAllowed) else {
+            return encoded(Self.failure(id: NSNull(), RPCError(-32700, "Parse error")))
+        }
+        // Protocol 2025-03-26 has clients send batches. Each member is answered on its own, in order, and a batch
+        // of notifications alone gets no reply at all.
+        guard let batch = object as? [Any] else { return await handle(object).flatMap(encoded) }
+        guard !batch.isEmpty else { return encoded(Self.failure(id: NSNull(), RPCError(-32600, "Invalid request"))) }
+        var replies: [[String: Any]] = []
+        for member in batch {
+            if let reply = await handle(member) { replies.append(reply) }
+        }
+        return replies.isEmpty ? nil : encoded(replies)
+    }
+
+    private static func failure(id: Any, _ error: RPCError) -> [String: Any] {
+        ["jsonrpc": "2.0", "id": id, "error": ["code": error.code, "message": error.message]]
+    }
+
+    private func handle(_ object: Any) async -> [String: Any]? {
+        var id: Any = NSNull()
+        func response(_ key: String, _ value: Any) -> [String: Any] { ["jsonrpc": "2.0", "id": id, key: value] }
         do {
-            let object: Any
-            do { object = try JSONSerialization.jsonObject(with: data, options: .fragmentsAllowed) }
-            catch { throw RPCError(-32700, "Parse error") }
             guard let request = object as? [String: Any], request["jsonrpc"] as? String == "2.0",
                   let method = request["method"] as? String else { throw RPCError(-32600, "Invalid request") }
             // Notifications get no response and must never dispatch a control action.
             guard let requestID = request["id"] else { return nil }
-            guard requestID is String || Self.integer(requestID) != nil else { throw RPCError(-32600, "Invalid request ID") }
+            guard requestID is String || Self.isInteger(requestID) else { throw RPCError(-32600, "Invalid request ID") }
             id = requestID
             let params = request["params"] as? [String: Any] ?? [:]
             guard request["params"] == nil || request["params"] is [String: Any] else { throw RPCError(-32602, "Expected an object for params") }
@@ -66,8 +84,14 @@ struct MCPServer {
             default: throw RPCError(-32601, "Method not found")
             }
         } catch let error as RPCError {
-            return response("error", ["code": error.code, "message": error.message])
-        } catch { return response("error", ["code": -32603, "message": "Internal error"]) }
+            return Self.failure(id: id, error)
+        } catch { return Self.failure(id: id, RPCError(-32603, "Internal error")) }
+    }
+
+    /// A request ID is echoed back untouched, so any whole number will do, including one past `Int.max`.
+    private static func isInteger(_ value: Any) -> Bool {
+        guard let number = value as? NSNumber, CFGetTypeID(number) != CFBooleanGetTypeID() else { return false }
+        return !CFNumberIsFloatType(number) || number as? Int != nil
     }
 
     private static func integer(_ value: Any?) -> Int? {

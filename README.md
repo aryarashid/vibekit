@@ -146,6 +146,7 @@ To uninstall, quit Vibe Kit and delete the app. It keeps a little state and your
 | ⇧⌘C | Copy URL |
 | ⌘O, ⌘T | Open in editor, open in terminal |
 | ⌘, | Settings |
+| ⌘Q | Quit, from any page |
 | Esc | Clear the filter, then close |
 
 In the Prompts tab, ↩ and ⌘1 to ⌘9 use a prompt, ⌘N makes a new one, ⌘E edits, ⌘P pins, ⇧⌘C copies without closing and ⌘⌫ deletes.
@@ -185,17 +186,17 @@ Everything Vibe Kit shows comes from your own machine. It makes two kinds of net
 Install the `vibekit` symlink from **Settings › Command line** (links `~/.local/bin/vibekit` or `/usr/local/bin/vibekit`), or invoke the app binary directly:
 
 ```sh
-vibekit --list [--all] [--cpu] [--json]       # servers as a table or JSON (--cpu samples 300 ms)
-vibekit port <N> [--json]                     # check port availability and owner (exit 0 free, 1 taken)
-vibekit port --next <N> [--json]              # find the next free port starting at N
-vibekit stop <target> [--json]                # stop by port, PID, or project/title
-vibekit restart <target> [--json]             # restart and capture logs
-vibekit logs <target> [--tail N]              # print the last N clean log lines (default 50)
-vibekit prompt [query] [--json]               # list prompts, or expand and print the best match
-vibekit --toggle [servers|prompts] [--query]  # open or filter the running panel (Raycast, Alfred, scripts)
-vibekit --mcp [--allow-control]               # stdio MCP server for coding agents
-vibekit --bench [sec] [--open]                # measure scan cost
-vibekit --snapshot out.png [options]          # render the panel to a PNG without opening it
+vibekit --list [--all] [--cpu] [--json]              # servers as a table or JSON (--cpu samples 300 ms)
+vibekit port <N> [--json]                            # check port availability and owner (exit 0 free, 1 taken)
+vibekit port --next <N> [--json]                     # find the next free port starting at N
+vibekit stop <target> [--json]                       # stop by port, PID, or project/title
+vibekit restart <target> [--json]                    # restart and capture logs
+vibekit logs <target> [--tail N]                     # print the last N clean log lines (default 50)
+vibekit prompt [query] [--json]                      # list prompts, or expand and print the best match
+vibekit --toggle [servers|prompts] [--query <text>]  # open or filter the running panel (Raycast, Alfred, scripts)
+vibekit --mcp [--allow-control]                      # stdio MCP server for coding agents
+vibekit --bench [sec] [--open]                       # measure scan cost
+vibekit --snapshot out.png [options]                 # render the panel to a PNG without opening it
 ```
 
 With `--mcp`, coding agents (Claude Code, Codex, Cursor and others) can call `list_servers`, `check_port`, `probe_server`, `read_server_logs` and `list_prompts` over stdio. Pass `--allow-control` to also expose `stop_server` and `restart_server`.

@@ -131,6 +131,8 @@ final class ServerStore {
                     .union(probedAt.filter { $0.value < stale }.keys)
                 retryAt.removeAll()
                 scanNow(fullSweep: true)
+            } else {
+                searchShowsOther = false
             }
             schedule()
         }
@@ -210,9 +212,16 @@ final class ServerStore {
         queue.async { Self.pruneLogs(in: directory, keep: keep) }
     }
 
-    private var scanCategories: Set<ServerCategory> {
+    /// True while a search lists Other Listeners that the setting keeps folded away. They are measured then too,
+    /// so a row the search reveals never shows a made-up "0%".
+    var searchShowsOther = false {
+        didSet { if searchShowsOther != oldValue { settingsChanged() } }
+    }
+
+    /// The categories whose CPU and memory are sampled. Other Listeners cost the most, so only while they show.
+    var scanCategories: Set<ServerCategory> {
         var categories: Set<ServerCategory> = [.dev, .database, .service]
-        if isPanelOpen && settings.showOtherListeners { categories.insert(.other) }
+        if isPanelOpen && (settings.showOtherListeners || searchShowsOther) { categories.insert(.other) }
         return categories
     }
 

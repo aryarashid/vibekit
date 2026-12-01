@@ -56,6 +56,66 @@ final class LogTests: XCTestCase {
         XCTAssertEqual(output.attributes(at: 0, effectiveRange: nil)[.font] as? NSFont, ANSI.boldFont)
     }
 
+    /// A redrawn line keeps the colors set before its carriage return, and takes the ones set after it.
+    func testARedrawnLineKeepsTheColorsAroundItsCarriageReturn() {
+        let reset = ANSI.parse("\u{1B}[31mred\n\u{1B}[0mprogress\rDone")
+        XCTAssertEqual(reset, [ANSI.Run(text: "red\n", tone: .red, bold: false, dim: false),
+                               ANSI.Run(text: "Done\n", tone: nil, bold: false, dim: false)])
+        let colored = ANSI.parse("\u{1B}[36m⠋\u{1B}[0m Building\r\u{1B}[32m✔\u{1B}[0m Built")
+        XCTAssertEqual(colored, [ANSI.Run(text: "✔", tone: .green, bold: false, dim: false),
+                                 ANSI.Run(text: " Built\n", tone: nil, bold: false, dim: false)])
+    }
+
+    /// What a spinner leaves behind: a trailing return keeps the line, and erasing after one clears it.
+    func testCarriageReturnsAndErasesLeaveWhatATerminalShows() {
+        func text(_ input: String) -> String { ANSI.parse(input).map(\.text).joined() }
+        XCTAssertEqual(text("ready\r"), "ready\n")
+        XCTAssertEqual(text("a\r\rb"), "b\n")
+        XCTAssertEqual(text("⠋ Loading\r\u{1B}[K✔ Done"), "✔ Done\n")
+        XCTAssertEqual(text("⠋ Loading\r\u{1B}[K\nnext"), "\nnext\n")
+        XCTAssertEqual(text("⠋ Loading\u{1B}[2K\u{1B}[1Gdone"), "done\n")
+        // Erasing to the end of the line from where the text stopped removes nothing.
+        XCTAssertEqual(text("compiled\u{1B}[K in 3 ms"), "compiled in 3 ms\n")
+    }
+
+    /// 256-color and truecolor foregrounds take the nearest ink, in both the semicolon and the colon form.
+    func testExtendedForegroundColorsTakeTheNearestInk() {
+        func tone(_ escape: String) -> ANSI.Tone? { ANSI.parse("\u{1B}[31mred\u{1B}[\(escape)mtext").last?.tone }
+        XCTAssertEqual(tone("38;5;46"), .green)
+        XCTAssertEqual(tone("38;2;0;255;0"), .green)
+        XCTAssertEqual(tone("38:5:46"), .green)
+        XCTAssertEqual(tone("38:2::0:255:0"), .green)
+        XCTAssertEqual(tone("38:2:0:255:0"), .green)
+        XCTAssertEqual(tone("38;5;9"), .red)
+        XCTAssertEqual(tone("38;5;208"), .yellow)        // Orange.
+        XCTAssertEqual(tone("38;2;97;175;239"), .blue)
+        XCTAssertEqual(tone("38;2;198;120;221"), .purple)
+        XCTAssertEqual(tone("38;2;86;182;194"), .teal)
+        XCTAssertEqual(tone("38;5;240"), .muted)         // Dark grey.
+        XCTAssertNil(tone("38;5;255"))                   // Near white is the default text color, not the red before it.
+        XCTAssertNil(tone("38;5;15"))
+        XCTAssertNil(tone("38;2;255"))                   // Cut short: the default color.
+        // A background or underline color leaves the text color alone, and the code after it still applies.
+        XCTAssertEqual(tone("48;5;46"), .red)
+        XCTAssertEqual(tone("58:2::0:255:0"), .red)
+        XCTAssertEqual(tone("48;2;0;0;0;32"), .green)
+        XCTAssertEqual(tone("38;5;46;31"), .red)
+    }
+
+    /// The same characters in a new color, as when an escape cut in half by the tail window completes.
+    @MainActor func testAColorOnlyChangeReachesTheTextView() throws {
+        let scroll = LogTextView.makeScrollView()
+        scroll.frame = NSRect(x: 0, y: 0, width: 300, height: 100)
+        let text = try XCTUnwrap(scroll.documentView as? NSTextView)
+        LogTextView.show(ANSI.render("\u{1B}[31mhello"), in: scroll)
+        func color() -> NSColor? { text.textStorage?.attribute(.foregroundColor, at: 0, effectiveRange: nil) as? NSColor }
+        XCTAssertEqual(color(), ANSI.Tone.red.color)
+        text.setSelectedRange(NSRange(location: 1, length: 3))
+        LogTextView.show(ANSI.render("\u{1B}[32mhello"), in: scroll)
+        XCTAssertEqual(color(), ANSI.Tone.green.color)
+        XCTAssertEqual(text.selectedRange(), NSRange(location: 1, length: 3), "Recoloring must not drop the selection")
+    }
+
     func testASlidingTailWindowIsAnOverlapNotANewText() {
         let old = "line 1\nline 2\nprogress 4"
         // The window moved: line 1 fell off, and the progress line was redrawn.

@@ -23,7 +23,8 @@ struct ServerRow: View {
                     titleLine
                     metaLine
                 }
-                Spacer(minLength: 6)
+                // Wide enough that a full meta line and the readout beside it never read as one run of text.
+                Spacer(minLength: Theme.readoutGap)
                 trailing.fixedSize()
             }
             .padding(.horizontal, 10)
@@ -229,6 +230,10 @@ struct ServerRow: View {
                     .rotationEffect(.degrees(isExpanded ? 180 : 0))
             }
             .transition(.opacity)
+        } else if server.containerName != nil {
+            // A container's port is held by its runtime. There is no reading of its own, so none is drawn,
+            // rather than a flat trace and "0%".
+            EmptyView()
         } else {
             VStack(alignment: .trailing, spacing: 1) {
                 Sparkline(values: store.history[server.id] ?? [], tint: server.framework.tint)

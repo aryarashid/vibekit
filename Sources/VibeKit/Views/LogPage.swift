@@ -170,20 +170,31 @@ enum ANSI {
         var lines = normalized.split(separator: "\n", omittingEmptySubsequences: false)
         // Output that ends with a newline has no line after it. Without this, the text would end in a blank line.
         if lines.count > 1, lines.last?.isEmpty == true { lines.removeLast() }
-        for rawLine in lines {
-            // Progress bars redraw with \r; keep only what was drawn last.
-            let line = rawLine.split(separator: "\r", omittingEmptySubsequences: false).last(where: { !$0.isEmpty }) ?? ""
+        for line in lines {
             var segment = ""
             var index = line.startIndex
+            let lineStart = result.count
+            // Progress bars redraw with \r. The next thing drawn replaces the line, and the colors set so far stay.
+            var returned = false
 
             func flush() {
                 guard !segment.isEmpty else { return }
                 result.append(Run(text: segment, tone: tone, bold: bold, dim: dim))
                 segment = ""
             }
+            func eraseLine() {
+                segment = ""
+                result.removeSubrange(lineStart...)
+                returned = false
+            }
 
             while index < line.endIndex {
                 let char = line[index]
+                if char == "\r" {
+                    returned = true
+                    index = line.index(after: index)
+                    continue
+                }
                 if char == "\u{1B}" {
                     let next = line.index(after: index)
                     guard next < line.endIndex else { break }
@@ -197,15 +208,25 @@ enum ANSI {
                         guard end < line.endIndex else { index = line.endIndex; continue }
                         if line[end] == "m" {
                             flush()
-                            // Colon form (38:2:255:0:0, 4:3) carries its own sub-parameters: keep the first number,
-                            // and drop colors entirely, since their values are not the next codes.
+                            // Colon form (38:2::255:0:0, 4:3) carries its own sub-parameters, which are not the next
+                            // codes. A foreground color is read from them, background and underline colors are
+                            // dropped, and anything else keeps its first number.
                             let codes = line[line.index(after: next)..<end].split(separator: ";", omittingEmptySubsequences: false)
-                                .compactMap { param -> Int? in
-                                    guard param.contains(":") else { return Int(param) ?? 0 }
-                                    let first = param.split(separator: ":").first.flatMap { Int($0) } ?? 0
-                                    return [38, 48, 58].contains(first) ? nil : first
+                                .flatMap { param -> [Int] in
+                                    guard param.contains(":") else { return [Int(param) ?? 0] }
+                                    let parts = param.split(separator: ":", omittingEmptySubsequences: false).map { Int($0) ?? 0 }
+                                    switch parts.first ?? 0 {
+                                    case 38: return foreground(colonForm: parts)
+                                    case 48, 58: return []
+                                    default: return [parts.first ?? 0]
+                                    }
                                 }
                             apply(codes, tone: &tone, bold: &bold, dim: &dim)
+                        } else if line[end] == "K" {
+                            // Erase in line, as a spinner does when it finishes: all of it (2), or from the start
+                            // of the line after a carriage return.
+                            let whole = line[line.index(after: next)..<end] == "2"
+                            if whole || returned { eraseLine() }
                         }
                         index = line.index(after: end)
                     case "]", "P", "_", "^":
@@ -228,6 +249,7 @@ enum ANSI {
                     }
                     continue
                 }
+                if returned { eraseLine() }
                 segment.append(char)
                 index = line.index(after: index)
             }
@@ -235,6 +257,48 @@ enum ANSI {
             flush()
         }
         return result
+    }
+
+    /// `38:5:n` and `38:2:[colorspace]:r:g:b` as the semicolon codes `apply` reads. Anything else sets the default color.
+    private static func foreground(colonForm parts: [Int]) -> [Int] {
+        if parts.count >= 3, parts[1] == 5 { return [38, 5, parts[2]] }
+        if parts.count >= 5, parts[1] == 2 { return [38, 2] + parts.suffix(3) }
+        return [39]
+    }
+
+    /// The nearest of the panel's few inks to a 256-color palette entry.
+    static func tone(palette index: Int) -> Tone? {
+        let basic: [Tone?] = [.muted, .red, .green, .yellow, .blue, .purple, .teal, nil]
+        switch index {
+        case 0..<16: return basic[index % 8]
+        case 16..<232:
+            // The 6×6×6 color cube.
+            let levels = [0, 95, 135, 175, 215, 255], cell = index - 16
+            return tone(red: levels[cell / 36], green: levels[cell / 6 % 6], blue: levels[cell % 6])
+        case 232..<256:
+            let gray = 8 + 10 * (index - 232)
+            return tone(red: gray, green: gray, blue: gray)
+        default: return nil
+        }
+    }
+
+    /// The nearest ink to a truecolor value: greys are the default or muted text, and colors go by hue.
+    static func tone(red: Int, green: Int, blue: Int) -> Tone? {
+        let r = Double(min(max(red, 0), 255)), g = Double(min(max(green, 0), 255)), b = Double(min(max(blue, 0), 255))
+        let high = max(r, g, b), low = min(r, g, b), chroma = high - low
+        guard chroma >= 40 else { return high < 150 ? .muted : nil }
+        var hue: Double
+        if high == r { hue = (g - b) / chroma } else if high == g { hue = 2 + (b - r) / chroma } else { hue = 4 + (r - g) / chroma }
+        hue = (hue * 60).truncatingRemainder(dividingBy: 360)
+        if hue < 0 { hue += 360 }
+        switch hue {
+        case ..<20, 335...: return .red
+        case ..<75: return .yellow
+        case ..<160: return .green
+        case ..<200: return .teal
+        case ..<260: return .blue
+        default: return .purple
+        }
     }
 
     private static func apply(_ codes: [Int], tone: inout Tone?, bold: inout Bool, dim: inout Bool) {
@@ -255,9 +319,18 @@ enum ANSI {
             case 36, 96: tone = .teal
             case 37, 97, 39: tone = nil
             case 38, 48, 58:
-                // 256-color and truecolor foreground, background and underline: skip their parameters.
-                // Foreground keeps the default color; backgrounds are not drawn.
-                i += codes.count > i + 1 && codes[i + 1] == 5 ? 2 : 4
+                // 256-color and truecolor foreground, background and underline: read past their parameters.
+                // A foreground takes the nearest ink; backgrounds and underlines are not drawn.
+                let indexed = codes.count > i + 1 && codes[i + 1] == 5
+                if code == 38 {
+                    if indexed {
+                        tone = codes.count > i + 2 ? Self.tone(palette: codes[i + 2]) : nil
+                    } else {
+                        tone = codes.count > i + 4 && codes[i + 1] == 2
+                            ? Self.tone(red: codes[i + 2], green: codes[i + 3], blue: codes[i + 4]) : nil
+                    }
+                }
+                i += indexed ? 2 : 4
             default: break
             }
             i += 1
@@ -270,7 +343,11 @@ enum ANSI {
 struct LogTextView: NSViewRepresentable {
     let text: NSAttributedString
 
-    func makeNSView(context: Context) -> NSScrollView {
+    func makeNSView(context: Context) -> NSScrollView { Self.makeScrollView() }
+
+    func updateNSView(_ scroll: NSScrollView, context: Context) { Self.show(text, in: scroll) }
+
+    static func makeScrollView() -> NSScrollView {
         let scroll = NSTextView.scrollableTextView()
         scroll.drawsBackground = false
         scroll.hasVerticalScroller = true
@@ -289,11 +366,20 @@ struct LogTextView: NSViewRepresentable {
         return scroll
     }
 
-    func updateNSView(_ scroll: NSScrollView, context: Context) {
+    static func show(_ text: NSAttributedString, in scroll: NSScrollView) {
         guard let view = scroll.documentView as? NSTextView, let storage = view.textStorage else { return }
         let current = storage.string
         let incoming = text.string
-        guard current != incoming else { return }
+        if current == incoming {
+            // The same characters can still change color, when an escape that had been cut in half completes.
+            guard !storage.isEqual(to: text) else { return }
+            storage.beginEditing()
+            text.enumerateAttributes(in: NSRange(location: 0, length: text.length)) { attributes, range, _ in
+                storage.setAttributes(attributes, range: range)
+            }
+            storage.endEditing()
+            return
+        }
         let visible = scroll.contentView.bounds
         let atEnd = current.isEmpty || visible.maxY >= view.bounds.height - 30
         let oldLength = (current as NSString).length, newLength = (incoming as NSString).length

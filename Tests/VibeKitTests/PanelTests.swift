@@ -288,6 +288,72 @@ final class PanelTests: XCTestCase {
         XCTAssertEqual(field.stringValue, "5173")
     }
 
+    /// Quit used to belong to the two list pages, so ⌘Q did nothing on Settings, in a log or in the prompt editor.
+    func testCommandQQuitsFromEveryPage() throws {
+        let (controller, _, name) = fixture()
+        defer { UserDefaults.standard.removePersistentDomain(forName: name) }
+        defer { controller.close() }
+        // Refuse to quit, and count how often the app was asked to.
+        final class Refuser: NSObject, NSApplicationDelegate {
+            var asked = 0
+            func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+                asked += 1
+                return .terminateCancel
+            }
+        }
+        let refuser = Refuser()
+        let previous = NSApp.delegate
+        NSApp.delegate = refuser
+        defer { NSApp.delegate = previous }
+
+        let log = FileManager.default.temporaryDirectory.appendingPathComponent("\(name).log")
+        try Data("ready\n".utf8).write(to: log)
+        defer { try? FileManager.default.removeItem(at: log) }
+        let pages: [(String, PanelTab, Route)] = [
+            ("servers", .servers, .list), ("prompts", .prompts, .list), ("settings", .servers, .settings),
+            ("logs", .servers, .logs(subtitle: "api", url: log)), ("prompt editor", .prompts, .prompt(nil)),
+        ]
+        for (index, (page, tab, route)) in pages.enumerated() {
+            controller.show(from: nil, tab: tab, route: route)
+            pump(0.15)
+            let panel = try XCTUnwrap(NSApp.windows.compactMap { $0 as? Panel }.first { $0.isVisible })
+            let event = try XCTUnwrap(NSEvent.keyEvent(
+                with: .keyDown, location: .zero, modifierFlags: .command, timestamp: 0, windowNumber: panel.windowNumber,
+                context: nil, characters: "q", charactersIgnoringModifiers: "q", isARepeat: false, keyCode: 12))
+            XCTAssertTrue(panel.performKeyEquivalent(with: event), "⌘Q was not handled on \(page)")
+            XCTAssertEqual(refuser.asked, index + 1, "⌘Q did not ask to quit on \(page)")
+            controller.close()
+            pump(0.05)
+        }
+    }
+
+    /// A search lists Other Listeners even while the setting folds them away, so they must be measured then.
+    func testASearchThatShowsOtherListenersMeasuresThem() throws {
+        let (controller, store, name) = fixture()
+        defer { UserDefaults.standard.removePersistentDomain(forName: name) }
+        store.settings.showOtherListeners = false
+        controller.show(from: nil, tab: .servers)
+        pump(0.15)
+        XCTAssertFalse(store.scanCategories.contains(.other), "Folded and not searched: nothing to measure")
+
+        controller.close()
+        controller.toggle(from: nil, tab: .servers, query: "5173")
+        pump(0.15)
+        XCTAssertTrue(store.scanCategories.contains(.other), "A search can list Other Listeners, so they need real readings")
+
+        controller.show(from: nil, tab: .servers, route: .settings)
+        pump(0.15)
+        XCTAssertFalse(store.scanCategories.contains(.other), "Leaving the list ends the search")
+
+        controller.toggle(from: nil, tab: .servers, query: "5173")
+        pump(0.15)
+        if !controller.isVisible { controller.toggle(from: nil, tab: .servers, query: "5173"); pump(0.15) }
+        XCTAssertTrue(store.scanCategories.contains(.other))
+        controller.close()
+        XCTAssertFalse(store.scanCategories.contains(.other), "A closed panel measures only what the menu bar counts")
+        XCTAssertFalse(store.searchShowsOther)
+    }
+
     func testPromptContextPrefersFailingThenMostRecentDevServer() {
         let name = "VibeKitTests.\(UUID().uuidString)"
         let defaults = UserDefaults(suiteName: name)!

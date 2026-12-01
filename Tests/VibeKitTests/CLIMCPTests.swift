@@ -169,6 +169,95 @@ final class CLIMCPTests: XCTestCase {
         XCTAssertEqual(raw.text, prompts[0].text)
     }
 
+    /// Protocol 2025-03-26, which `initialize` accepts, has clients send JSON-RPC batches.
+    func testMCPAnswersBatches() async throws {
+        let server = MCPServer { _ in CommandOutput(text: "ran") }
+        func send(_ json: String) async throws -> Any? {
+            guard let reply = await server.handleRequest(Data(json.utf8)) else { return nil }
+            return try JSONSerialization.jsonObject(with: reply)
+        }
+        let batch = try await send("""
+            [{"jsonrpc":"2.0","id":2,"method":"ping"},{"jsonrpc":"2.0","method":"notifications/initialized"},\
+            {"jsonrpc":"2.0","id":"three","method":"no/method"},7,\
+            {"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"list_servers"}}]
+            """)
+        let replies = try XCTUnwrap(batch as? [Object])
+        // One reply per request, in order. The notification gets none, and the bare 7 is an invalid request.
+        XCTAssertEqual(replies.count, 4)
+        XCTAssertEqual(replies[0]["id"] as? Int, 2)
+        XCTAssertTrue(replies[0]["result"] is Object)
+        XCTAssertEqual(replies[1]["id"] as? String, "three")
+        XCTAssertEqual((replies[1]["error"] as? Object)?["code"] as? Int, -32601)
+        XCTAssertTrue(replies[2]["id"] is NSNull)
+        XCTAssertEqual((replies[2]["error"] as? Object)?["code"] as? Int, -32600)
+        XCTAssertEqual(try content(replies[3]), "ran")
+
+        let silent = try await send(#"[{"jsonrpc":"2.0","method":"notifications/initialized"},{"jsonrpc":"2.0","method":"notifications/cancelled"}]"#)
+        XCTAssertNil(silent, "A batch of notifications alone gets no reply")
+        let emptyBatch = try await send("[]")
+        let empty = try XCTUnwrap(emptyBatch as? Object)
+        XCTAssertEqual((empty["error"] as? Object)?["code"] as? Int, -32600)
+    }
+
+    /// The ID is only echoed back, so one past Int.max is as good as any other whole number.
+    func testMCPEchoesAnyWholeNumberID() async throws {
+        let server = MCPServer { _ in CommandOutput(text: "") }
+        for id in ["9223372036854775808", "18446744073709551615", "-9223372036854775808", "0"] {
+            let sent = await server.handleRequest(Data(#"{"jsonrpc":"2.0","id":\#(id),"method":"ping"}"#.utf8))
+            let reply = try XCTUnwrap(sent)
+            let text = String(decoding: reply, as: UTF8.self)
+            XCTAssertTrue(text.contains(#""id":\#(id)"#) && text.contains(#""result""#), text)
+        }
+        for id in ["true", "1.5", "null", "[1]"] {
+            let sent = await server.handleRequest(Data(#"{"jsonrpc":"2.0","id":\#(id),"method":"ping"}"#.utf8))
+            let reply = try XCTUnwrap(sent)
+            let object = try XCTUnwrap(JSONSerialization.jsonObject(with: reply) as? Object)
+            XCTAssertEqual((object["error"] as? Object)?["code"] as? Int, -32600, id)
+        }
+    }
+
+    func testBenchRejectsADurationItCannotRead() {
+        XCTAssertEqual(try CLIArguments.parse(["--bench"]), .bench(seconds: 40, open: false))
+        XCTAssertEqual(try CLIArguments.parse(["--bench", "--open"]), .bench(seconds: 40, open: true))
+        for args in [["--bench", "oops"], ["--bench", "-h"], ["--bench", "0"], ["--bench", "99999999999999999999"], ["--bench", "2", "3"]] {
+            XCTAssertThrowsError(try CLIArguments.parse(args), "\(args)") { XCTAssertEqual(($0 as? CLIError)?.code, 2) }
+        }
+    }
+
+    /// `--list` used to print a CPU column of dashes unless `--cpu` measured it, and "0 MB" for containers.
+    func testTheListTableShowsOnlyWhatWasMeasured() {
+        var vite = server("shop", pid: 40, port: 5173)
+        vite.cpu = 12.34
+        vite.memory = 200 * 1_048_576
+        let container = Server(id: "container-1", pid: 9, rootPid: 9, listenerPids: [9], startDate: Date(timeIntervalSince1970: 0),
+                               ports: [PortBinding(port: 5432, address: "0.0.0.0", isIPv6: false)], framework: .postgres, project: nil,
+                               processName: "db-1", executable: "/Applications/OrbStack.app/Contents/MacOS/OrbStack",
+                               command: "postgres:17", directory: nil, launch: nil, launcher: "OrbStack", containerName: "db-1")
+        XCTAssertEqual(ListCommand.table([vite, container], cpu: false), """
+            PORT  NAME        KIND        BRANCH  PID  MEM
+            5173  shop        Vite        main    40   200 MB
+            5432  PostgreSQL  PostgreSQL          9    —
+
+            """)
+        XCTAssertEqual(ListCommand.table([vite, container], cpu: true), """
+            PORT  NAME        KIND        BRANCH  PID  CPU    MEM
+            5173  shop        Vite        main    40   12.3%  200 MB
+            5432  PostgreSQL  PostgreSQL          9    —      —
+
+            """)
+        XCTAssertEqual(ListCommand.table([], cpu: false), "No servers running.\n")
+    }
+
+    func testReadoutsRoundToWhatTheyShow() {
+        XCTAssertEqual(Format.cpu(9.94), "9.9%")
+        XCTAssertEqual(Format.cpu(9.96), "10%", "Not 10.0%, which is wider than the 10% above it")
+        XCTAssertEqual(Format.cpu(10.4), "10%")
+        XCTAssertEqual(Format.cpu(0.04), "0%")
+        XCTAssertEqual(Format.memory(1023 * 1_048_576), "1023 MB")
+        XCTAssertEqual(Format.memory(1023 * 1_048_576 + 700_000), "1.0 GB", "Not 1024 MB")
+        XCTAssertEqual(Format.memory(1536 * 1_048_576), "1.5 GB")
+    }
+
     func testMCPRejectsMalformedRequestsAndTypes() async throws {
         let server = MCPServer { _ in XCTFail("Invalid call ran a tool"); return CommandOutput(text: "") }
         let invalid = await server.handleRequest(Data("{".utf8))

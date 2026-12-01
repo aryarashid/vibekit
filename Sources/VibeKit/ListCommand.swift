@@ -142,16 +142,20 @@ struct ListCommand {
          "logPath": log?.path as Any]
     }
 
-    private static func table(_ servers: [Server], cpu: Bool) -> String {
-        guard !servers.isEmpty else { return "No dev servers running.\n" }
-        let header = ["PORT", "NAME", "KIND", "BRANCH", "PID", "CPU", "MEM"]
+    /// The CPU column is there only when `--cpu` measured it, not as a column of dashes.
+    static func table(_ servers: [Server], cpu: Bool) -> String {
+        guard !servers.isEmpty else { return "No servers running.\n" }
+        let header = ["PORT", "NAME", "KIND", "BRANCH", "PID"] + (cpu ? ["CPU"] : []) + ["MEM"]
         let rows = [header] + servers.map { server in
-            [String(server.primaryPort), server.title, server.framework.name, server.project?.branch ?? "",
-             String(server.rootPid), cpu ? String(format: "%.1f%%", server.cpu) : "—", "\(server.memory / 1_048_576) MB"]
+            [String(server.primaryPort), server.title, server.framework.name, server.project?.branch ?? "", String(server.rootPid)]
+                // A container's port is held by its runtime, so it has no CPU or memory figure of its own.
+                + (cpu ? [server.containerName == nil ? String(format: "%.1f%%", server.cpu) : "—"] : [])
+                + [server.containerName == nil ? "\(server.memory / 1_048_576) MB" : "—"]
         }
         let widths = header.indices.map { column in rows.map { $0[column].count }.max() ?? 0 }
         return rows.map { row in
-            row.enumerated().map { $0.element.padding(toLength: widths[$0.offset], withPad: " ", startingAt: 0) }
+            // No padding after the last column, so lines do not end in spaces.
+            row.enumerated().map { $0.offset == row.count - 1 ? $0.element : $0.element.padding(toLength: widths[$0.offset], withPad: " ", startingAt: 0) }
                 .joined(separator: "  ") + "\n"
         }.joined()
     }
