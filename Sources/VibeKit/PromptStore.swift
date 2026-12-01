@@ -24,6 +24,8 @@ final class PromptStore {
     @ObservationIgnored private let persists: Bool
     /// The file exists but could not be read. Saving now would replace it, so nothing is saved until it reads again.
     @ObservationIgnored private var unreadable = false
+    /// Prompts added while the file could not be read. They are written once it reads again, not dropped.
+    @ObservationIgnored private var addedWhileUnreadable: Set<UUID> = []
     /// Clipboard contents captured right before copying a prompt for paste, so they can be restored after ⌘V.
     @ObservationIgnored private var pendingClipboardRestore: ClipboardSnapshot?
     /// Tracks the original user clipboard across overlapping quick pastes while Vibe Kit still owns the pasteboard.
@@ -51,12 +53,16 @@ final class PromptStore {
         guard unreadable || stamp == nil || stamp != loadedStamp else { return }
         loadedStamp = stamp
         do {
-            let loaded = try PromptLibrary.load(from: file)
+            var loaded = try PromptLibrary.load(from: file)
+            // Prompts added while the file was broken were never written. Keep them, with any edits since.
+            let carried = prompts.filter { addedWhileUnreadable.contains($0.id) && !loaded.map(\.id).contains($0.id) }
+            addedWhileUnreadable = []
+            loaded += carried
             if prompts != loaded { prompts = loaded }
             unreadable = false
             problem = nil
             // A hand-written entry with no id gets a new one on every read. Save once, so the ids stay put.
-            if stamp != nil, PromptLibrary.hasMissingIDs(at: file) { save() }
+            if !carried.isEmpty || (stamp != nil && PromptLibrary.hasMissingIDs(at: file)) { save() }
         } catch {
             // Keep what was last read, and leave the file alone until it reads again.
             unreadable = true
@@ -69,6 +75,7 @@ final class PromptStore {
         reloadIfChanged()
         let prompt = Prompt(title: title, text: text)
         prompts.append(prompt)
+        if unreadable { addedWhileUnreadable.insert(prompt.id) }
         save()
         return prompt
     }
@@ -85,6 +92,19 @@ final class PromptStore {
         prompts[index] = prompt
         save()
         return true
+    }
+
+    /// A prompt's title and text as an editor shows them.
+    struct Fields: Equatable { var title: String; var text: String }
+
+    /// Saves an editor's title and text. Only a field you changed since `before` is written, so an edit made in the
+    /// file while the editor was open survives unless you changed that same field. False when the prompt is gone.
+    @discardableResult
+    func update(_ id: UUID, title: String, text: String, before: Fields) -> Bool {
+        edit(id) { prompt in
+            if title != before.title { prompt.title = title }
+            if text != before.text { prompt.text = text }
+        }
     }
 
     func delete(_ prompt: Prompt) {
@@ -107,6 +127,7 @@ final class PromptStore {
         // It may be back already, restored in the file.
         guard prompt(deleted.id) == nil else { return }
         prompts.append(deleted)
+        if unreadable { addedWhileUnreadable.insert(deleted.id) }
         save()
     }
 
@@ -201,7 +222,7 @@ final class PromptStore {
     /// Read fresh every time. `URL.resourceValues` caches on the URL, which hid edits made outside Vibe Kit
     /// and then let the next save write over them. Include size so same-second edits are caught too.
     private func currentStamp() -> FileStamp? {
-        guard let attributes = try? FileManager.default.attributesOfItem(atPath: file.resolvingSymlinksInPath().path) else {
+        guard let attributes = try? FileManager.default.attributesOfItem(atPath: PromptLibrary.destination(of: file).path) else {
             return nil
         }
         return FileStamp(modified: attributes[.modificationDate] as? Date, size: attributes[.size] as? UInt64)

@@ -60,6 +60,50 @@ final class PromptStoreTests: XCTestCase {
         XCTAssertEqual(store.prompt(prompt.id)?.text, "Much longer external edit")
     }
 
+    func testAPromptAddedWhileTheFileIsBrokenIsSavedOnceItIsFixed() throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("vk-store-\(UUID())")
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let file = dir.appendingPathComponent("prompts.json")
+        let store = PromptStore(file: file)
+        let kept = store.add(text: "Already saved")
+
+        // Half way through a hand edit, the file does not parse. A prompt added now cannot be written yet.
+        try Data(#"[{"text": "Already saved"},"#.utf8).write(to: file)
+        let added = store.add(text: "Added while broken")
+        XCTAssertNotNil(store.problem)
+
+        // The hand edit is finished. The prompt added meanwhile is kept and written.
+        var fixed = [kept]
+        fixed[0].text = "Fixed by hand"
+        try PromptLibrary.save(fixed, to: file)
+        store.reloadIfChanged()
+        XCTAssertNil(store.problem)
+        XCTAssertEqual(store.prompts.map(\.text), ["Fixed by hand", "Added while broken"])
+        XCTAssertEqual(try PromptLibrary.load(from: file).map(\.id), [kept.id, added.id])
+    }
+
+    func testAnEditorSavesOnlyTheFieldsYouChanged() throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("vk-store-\(UUID())")
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let file = dir.appendingPathComponent("prompts.json")
+        let store = PromptStore(file: file)
+        let prompt = store.add(text: "Original", title: "Name")
+
+        // Edited by hand while the editor is open with the old text.
+        var edited = try PromptLibrary.load(from: file)
+        edited[0].text = "Edited by hand"
+        try PromptLibrary.save(edited, to: file)
+
+        // Done without typing anything keeps the hand edit.
+        XCTAssertTrue(store.update(prompt.id, title: "Name", text: "Original", before: .init(title: "Name", text: "Original")))
+        XCTAssertEqual(try PromptLibrary.load(from: file).first?.text, "Edited by hand")
+        // Renaming it keeps the hand edit too.
+        XCTAssertTrue(store.update(prompt.id, title: "Renamed", text: "Original", before: .init(title: "Name", text: "Original")))
+        let saved = try XCTUnwrap(PromptLibrary.load(from: file).first)
+        XCTAssertEqual(saved.title, "Renamed")
+        XCTAssertEqual(saved.text, "Edited by hand")
+    }
+
     func testClipboardSnapshotRestoresOnlyWhenUnchanged() {
         let pasteboard = NSPasteboard.withUniqueName()
         defer { pasteboard.releaseGlobally() }

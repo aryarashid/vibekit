@@ -119,9 +119,20 @@ public enum PromptLibrary {
         return entries.contains { $0.id == nil }
     }
 
+    /// Where a symlink chain ends, even when its last target does not exist yet. `resolvingSymlinksInPath()` gives
+    /// back a dangling link unchanged, and an atomic write there would replace the link with a plain file.
+    public static func destination(of link: URL) -> URL {
+        var url = link
+        for _ in 0..<32 {
+            guard let target = try? FileManager.default.destinationOfSymbolicLink(atPath: url.path) else { break }
+            url = URL(fileURLWithPath: target, relativeTo: url.deletingLastPathComponent()).standardizedFileURL
+        }
+        return url
+    }
+
     public static func save(_ prompts: [Prompt], to link: URL) throws {
         // A prompts.json kept in a dotfiles repo is often a symlink. Write to its target, so the link survives.
-        let url = link.resolvingSymlinksInPath()
+        let url = destination(of: link)
         try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
         let encoder = JSONEncoder()
         encoder.dateEncodingStrategy = .iso8601

@@ -87,6 +87,20 @@ final class CLIMCPTests: XCTestCase {
         XCTAssertEqual(recent.text, "🦊 tail")
     }
 
+    /// A log with no newline, such as a minified bundle dumped to stdout, stops at a byte budget instead of
+    /// reading the whole file for one line.
+    func testALogTailStopsAtItsByteBudget() throws {
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent("vk-tail-\(UUID()).log")
+        defer { try? FileManager.default.removeItem(at: file) }
+        try Data(("start" + String(repeating: "x", count: 4096) + "end").utf8).write(to: file)
+        let clipped = try ListCommand.tail(file, lines: 1, maxBytes: 100)
+        XCTAssertTrue(clipped.hasPrefix("…"))
+        XCTAssertTrue(clipped.hasSuffix("xend"))
+        XCTAssertLessThanOrEqual(clipped.utf8.count, 104)
+        // Within the budget nothing is marked.
+        XCTAssertEqual(try ListCommand.tail(file, lines: 1, maxBytes: 1 << 20).count, 4104)
+    }
+
     func testPortRangeAndOwner() async throws {
         let dir = try temporaryDirectory(), fixture = server()
         let service = ListCommand(support: dir, scan: { _, _ in [fixture] }, isFree: { $0 == 65535 })
