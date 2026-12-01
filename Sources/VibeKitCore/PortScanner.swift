@@ -396,7 +396,7 @@ public final class PortScanner: @unchecked Sendable {
         let launchdManaged = Self.isLaunchdManaged(ppid: unit.root.ppid, environment: unit.root.environment)
             && (framework.category == .database || framework.category == .service)
         let launch = framework.category == .other || launchdManaged ? nil : Self.launchSpec(for: unit.chain)
-        let ports = Self.orderedPorts(sortedListeners.flatMap(\.1), hints: Self.portHints(chain: unit.chain, listeners: sortedListeners.map(\.0)),
+        let ports = Self.orderedPorts(sortedListeners.flatMap(\.1), argvs: Self.portHints(chain: unit.chain, listeners: sortedListeners.map(\.0)),
                                       preferred: framework.preferredPorts)
         let launcher = framework.category == .other ? nil : launcher(above: unit.root, table: table)
         let projectDir = classifier.projectDirectory(primary.facts, framework: framework)
@@ -481,18 +481,73 @@ public final class PortScanner: @unchecked Sendable {
         }
     }
 
-    /// The argv that names a unit's ports: its launch chain first, then every listener grouped into it, such as the
-    /// workerd whose `--socket-addr=entry=` names the worker's port below Wrangler's own proxy listener.
-    static func portHints(chain: [Inspected], listeners: [Inspected]) -> [String] {
+    /// The argv that names a unit's ports, one entry per process: its launch chain first, then every listener grouped
+    /// into it, such as the workerd whose `--socket-addr=entry=` names the worker's port below Wrangler's own proxy.
+    static func portHints(chain: [Inspected], listeners: [Inspected]) -> [[String]] {
         let inChain = Set(chain.map(\.pid))
-        return chain.flatMap(\.facts.argv) + listeners.filter { !inChain.contains($0.pid) }.flatMap(\.facts.argv)
+        return chain.map(\.facts.argv) + listeners.filter { !inChain.contains($0.pid) }.map(\.facts.argv)
+    }
+
+    /// Ports a debugger listens on, read from each process's own options. Node's debugger runs only with `--inspect`,
+    /// `--inspect-brk` or `--inspect-wait`, on 9229 unless they or `--inspect-port` (alias `--debug-port`) name another
+    /// port; the last port named wins. Those flags count only before the script name or `--`, since what follows is
+    /// the app's own arguments. Bun reads them the same way, and Deno after its subcommand. workerd's
+    /// `--inspector-addr` runs a debugger on its own.
+    static func inspectorPorts(_ argvs: [[String]]) -> Set<UInt16> {
+        func port(_ value: String) -> UInt16? { UInt16(value.split(separator: ":").last ?? "") }
+        let enabling = ["--inspect", "--inspect-brk", "--inspect-wait"]
+        let setting = ["--inspect-port", "--debug-port"]
+        // Runtime options whose value is the next argument, so it is not mistaken for the script name.
+        let valued = Set(setting + ["-r", "--require", "--import", "--loader", "--experimental-loader", "-C",
+                                             "--conditions", "--env-file", "--env-file-if-exists", "--title",
+                                             "--input-type", "-c", "--config", "--import-map", "--watch-path"])
+        var inspectors: Set<UInt16> = []
+        for argv in argvs {
+            guard let exe = argv.first?.split(separator: "/").last.map(String.init) else { continue }
+            if exe == "workerd" {
+                for arg in argv where arg.hasPrefix("--inspector-addr=") {
+                    if let p = port(String(arg.dropFirst(17))) { inspectors.insert(p) }
+                }
+                continue
+            }
+            guard exe.hasPrefix("node") || exe == "bun" || exe == "deno" else { continue }
+            var options = argv.dropFirst()
+            if exe == "deno", let first = options.first, !first.hasPrefix("-") { options = options.dropFirst() }
+            var enabled = false
+            var nodePort: UInt16?
+            var i = options.startIndex
+            while i < options.endIndex {
+                let arg = options[i]
+                guard arg.hasPrefix("-"), arg != "--" else { break }
+                let name = String(arg.prefix { $0 != "=" })
+                var value: String?
+                if arg.contains("=") {
+                    value = String(arg.drop { $0 != "=" }.dropFirst())
+                } else if valued.contains(name), i + 1 < options.endIndex {
+                    i += 1
+                    value = options[i]
+                }
+                if enabling.contains(name) {
+                    enabled = true
+                    if let value, let p = port(value) { nodePort = p }
+                } else if setting.contains(name), let value, let p = port(value) {
+                    nodePort = p
+                }
+                i += 1
+            }
+            if enabled { inspectors.insert(nodePort ?? 9229) }
+        }
+        return inspectors
+    }
+
+    static func orderedPorts(_ bindings: [PortBinding], hints: [String], preferred: [UInt16] = []) -> [PortBinding] {
+        orderedPorts(bindings, argvs: [hints], preferred: preferred)
     }
 
     /// One entry per port: the one named in argv first, then the framework's web UI ports in its order, then ascending.
-    /// A debugger port goes last: it answers only WebSocket requests. It counts only when argv starts a debugger
-    /// (`--inspect`, `--inspect=9230`, `--inspect-brk` with `--inspect-port`, workerd's `--inspector-addr`).
+    /// A debugger port (`inspectorPorts`) goes last: it answers only WebSocket requests.
     /// When a port is bound on several addresses, all interfaces wins, then localhost, so the URL reaches it.
-    static func orderedPorts(_ bindings: [PortBinding], hints: [String], preferred: [UInt16] = []) -> [PortBinding] {
+    static func orderedPorts(_ bindings: [PortBinding], argvs: [[String]], preferred: [UInt16] = []) -> [PortBinding] {
         func reach(_ binding: PortBinding) -> Int {
             binding.isWildcard ? (binding.acceptsIPv4 ? 4 : 3) : binding.isLocalhost ? 2 : binding.isLoopback ? 1 : 0
         }
@@ -501,28 +556,8 @@ public final class PortScanner: @unchecked Sendable {
             if let existing = byPort[binding.port], reach(existing) >= reach(binding) { continue }
             byPort[binding.port] = binding
         }
-        // Node's debugger runs only with --inspect, --inspect-brk or --inspect-wait, on 9229 unless they or
-        // --inspect-port (or its alias --debug-port) name another port. workerd's --inspector-addr runs one on its own.
-        func port(_ value: String) -> UInt16? { UInt16(value.split(separator: ":").last ?? "") }
-        let enabling = ["--inspect", "--inspect-brk", "--inspect-wait"]
-        let setting = ["--inspect-port", "--debug-port"]
-        var nodeInspector = false
-        var nodePort: UInt16?
-        var inspectors: Set<UInt16> = []
-        for (i, arg) in hints.enumerated() where arg.hasPrefix("--inspect") || arg.hasPrefix("--debug-port") {
-            let name = String(arg.prefix { $0 != "=" })
-            let value = arg.contains("=") ? String(arg.drop { $0 != "=" }.dropFirst())
-                : setting.contains(name) && i + 1 < hints.count ? hints[i + 1] : nil
-            if enabling.contains(name) {
-                nodeInspector = true
-                if let value, let p = port(value) { nodePort = p }
-            } else if setting.contains(name), let value, let p = port(value) {
-                nodePort = p  // As in Node, the last port named wins.
-            } else if name == "--inspector-addr", let value, let p = port(value) {
-                inspectors.insert(p)
-            }
-        }
-        if nodeInspector { inspectors.insert(nodePort ?? 9229) }
+        let inspectors = inspectorPorts(argvs)
+        let hints = argvs.flatMap { $0 }
         var hinted: UInt16?
         for (i, arg) in hints.enumerated() {
             var value: String?

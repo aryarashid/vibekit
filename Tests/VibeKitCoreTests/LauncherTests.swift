@@ -132,7 +132,7 @@ struct RunnerTests {
                               ["workerd", "serve", "--binary", "--socket-addr=entry=localhost:43185", "--external-addr=loopback=127.0.0.1:61066"])
         let hints = PortScanner.portHints(chain: [cli], listeners: [cli, workerd])
         let ports = [9229, 43185, 61066].map { PortBinding(port: $0, address: "127.0.0.1", isIPv6: false) }
-        #expect(PortScanner.orderedPorts(ports, hints: hints).first?.port == 43185)
+        #expect(PortScanner.orderedPorts(ports, argvs: hints).first?.port == 43185)
         // The CLI's argv alone names no port.
         #expect(PortScanner.orderedPorts(ports, hints: cli.facts.argv).first?.port == 9229)
     }

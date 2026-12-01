@@ -48,6 +48,15 @@ struct PortSelectionTests {
         #expect(alias.map(\.port) == [43183, 43184])
         let aliasSeparate = PortScanner.orderedPorts([v4(4000), v4(4001)], hints: ["node", "--inspect", "--debug-port", "4000", "s.js"])
         #expect(aliasSeparate.map(\.port) == [4001, 4000])
+        // Flags after the script name are the app's own arguments, not Node's.
+        let appArgs = PortScanner.orderedPorts([v4(43183), v4(43184), v4(43185)],
+                                               hints: ["node", "--inspect=43184", "server.js", "--inspect-port=43183"])
+        #expect(appArgs.map(\.port) == [43183, 43185, 43184])
+        #expect(PortScanner.orderedPorts([v4(9229), v4(10000)], hints: ["node", "server.js", "--inspect"]).map(\.port) == [9229, 10000])
+        #expect(PortScanner.orderedPorts([v4(9229), v4(9300)], hints: ["node", "-r", "dotenv/config", "--inspect", "server.js"])
+            .map(\.port) == [9300, 9229])
+        #expect(PortScanner.orderedPorts([v4(9229), v4(9300)], hints: ["/opt/homebrew/bin/deno", "run", "--inspect", "main.ts"])
+            .map(\.port) == [9300, 9229])
         // --inspect-port alone only sets the port for a debugger that is not running, so the app may use it.
         let unused = PortScanner.orderedPorts([v4(43183), v4(43184)], hints: ["node", "--inspect-port=43183", "server.js"])
         #expect(unused.map(\.port) == [43183, 43184])
