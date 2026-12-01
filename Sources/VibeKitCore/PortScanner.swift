@@ -396,7 +396,7 @@ public final class PortScanner: @unchecked Sendable {
         let launchdManaged = Self.isLaunchdManaged(ppid: unit.root.ppid, environment: unit.root.environment)
             && (framework.category == .database || framework.category == .service)
         let launch = framework.category == .other || launchdManaged ? nil : Self.launchSpec(for: unit.chain)
-        let ports = Self.orderedPorts(sortedListeners.flatMap(\.1), hints: unit.chain.flatMap(\.facts.argv),
+        let ports = Self.orderedPorts(sortedListeners.flatMap(\.1), hints: Self.portHints(chain: unit.chain, listeners: sortedListeners.map(\.0)),
                                       preferred: framework.preferredPorts)
         let launcher = framework.category == .other ? nil : launcher(above: unit.root, table: table)
         let projectDir = classifier.projectDirectory(primary.facts, framework: framework)
@@ -481,6 +481,13 @@ public final class PortScanner: @unchecked Sendable {
         }
     }
 
+    /// The argv that names a unit's ports: its launch chain first, then every listener grouped into it, such as the
+    /// workerd whose `--socket-addr=entry=` names the worker's port below Wrangler's own proxy listener.
+    static func portHints(chain: [Inspected], listeners: [Inspected]) -> [String] {
+        let inChain = Set(chain.map(\.pid))
+        return chain.flatMap(\.facts.argv) + listeners.filter { !inChain.contains($0.pid) }.flatMap(\.facts.argv)
+    }
+
     /// One entry per port: the one named in argv first, then the framework's web UI ports in its order, then ascending.
     /// A debugger port named in argv (`--inspect`, `--inspect=9230`, workerd's `--inspector-addr`) goes last: it answers
     /// only WebSocket requests.
@@ -509,6 +516,8 @@ public final class PortScanner: @unchecked Sendable {
             var value: String?
             if ["--port", "-p", "--http-port", "--listen"].contains(arg), i + 1 < hints.count { value = hints[i + 1] }
             else if arg.hasPrefix("--port=") { value = String(arg.dropFirst(7)) }
+            // workerd under `wrangler dev`: the socket named "entry" serves the worker.
+            else if arg.hasPrefix("--socket-addr=entry=") { value = String(arg.dropFirst(20)) }
             if let value, let port = UInt16(value.split(separator: ":").last ?? ""), byPort[port] != nil {
                 hinted = port
                 break
