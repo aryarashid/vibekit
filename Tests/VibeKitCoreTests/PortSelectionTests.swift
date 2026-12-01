@@ -40,8 +40,12 @@ struct PortSelectionTests {
         #expect(named.map(\.port) == [43184, 43183])
         let separate = PortScanner.orderedPorts([v4(4000), v4(4001)], hints: ["node", "--inspect-port", "4000", "server.js"])
         #expect(separate.map(\.port) == [4001, 4000])
-        // workerd under `wrangler dev` holds the default inspector port, 9229, below a higher app port.
-        #expect(PortScanner.orderedPorts([v4(9229), v4(43185)], hints: ["workerd", "serve"]).map(\.port) == [43185, 9229])
+        // workerd under `wrangler dev` holds its inspector on 9229, below a higher app port.
+        #expect(PortScanner.orderedPorts([v4(9229), v4(43185)], hints: ["workerd", "serve", "--inspector-addr=localhost:9229"])
+            .map(\.port) == [43185, 9229])
+        #expect(PortScanner.orderedPorts([v4(9229), v4(9300)], hints: ["node", "--inspect", "server.js"]).map(\.port) == [9300, 9229])
+        // An app that serves on 9229 with no debugger in argv keeps it as its page.
+        #expect(PortScanner.orderedPorts([v4(9229), v4(10000)], hints: ["node", "server.js"]).map(\.port) == [9229, 10000])
         // A debugger the argv names as the app port still comes first.
         #expect(PortScanner.orderedPorts([v4(9229), v4(43185)], hints: ["x", "--port", "9229"]).map(\.port) == [9229, 43185])
     }

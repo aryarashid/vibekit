@@ -445,48 +445,17 @@ public final class PortScanner: @unchecked Sendable {
         return project
     }
 
-    /// The process to run again on restart. An npm script runs again through npm, so `predev` and other hooks run too.
-    /// Otherwise it is the topmost process whose argv is still exact, and last a rewritten title that reads as a command.
+    /// The process to run again on restart: the topmost one in the chain whose argv is still exact. A rewritten title
+    /// such as "npm run dev" loses npm's own options (`--workspace`, `--ignore-scripts`) and argument boundaries, so it
+    /// is replayed only when nothing below it is exact.
     static func launchSpec(for chain: [Inspected]) -> LaunchSpec? {
-        if let npm = npmScript(chain) { return npm }
         if let exact = chain.first(where: \.argvIntact), let dir = exact.facts.cwd {
             return LaunchSpec(executable: exact.facts.executable, arguments: exact.facts.argv, directory: dir,
                               viaShell: false, environment: Self.cleaned(exact.environment))
         }
-        // Node rewrote argv into a title such as "next-server". Replay it through a shell only when it reads as a command.
+        // Node rewrote argv into a title such as "npm run dev". Replay it through a shell only when it reads as a command.
         guard let root = chain.first, let dir = root.facts.cwd, Self.isReplayableTitle(root.title) else { return nil }
         return LaunchSpec(executable: "/bin/sh", arguments: [root.title], directory: dir,
-                          viaShell: true, environment: Self.cleaned(root.environment))
-    }
-
-    /// `npm run dev` rewrites its argv to the title "npm run dev". The title keeps the script's arguments but drops npm's
-    /// own options, among them `--workspace` and `--prefix`, which pick another package. The process npm started names
-    /// the package.json its script came from. Only when that is the one in npm's own folder, and its argv shows the
-    /// title's arguments unchanged, is the run rebuilt, as `npm run <script> -- <arguments>`.
-    static func npmScript(_ chain: [Inspected]) -> LaunchSpec? {
-        guard chain.count > 1, let root = chain.first, !root.argvIntact, let dir = root.facts.cwd else { return nil }
-        var words = root.title.split(separator: " ").map(String.init)
-        guard words.first == "npm", words.count > 1 else { return nil }
-        words.removeFirst()
-        let script: String
-        if ["run", "run-script"].contains(words[0]), words.count > 1 {
-            script = words[1]
-            words.removeFirst(2)
-        } else if words[0] == "start" {
-            script = "start"
-            words.removeFirst()
-        } else {
-            return nil
-        }
-        let started = chain[1].environment
-        guard started.contains("npm_package_json=" + (dir as NSString).appendingPathComponent("package.json")),
-              started.contains("npm_lifecycle_event=" + script) else { return nil }
-        // The title joins arguments with spaces, so `--config 'my config.json'` reads as three words. Rebuild only
-        // when the process npm started ends with the same words, one argument each.
-        guard words.isEmpty || chain[1].facts.argv.suffix(words.count).elementsEqual(words) else { return nil }
-        let command = (["npm", "run", script] + (words.isEmpty ? [] : ["--"] + words)).joined(separator: " ")
-        guard Self.isReplayableTitle(command) else { return nil }
-        return LaunchSpec(executable: "/bin/sh", arguments: [command], directory: dir,
                           viaShell: true, environment: Self.cleaned(root.environment))
     }
 
@@ -513,7 +482,8 @@ public final class PortScanner: @unchecked Sendable {
     }
 
     /// One entry per port: the one named in argv first, then the framework's web UI ports in its order, then ascending.
-    /// A debugger port (`--inspect`, or 9229 by default) goes last: it answers only WebSocket requests.
+    /// A debugger port named in argv (`--inspect`, `--inspect=9230`, workerd's `--inspector-addr`) goes last: it answers
+    /// only WebSocket requests.
     /// When a port is bound on several addresses, all interfaces wins, then localhost, so the URL reaches it.
     static func orderedPorts(_ bindings: [PortBinding], hints: [String], preferred: [UInt16] = []) -> [PortBinding] {
         func reach(_ binding: PortBinding) -> Int {
@@ -524,11 +494,15 @@ public final class PortScanner: @unchecked Sendable {
             if let existing = byPort[binding.port], reach(existing) >= reach(binding) { continue }
             byPort[binding.port] = binding
         }
-        var inspectors: Set<UInt16> = [9229]
+        var inspectors: Set<UInt16> = []
         for (i, arg) in hints.enumerated() where arg.hasPrefix("--inspect") {
             let value = arg.contains("=") ? arg.split(separator: "=", maxSplits: 1).last.map(String.init)
                 : arg == "--inspect-port" && i + 1 < hints.count ? hints[i + 1] : nil
-            if let value, let port = UInt16(value.split(separator: ":").last ?? "") { inspectors.insert(port) }
+            if let value {
+                if let port = UInt16(value.split(separator: ":").last ?? "") { inspectors.insert(port) }
+            } else if ["--inspect", "--inspect-brk", "--inspect-wait"].contains(arg) {
+                inspectors.insert(9229)  // Node's default
+            }
         }
         var hinted: UInt16?
         for (i, arg) in hints.enumerated() {

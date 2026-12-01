@@ -122,41 +122,17 @@ struct RunnerTests {
         #expect(PortScanner().isRunner(cli, child: workerd))
     }
 
-    /// `npm run dev` rewrites its argv into a title. Restart runs the script through npm again, so `predev` and other
-    /// npm hooks run too, rather than only the intact `vite` below it.
-    @Test func restartRunsTheNpmScriptNotTheServerBelowIt() throws {
-        let node = "/opt/homebrew/bin/node"
-        let npm = process(10, node, ["npm run dev"], env: ["PATH=/opt/homebrew/bin:/usr/bin:/bin", "HOME=/Users/dev"])
-        let scriptEnv = ["PATH=/usr/bin:/bin", "npm_lifecycle_event=dev", "npm_package_json=/Users/dev/code/app/package.json"]
-        let vite = process(12, node, [node, "/Users/dev/code/app/node_modules/.bin/vite"], env: scriptEnv)
-        let spec = try #require(PortScanner.launchSpec(for: [npm, vite]))
-        #expect(spec.viaShell)
-        #expect(spec.arguments == ["npm run dev"])
-        #expect(spec.directory == "/Users/dev/code/app")
-        // Arguments for the script stay the script's, after `--`, rather than becoming npm options.
-        let withArgs = process(10, node, ["npm run dev --port 3001"])
-        let viteWithArgs = process(12, node, vite.facts.argv + ["--port", "3001"], env: scriptEnv)
-        #expect(PortScanner.launchSpec(for: [withArgs, viteWithArgs])?.arguments == ["npm run dev -- --port 3001"])
-        // The title joins arguments with spaces, so `--config 'my config.json'` cannot be told apart from two arguments.
-        // Unless the process below shows the same arguments, restart runs that process instead.
-        let spaced = process(10, node, ["npm run dev --config my config.json"])
-        let viteSpaced = process(12, node, vite.facts.argv + ["--config", "my config.json"], env: scriptEnv)
-        #expect(PortScanner.launchSpec(for: [spaced, viteSpaced])?.arguments == viteSpaced.facts.argv)
-        // A title that is not an npm script still falls back to the intact process.
-        let next = process(10, node, ["next-server (v15.1.0)"])
-        #expect(PortScanner.launchSpec(for: [next, vite])?.arguments == vite.facts.argv)
-    }
-
-    /// `npm --workspace web run dev` from a monorepo root has the title "npm run dev": the workspace is gone. The script's
-    /// package.json is in another folder, so restart runs the intact process instead of the root's own `dev` script.
-    @Test func aWorkspaceScriptIsNotReplayedFromTheRoot() {
+    /// `npm run dev` rewrites its argv into a title that drops npm's own options and argument boundaries. Restart runs
+    /// the exact process below it, and replays the title only when nothing below is exact.
+    @Test func restartRunsTheExactProcessBelowARewrittenTitle() throws {
         let node = "/opt/homebrew/bin/node"
         let npm = process(10, node, ["npm run dev"])
-        let server = process(12, node, [node, "server.js"],
-                             env: ["PATH=/usr/bin:/bin", "npm_lifecycle_event=dev", "npm_package_json=/Users/dev/code/app/packages/web/package.json"])
-        let spec = PortScanner.launchSpec(for: [npm, server])
-        #expect(spec?.viaShell == false)
-        #expect(spec?.arguments == [node, "server.js"])
+        let vite = process(12, node, [node, "/Users/dev/code/app/node_modules/.bin/vite", "--config", "my config.json"])
+        #expect(PortScanner.launchSpec(for: [npm, vite])?.arguments == vite.facts.argv)
+        let next = process(12, node, ["next-server (v15.1.0)"])
+        let spec = try #require(PortScanner.launchSpec(for: [npm, next]))
+        #expect(spec.viaShell)
+        #expect(spec.arguments == ["npm run dev"])
     }
 }
 
