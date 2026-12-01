@@ -94,12 +94,15 @@ public enum ContainerResolver {
     /// The pure half of `resolve(servers:)`.
     public static func resolve(servers: [Server], containers: [DockerContainer]) -> [Server] {
         var result: [Server] = []
+        // With two runtimes listening on the same port number, such as on different addresses, a container could
+        // match both. It goes to the first, so no container shows twice under one ID.
+        var unpackedIDs = Set<String>()
         for server in servers {
             guard isRuntime(server) else {
                 result.append(server)
                 continue
             }
-            let unpacked = unpack(containers: containers, hostServer: server)
+            let unpacked = unpack(containers: containers, hostServer: server).filter { unpackedIDs.insert($0.id).inserted }
             let claimed = Set(unpacked.flatMap { $0.ports.map(\.port) })
             result += unpacked
             let remaining = server.ports.filter { !claimed.contains($0.port) }
@@ -218,13 +221,28 @@ public enum ContainerResolver {
 
     // MARK: Engine API
 
-    /// Containers from the first runtime socket that answers, or nil when none does.
+    /// Containers from every runtime socket that answers, or nil when none does. OrbStack and Docker Desktop can run
+    /// side by side, each with its own containers, so one answering does not mean the other has nothing.
     public static func fetchContainers(home: String = NSHomeDirectory(), timeout: TimeInterval = 0.25) -> [DockerContainer]? {
-        for path in socketPaths(home: home) where FileManager.default.fileExists(atPath: path) {
-            guard let response = request(socketPath: path, path: "/containers/json", timeout: timeout) else { continue }
-            if let containers = parseResponse(response) { return containers }
-        }
-        return nil
+        let existing = socketPaths(home: home).filter { FileManager.default.fileExists(atPath: $0) }
+        return merge(uniqueSockets(existing).map { path in
+            request(socketPath: path, path: "/containers/json", timeout: timeout).flatMap(parseResponse)
+        })
+    }
+
+    /// `/var/run/docker.sock` is usually a link to the active runtime's socket. Asking it again would only repeat that
+    /// runtime's answer, or wait out the timeout twice when it hangs.
+    static func uniqueSockets(_ paths: [String]) -> [String] {
+        var seen = Set<String>()
+        return paths.filter { seen.insert(URL(fileURLWithPath: $0).resolvingSymlinksInPath().path).inserted }
+    }
+
+    /// Every runtime's containers, each once, or nil when no runtime answered.
+    static func merge(_ answers: [[DockerContainer]?]) -> [DockerContainer]? {
+        let lists = answers.compactMap { $0 }
+        guard !lists.isEmpty else { return nil }
+        var seen = Set<String>()
+        return lists.flatMap { $0 }.filter { seen.insert($0.id).inserted }
     }
 
     /// The containers in a raw HTTP response, or nil unless it is a 200 with a JSON array.
@@ -263,7 +281,8 @@ public enum ContainerResolver {
                   let size = Int(sizeText, radix: 16), size >= 0 else { return nil }
             if size == 0 { return output }
             let start = lineEnd.upperBound
-            guard data.distance(from: start, to: data.endIndex) >= size + 2 else { return nil }
+            // Subtract rather than add, so a huge size such as 7fffffffffffffff cannot overflow.
+            guard size <= data.distance(from: start, to: data.endIndex) - 2 else { return nil }
             let end = data.index(start, offsetBy: size)
             let next = data.index(end, offsetBy: 2)
             guard data[end..<next] == crlf else { return nil }

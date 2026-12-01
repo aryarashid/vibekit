@@ -189,7 +189,9 @@ public final class PortScanner: @unchecked Sendable {
         /// False when node or another runtime overwrote argv with a process title like "npm run dev".
         var argvIntact: Bool {
             guard let first = facts.argv.first else { return false }
-            if facts.argv.count == 1 { return !first.contains(" ") }
+            // A lone argument with spaces is usually a title, but it is also how a binary in a folder with a space
+            // in its name starts with no arguments: `/Users/dev/My App/.build/debug/server`.
+            if facts.argv.count == 1 { return !first.contains(" ") || (first.hasPrefix("/") && first == facts.executable) }
             return !(first.contains(" ") && facts.argv.dropFirst().allSatisfy(\.isEmpty))
         }
 

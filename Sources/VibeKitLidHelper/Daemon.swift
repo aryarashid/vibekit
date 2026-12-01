@@ -193,11 +193,14 @@ final class Daemon: @unchecked Sendable {
 
     /// Never leave the Mac unable to sleep: clear the flag on the way out, whatever the state.
     private func stop() {
-        if system.perform(.disableSleep(false)) { engine.state.flag = false }
+        let cleared = system.clearSleepFlag()
+        if cleared { engine.state.flag = false }
         HelperSystem.writeAtomically(Array(engine.state.serialized.utf8), to: system.statePath, mode: 0o600)
         system.writeStatus(LidSleepStatus(
             enabled: false, minutes: lastStatus?.minutes ?? 0, state: .off,
             updatedAt: system.fake == nil ? Int64(time(nil)) : lastStatus?.updatedAt ?? 0))
-        exit(0)
+        // The saved state still says the flag is on, so a helper launchd starts again picks it up and clears it.
+        if !cleared { system.log("could not clear disablesleep on the way out") }
+        exit(cleared ? 0 : 1)
     }
 }

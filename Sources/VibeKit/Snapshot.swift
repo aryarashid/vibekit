@@ -8,7 +8,7 @@ import VibeKitCore
 /// window background color, or on nothing with `--transparent` for compositing.
 @MainActor
 enum Snapshot {
-    static func render(to path: String) {
+    static func render(to path: String) throws {
         let args = ProcessInfo.processInfo.arguments
         let store = ServerStore(settings: Settings())
         let prompts = PromptStore(persists: !args.contains("--demo"))
@@ -66,10 +66,17 @@ enum Snapshot {
         let bounds = hosting.bounds
         guard let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: Int(bounds.width * scale), pixelsHigh: Int(bounds.height * scale),
                                          bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false,
-                                         colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0) else { return }
+                                         colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0) else {
+            throw CLIError("Could not draw the panel.")
+        }
         rep.size = bounds.size
         hosting.cacheDisplay(in: bounds, to: rep)
-        try? rep.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: path))
+        guard let png = rep.representation(using: .png, properties: [:]) else { throw CLIError("Could not encode the PNG.") }
+        do {
+            try png.write(to: URL(fileURLWithPath: path))
+        } catch {
+            throw CLIError("Could not write \(path): \(error.localizedDescription)")
+        }
         print("Wrote \(path) (\(Int(bounds.width))x\(Int(bounds.height)))")
     }
 

@@ -242,7 +242,13 @@ final class ServerStore {
         { [weak store] in
             var result = scanner.scan(usageFor: categories, fullSweep: fullSweep)
             if resolveContainers { result = ContainerResolver.resolve(servers: result) }
-            Task { @MainActor in store?.apply(result) }
+            // While the panel is open, follow a switch to another Wi-Fi network or to Ethernet, so the network URL and
+            // QR code never point at the address the Mac had before.
+            let lan: String?? = resolveContainers ? .some(Network.lanAddress()) : nil
+            Task { @MainActor in
+                if let store, let lan, store.lanAddress != lan { store.lanAddress = lan }
+                store?.apply(result)
+            }
         }
     }
 
@@ -767,8 +773,9 @@ final class ServerStore {
         code != 0 && ![128 + SIGINT, 128 + SIGTERM, 128 + SIGHUP].contains(code)
     }
 
+    /// The folder the details show, which is the app's own folder inside a monorepo, not the repository root.
     func reveal(_ server: Server) {
-        guard let dir = server.project?.root ?? server.directory else { return }
+        guard let dir = server.project?.folder ?? server.directory else { return }
         NSWorkspace.shared.selectFile(nil, inFileViewerRootedAtPath: dir)
     }
 

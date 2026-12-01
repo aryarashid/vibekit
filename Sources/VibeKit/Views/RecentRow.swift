@@ -99,7 +99,7 @@ struct RecentRow: View {
                         .help("Ended with exit code \(crashCode) \(Format.ago(recent.stoppedAt)).")
                 }
             } else {
-                Text((recent.reason == .exited ? "exited " : "") + Format.ago(recent.stoppedAt))
+                Text(Self.whenLabel(recent))
                     .font(.system(size: 10.5)).monospacedDigit()
                     .foregroundStyle(Theme.readout)
                     .help(recent.reason == .exited ? "It stopped outside Vibe Kit, for example with Ctrl-C." : "Stopped from Vibe Kit")
@@ -134,6 +134,18 @@ struct RecentRow: View {
             }
         }
         .accessibilityAction(named: "Start") { store.start(recent) }
+    }
+
+    /// "exited 14m ago", "stopped 7h ago". Whole units only, so the command beside it keeps its room.
+    static func whenLabel(_ recent: RecentServer, now: Date = Date()) -> String {
+        let verb: String? = switch recent.reason {
+        case .exited: "exited"
+        case .stopped: "stopped"
+        default: nil
+        }
+        let short = Format.short(since: recent.stoppedAt, now: now)
+        let when = short == "now" ? "just now" : short + " ago"
+        return verb.map { "\($0) \(when)" } ?? when
     }
 }
 

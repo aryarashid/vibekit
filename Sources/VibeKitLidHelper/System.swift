@@ -146,6 +146,16 @@ struct HelperSystem: Sendable {
         return Self.run("/usr/bin/pmset", action.arguments)
     }
 
+    /// Clears `disablesleep`, trying a few times over about a second, since this runs when the helper is told to
+    /// stop and nothing will be left to try again. True once it is off.
+    func clearSleepFlag(attempts: Int = 4) -> Bool {
+        for attempt in 0..<attempts {
+            if perform(.disableSleep(false)) { return true }
+            if attempt < attempts - 1 { usleep(300_000) }
+        }
+        return false
+    }
+
     func log(_ message: String) {
         if let fake {
             _ = Self.appendLine(message, to: fake + "/log")

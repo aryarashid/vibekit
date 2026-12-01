@@ -167,6 +167,41 @@ struct ProcArgsTests {
         #expect(parsed.environment == ["PORT=3000", "HOME=/Users/dev"])
     }
 
+    /// Node's `process.title = "npm run dev"` copies the title over argv[0] and zeroes the rest of the old argv, so
+    /// the remaining argc strings read as empty and more NULs follow before the environment.
+    @Test func keepsTheEnvironmentAfterARewrittenTitle() throws {
+        var bytes = withUnsafeBytes(of: Int32(4)) { Array($0) }
+        bytes += Array("/bin/node".utf8) + [0]
+        bytes += Array("npm run dev".utf8) + [UInt8](repeating: 0, count: 40)
+        bytes += Array("PORT=3000".utf8) + [0] + Array("FOO=bar".utf8) + [0, 0]
+        let parsed = try #require(LibProc.parseProcArgs(bytes))
+        #expect(parsed.argv.first == "npm run dev")
+        #expect(parsed.environment == ["PORT=3000", "FOO=bar"])
+    }
+
+    /// `env -i`: the buffer ends right after the arguments.
+    @Test func anEmptyEnvironmentStaysEmpty() throws {
+        var bytes = withUnsafeBytes(of: Int32(2)) { Array($0) }
+        bytes += Array("/bin/sleep".utf8) + [0, 0, 0, 0, 0, 0] + Array("/bin/sleep".utf8) + [0] + Array("30".utf8) + [0]
+        let parsed = try #require(LibProc.parseProcArgs(bytes))
+        #expect(parsed.argv == ["/bin/sleep", "30"])
+        #expect(parsed.environment.isEmpty)
+        // With Apple's startup strings after the empty environment, they must not be read as environment.
+        let withApple = bytes + [0, 0, 0] + Array("stack_guard=0x1".utf8) + [0] + Array("malloc_entropy=0x2".utf8) + [0, 0]
+        #expect(try #require(LibProc.parseProcArgs(withApple)).environment.isEmpty)
+    }
+
+    @Test func aPathWithSpacesIsNotATitle() {
+        func intact(_ executable: String, _ argv: [String]) -> Bool {
+            PortScanner.Inspected(pid: 1, ppid: 1, start: Date(), facts: facts(executable, argv), environment: []).argvIntact
+        }
+        #expect(intact("/Users/dev/My App/.build/debug/server", ["/Users/dev/My App/.build/debug/server"]))
+        #expect(!intact("/usr/local/bin/node", ["npm run dev"]))
+        #expect(!intact("/usr/local/bin/node", ["next-server (v15.0.0)"]))
+        #expect(!intact("/usr/local/bin/node", ["npm run dev", "", ""]))
+        #expect(intact("/usr/local/bin/node", ["node", "server.js"]))
+    }
+
     @Test func rejectsTruncatedBuffers() {
         #expect(LibProc.parseProcArgs([1, 0]) == nil)
     }

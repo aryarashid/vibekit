@@ -169,6 +169,12 @@ final class LidSleepHelperTests: XCTestCase {
         XCTAssertEqual(try lines(), ["disablesleep 0"])
     }
 
+    func testOffReportsAFlagItCouldNotClear() throws {
+        // A folder where the fake actions file goes makes every `pmset` call fail.
+        try FileManager.default.createDirectory(at: directory.appendingPathComponent("actions"), withIntermediateDirectories: true)
+        try runHelper(["--off"], expecting: 1)
+    }
+
     func testStartingWithTheLidClosedStillSleepsWithinTheDelay() throws {
         // A first start, or a restart without saved state, while the Mac is in a bag. Clearing
         // the flag alone would not make it sleep, so count down from now and then sleep.

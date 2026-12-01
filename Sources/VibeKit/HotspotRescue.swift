@@ -79,7 +79,7 @@ final class HotspotRescue {
         inFlight = stop
         let attempt = policy.attempts
         NSLog("Vibe Kit: Wi-Fi is down with the lid closed, asking your iPhone for its hotspot (try \(attempt))")
-        Self.queue.async {
+        Self.queue.async { [weak self] in
             // The setting going off is caught by `stop`; everything else is read fresh.
             let outcome = PersonalHotspot.connect(stillNeeded: {
                 !stop.isSet && HotspotRescuePolicy.isNeeded(Self.readInputs(minimumSecondsLeft: 1))
