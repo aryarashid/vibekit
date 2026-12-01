@@ -488,6 +488,25 @@ public final class PortScanner: @unchecked Sendable {
         return chain.map(\.facts.argv) + listeners.filter { !inChain.contains($0.pid) }.map(\.facts.argv)
     }
 
+    /// Node options that take a value (from `node --help`, Node 22). Each also accepts it as the next argument.
+    static let nodeValuedOptions: [String] = [
+        "-e", "--eval", "-p", "--print", "-r", "--require", "-C", "--conditions", "--import", "--loader",
+        "--experimental-loader", "--input-type", "--title", "--env-file", "--env-file-if-exists", "--watch-path",
+        "--watch-kill-signal", "--run", "--allow-fs-read", "--allow-fs-write", "--build-snapshot-config",
+        "--cpu-prof-dir", "--cpu-prof-interval", "--cpu-prof-name", "--heap-prof-dir", "--heap-prof-interval",
+        "--heap-prof-name", "--heapsnapshot-near-heap-limit", "--heapsnapshot-signal", "--diagnostic-dir",
+        "--disable-proto", "--disable-warning", "--dns-result-order", "--experimental-config-file",
+        "--experimental-default-type", "--experimental-sea-config", "--experimental-test-isolation", "--icu-data-dir",
+        "--inspect-publish-uid", "--localstorage-file", "--max-http-header-size", "--max-old-space-size-percentage",
+        "--network-family-autoselection-attempt-timeout", "--openssl-config", "--redirect-warnings",
+        "--report-directory", "--report-dir", "--report-filename", "--report-signal", "--secure-heap",
+        "--secure-heap-min", "--snapshot-blob", "--test-concurrency", "--test-coverage-branches",
+        "--test-coverage-exclude", "--test-coverage-functions", "--test-coverage-include", "--test-coverage-lines",
+        "--test-name-pattern", "--test-reporter", "--test-reporter-destination", "--test-shard", "--test-skip-pattern",
+        "--test-timeout", "--tls-cipher-list", "--tls-keylog", "--trace-event-categories", "--trace-event-file-pattern",
+        "--trace-require-module", "--unhandled-rejections", "--use-largepages", "--v8-pool-size",
+    ]
+
     /// Ports a debugger listens on, read from each process's own options. Node's debugger runs only with `--inspect`,
     /// `--inspect-brk` or `--inspect-wait`, on 9229 unless they or `--inspect-port` (alias `--debug-port`) name another
     /// port; the last port named wins. Those flags count only before the script name or `--`, since what follows is
@@ -497,10 +516,9 @@ public final class PortScanner: @unchecked Sendable {
         func port(_ value: String) -> UInt16? { UInt16(value.split(separator: ":").last ?? "") }
         let enabling = ["--inspect", "--inspect-brk", "--inspect-wait"]
         let setting = ["--inspect-port", "--debug-port"]
-        // Runtime options whose value is the next argument, so it is not mistaken for the script name.
-        let valued = Set(setting + ["-r", "--require", "--import", "--loader", "--experimental-loader", "-C",
-                                             "--conditions", "--env-file", "--env-file-if-exists", "--title",
-                                             "--input-type", "-c", "--config", "--import-map", "--watch-path"])
+        // Runtime options whose value may be the next argument, so it is not taken for the script name: every option
+        // `node --help` lists with a value, plus Deno's -c, --config and --import-map.
+        let valued = Set(setting + Self.nodeValuedOptions + ["-c", "--config", "--import-map"])
         var inspectors: Set<UInt16> = []
         for argv in argvs {
             guard let exe = argv.first?.split(separator: "/").last.map(String.init) else { continue }

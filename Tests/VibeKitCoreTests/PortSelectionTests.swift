@@ -53,6 +53,12 @@ struct PortSelectionTests {
                                                hints: ["node", "--inspect=43184", "server.js", "--inspect-port=43183"])
         #expect(appArgs.map(\.port) == [43183, 43185, 43184])
         #expect(PortScanner.orderedPorts([v4(9229), v4(10000)], hints: ["node", "server.js", "--inspect"]).map(\.port) == [9229, 10000])
+        // An inline script (-e, -p) is an option's value, not the script name, so later options still count.
+        let inline = PortScanner.orderedPorts([v4(43184), v4(43185)],
+                                              hints: ["node", "--inspect=127.0.0.1:43184", "-e", "serve()", "--inspect-port=43185"])
+        #expect(inline.map(\.port) == [43184, 43185])
+        #expect(PortScanner.orderedPorts([v4(9229), v4(9300)], hints: ["node", "--env-file", ".env", "--inspect", "server.js"])
+            .map(\.port) == [9300, 9229])
         #expect(PortScanner.orderedPorts([v4(9229), v4(9300)], hints: ["node", "-r", "dotenv/config", "--inspect", "server.js"])
             .map(\.port) == [9300, 9229])
         #expect(PortScanner.orderedPorts([v4(9229), v4(9300)], hints: ["/opt/homebrew/bin/deno", "run", "--inspect", "main.ts"])
