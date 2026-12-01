@@ -38,8 +38,11 @@ struct PortSelectionTests {
     @Test func anInspectorPortIsNeverThePage() {
         let named = PortScanner.orderedPorts([v4(43183), v4(43184)], hints: ["node", "--inspect=127.0.0.1:43183", "server.js"])
         #expect(named.map(\.port) == [43184, 43183])
-        let separate = PortScanner.orderedPorts([v4(4000), v4(4001)], hints: ["node", "--inspect-port", "4000", "server.js"])
+        let separate = PortScanner.orderedPorts([v4(4000), v4(4001)], hints: ["node", "--inspect-brk", "--inspect-port", "4000", "server.js"])
         #expect(separate.map(\.port) == [4001, 4000])
+        // --inspect-port alone only sets the port for a debugger that is not running, so the app may use it.
+        let unused = PortScanner.orderedPorts([v4(43183), v4(43184)], hints: ["node", "--inspect-port=43183", "server.js"])
+        #expect(unused.map(\.port) == [43183, 43184])
         // workerd under `wrangler dev` holds its inspector on 9229, below a higher app port.
         #expect(PortScanner.orderedPorts([v4(9229), v4(43185)], hints: ["workerd", "serve", "--inspector-addr=localhost:9229"])
             .map(\.port) == [43185, 9229])

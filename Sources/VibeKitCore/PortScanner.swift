@@ -489,8 +489,8 @@ public final class PortScanner: @unchecked Sendable {
     }
 
     /// One entry per port: the one named in argv first, then the framework's web UI ports in its order, then ascending.
-    /// A debugger port named in argv (`--inspect`, `--inspect=9230`, workerd's `--inspector-addr`) goes last: it answers
-    /// only WebSocket requests.
+    /// A debugger port goes last: it answers only WebSocket requests. It counts only when argv starts a debugger
+    /// (`--inspect`, `--inspect=9230`, `--inspect-brk` with `--inspect-port`, workerd's `--inspector-addr`).
     /// When a port is bound on several addresses, all interfaces wins, then localhost, so the URL reaches it.
     static func orderedPorts(_ bindings: [PortBinding], hints: [String], preferred: [UInt16] = []) -> [PortBinding] {
         func reach(_ binding: PortBinding) -> Int {
@@ -501,16 +501,27 @@ public final class PortScanner: @unchecked Sendable {
             if let existing = byPort[binding.port], reach(existing) >= reach(binding) { continue }
             byPort[binding.port] = binding
         }
+        // Node's debugger runs only with --inspect, --inspect-brk or --inspect-wait, on 9229 unless they or
+        // --inspect-port name another port. workerd's --inspector-addr runs one on its own.
+        func port(_ value: String) -> UInt16? { UInt16(value.split(separator: ":").last ?? "") }
+        let enabling = ["--inspect", "--inspect-brk", "--inspect-wait"]
+        var nodeInspector = false
+        var nodePort: UInt16?
         var inspectors: Set<UInt16> = []
         for (i, arg) in hints.enumerated() where arg.hasPrefix("--inspect") {
-            let value = arg.contains("=") ? arg.split(separator: "=", maxSplits: 1).last.map(String.init)
-                : arg == "--inspect-port" && i + 1 < hints.count ? hints[i + 1] : nil
-            if let value {
-                if let port = UInt16(value.split(separator: ":").last ?? "") { inspectors.insert(port) }
-            } else if ["--inspect", "--inspect-brk", "--inspect-wait"].contains(arg) {
-                inspectors.insert(9229)  // Node's default
+            let name = String(arg.prefix { $0 != "=" })
+            let value = arg.contains("=") ? String(arg.drop { $0 != "=" }.dropFirst())
+                : name == "--inspect-port" && i + 1 < hints.count ? hints[i + 1] : nil
+            if enabling.contains(name) {
+                nodeInspector = true
+                if let value, let p = port(value) { nodePort = p }
+            } else if name == "--inspect-port", let value, let p = port(value) {
+                nodePort = nodePort ?? p
+            } else if name == "--inspector-addr", let value, let p = port(value) {
+                inspectors.insert(p)
             }
         }
+        if nodeInspector { inspectors.insert(nodePort ?? 9229) }
         var hinted: UInt16?
         for (i, arg) in hints.enumerated() {
             var value: String?
