@@ -92,9 +92,23 @@ public final class PortScanner: @unchecked Sendable {
             guard let ports = listeners[pid], let process = inspect(pid) else { continue }
             let framework = classify(process)
             known[pid]?.isOther = framework.category == .other
-            let chain = framework.category == .other
-                ? [process]
-                : launchChain(from: process, table: table, children: children, listeners: listeners)
+            let chain: [Inspected]
+            if framework.category != .other {
+                chain = launchChain(from: process, table: table, children: children, listeners: listeners)
+            } else if Self.isSpawnWorker(process.facts.argv) {
+                // A multiprocessing spawn worker (`python -c "from multiprocessing.spawn ..." --multiprocessing-fork`)
+                // reads as inline Python on its own, but it is how uvicorn `--reload` and `--workers` serve. It joins
+                // the server above it. Under any other Python program it stays on its own, so Stop never reaches that program.
+                // A script in your workspace reads as plain Python, which names no server, so it does not count.
+                let above = launchChain(from: process, table: table, children: children, listeners: listeners)
+                let serverAbove = above.dropLast().contains {
+                    let framework = classify($0)
+                    return framework.category != .other && framework != .python
+                }
+                chain = serverAbove ? above : [process]
+            } else {
+                chain = [process]
+            }
             let root = chain[0]
             if var unit = units[root.pid] {
                 unit.listeners.append((process, ports))
@@ -332,10 +346,14 @@ public final class PortScanner: @unchecked Sendable {
         let parentArgs = parent.dropFirst().filter { !$0.hasPrefix("-W") && !$0.hasPrefix("-X") }
         let childArgs = child.dropFirst().filter { !$0.hasPrefix("-W") && !$0.hasPrefix("-X") }
         if !parentArgs.isEmpty, parentArgs.elementsEqual(childArgs) { return true }
-        // The spawn worker: `python -c "from multiprocessing.spawn import spawn_main; ..." --multiprocessing-fork`.
-        if child.contains("--multiprocessing-fork") || child.contains(where: { $0.hasPrefix("from multiprocessing") }) { return true }
+        if isSpawnWorker(child) { return true }
         let names = parent.dropFirst().map { (($0 as NSString).lastPathComponent as NSString).deletingPathExtension.lowercased() }
         return names.contains { ["--reload", "runserver", "watchfiles", "watchmedo", "hupper"].contains($0) }
+    }
+
+    /// The spawn worker: `python -c "from multiprocessing.spawn import spawn_main; ..." --multiprocessing-fork`.
+    static func isSpawnWorker(_ argv: [String]) -> Bool {
+        argv.contains("--multiprocessing-fork") || argv.contains { $0.hasPrefix("from multiprocessing") }
     }
 
     private func isPython(_ p: Inspected) -> Bool {
