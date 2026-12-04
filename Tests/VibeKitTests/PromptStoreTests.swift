@@ -82,6 +82,57 @@ final class PromptStoreTests: XCTestCase {
         XCTAssertEqual(try PromptLibrary.load(from: file).map(\.id), [kept.id, added.id])
     }
 
+    func testEditsToAnExistingPromptSurviveRepeatedMalformedReadsAndRepair() throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("vk-store-\(UUID())")
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let file = dir.appendingPathComponent("prompts.json")
+        let store = PromptStore(file: file)
+        let original = store.add(text: "Original", title: "Old title")
+        let broken = Data("[{".utf8)
+        try broken.write(to: file)
+
+        XCTAssertTrue(store.update(original.id, title: "Old title", text: "First edit",
+                                   before: .init(title: "Old title", text: "Original")))
+        XCTAssertTrue(store.update(original.id, title: "Old title", text: "Final edit",
+                                   before: .init(title: "Old title", text: "First edit")))
+        XCTAssertEqual(store.prompt(original.id)?.text, "Final edit")
+        XCTAssertNotNil(store.problem)
+        XCTAssertEqual(try Data(contentsOf: file), broken)
+
+        var repaired = original
+        repaired.title = "Title changed on disk"
+        repaired.pinned = true
+        let external = Prompt(text: "Added on disk")
+        try PromptLibrary.save([repaired, external], to: file)
+        store.reloadIfChanged()
+
+        repaired.text = "Final edit"
+        XCTAssertNil(store.problem)
+        XCTAssertEqual(PromptStore(file: file).prompts.map(\.id), [original.id, external.id])
+        let saved = try XCTUnwrap(PromptLibrary.load(from: file).first)
+        XCTAssertEqual(saved.title, repaired.title)
+        XCTAssertEqual(saved.text, repaired.text)
+        XCTAssertTrue(saved.pinned)
+    }
+
+    func testAnEditedPromptOmittedFromRepairIsRecoveredWithoutReturningUntouchedRows() throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("vk-store-\(UUID())")
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let file = dir.appendingPathComponent("prompts.json")
+        let store = PromptStore(file: file)
+        let original = store.add(text: "Original")
+        store.add(text: "Untouched")
+        try Data("[{".utf8).write(to: file)
+        store.edit(original.id) { $0.text = "Recover me" }
+
+        try Data(#"[{"text":"Repaired without original IDs"}]"#.utf8).write(to: file)
+        store.reloadIfChanged()
+        let saved = try PromptLibrary.load(from: file)
+        XCTAssertEqual(saved.map(\.text), ["Repaired without original IDs", "Recover me"])
+        XCTAssertEqual(saved.last?.id, original.id)
+        XCTAssertFalse(PromptLibrary.hasMissingIDs(at: file))
+    }
+
     func testAnEditorSavesOnlyTheFieldsYouChanged() throws {
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent("vk-store-\(UUID())")
         defer { try? FileManager.default.removeItem(at: dir) }

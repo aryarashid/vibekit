@@ -24,8 +24,9 @@ final class PromptStore {
     @ObservationIgnored private let persists: Bool
     /// The file exists but could not be read. Saving now would replace it, so nothing is saved until it reads again.
     @ObservationIgnored private var unreadable = false
-    /// Prompts added while the file could not be read. They are written once it reads again, not dropped.
-    @ObservationIgnored private var addedWhileUnreadable: Set<UUID> = []
+    /// The library before the first unsaved change. Keep it until a write succeeds so a reload
+    /// can apply local changes without replacing unrelated fields from the repaired file.
+    @ObservationIgnored private var pendingBase: [Prompt]?
     /// Clipboard contents captured right before copying a prompt for paste, so they can be restored after ⌘V.
     @ObservationIgnored private var pendingClipboardRestore: ClipboardSnapshot?
     /// Tracks the original user clipboard across overlapping quick pastes while Vibe Kit still owns the pasteboard.
@@ -48,21 +49,26 @@ final class PromptStore {
     func reloadIfChanged() {
         guard persists else { return }
         let stamp = currentStamp()
-        if stamp == nil && loadedStamp == nil && !unreadable && prompts.isEmpty { return }
+        if stamp == nil && loadedStamp == nil && !unreadable && prompts.isEmpty && pendingBase == nil { return }
         // A file that failed to read is tried again every time: fixing its permissions does not change its date.
-        guard unreadable || stamp == nil || stamp != loadedStamp else { return }
+        if !unreadable, let stamp, stamp == loadedStamp {
+            if pendingBase != nil { save() }
+            return
+        }
         loadedStamp = stamp
         do {
-            var loaded = try PromptLibrary.load(from: file)
-            // Prompts added while the file was broken were never written. Keep them, with any edits since.
-            let carried = prompts.filter { addedWhileUnreadable.contains($0.id) && !loaded.map(\.id).contains($0.id) }
-            addedWhileUnreadable = []
-            loaded += carried
-            if prompts != loaded { prompts = loaded }
+            let loaded = try PromptLibrary.load(from: file)
+            let merged = pendingBase.map { Self.merge(base: $0, local: prompts, loaded: loaded) } ?? loaded
+            if prompts != merged { prompts = merged }
             unreadable = false
             problem = nil
             // A hand-written entry with no id gets a new one on every read. Save once, so the ids stay put.
-            if !carried.isEmpty || (stamp != nil && PromptLibrary.hasMissingIDs(at: file)) { save() }
+            if merged != loaded || (stamp != nil && PromptLibrary.hasMissingIDs(at: file)) {
+                pendingBase = loaded
+                save()
+            } else {
+                pendingBase = nil
+            }
         } catch {
             // Keep what was last read, and leave the file alone until it reads again.
             unreadable = true
@@ -70,12 +76,49 @@ final class PromptStore {
         }
     }
 
+    /// Replay local changes by ID. An edited row omitted by the repair is recovered as a whole.
+    /// On the same field, the local change wins, just as it does for a live editor save.
+    private static func merge(base: [Prompt], local: [Prompt], loaded: [Prompt]) -> [Prompt] {
+        let originals = Dictionary(base.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        let localIDs = Set(local.map(\.id))
+        let deletedIDs = Set(originals.keys).subtracting(localIDs)
+        var result = loaded.filter { !deletedIDs.contains($0.id) }
+        for prompt in local {
+            let original = originals[prompt.id]
+            guard original != prompt else { continue }
+            guard let index = result.firstIndex(where: { $0.id == prompt.id }) else {
+                result.append(prompt)
+                continue
+            }
+            guard let original else {
+                result[index] = prompt
+                continue
+            }
+            func apply<Value: Equatable>(_ key: WritableKeyPath<Prompt, Value>) {
+                if prompt[keyPath: key] != original[keyPath: key] {
+                    result[index][keyPath: key] = prompt[keyPath: key]
+                }
+            }
+            apply(\.title)
+            apply(\.text)
+            apply(\.pinned)
+            apply(\.uses)
+            apply(\.lastUsed)
+            apply(\.created)
+        }
+        return result
+    }
+
+    private func beginChange() {
+        if persists && pendingBase == nil { pendingBase = prompts }
+    }
+
     @discardableResult
     func add(text: String, title: String = "") -> Prompt {
         reloadIfChanged()
         let prompt = Prompt(title: title, text: text)
+        beginChange()
         prompts.append(prompt)
-        if unreadable { addedWhileUnreadable.insert(prompt.id) }
         save()
         return prompt
     }
@@ -89,6 +132,7 @@ final class PromptStore {
         var prompt = prompts[index]
         change(&prompt)
         guard prompts[index] != prompt else { return true }
+        beginChange()
         prompts[index] = prompt
         save()
         return true
@@ -111,6 +155,7 @@ final class PromptStore {
         reloadIfChanged()
         // Undo brings back the prompt as stored, which may have changed in the file since the list showed it.
         guard let index = prompts.firstIndex(where: { $0.id == prompt.id }) else { return }
+        beginChange()
         deleted = prompts.remove(at: index)
         save()
         undoTask?.cancel()
@@ -126,8 +171,8 @@ final class PromptStore {
         reloadIfChanged()
         // It may be back already, restored in the file.
         guard prompt(deleted.id) == nil else { return }
+        beginChange()
         prompts.append(deleted)
-        if unreadable { addedWhileUnreadable.insert(deleted.id) }
         save()
     }
 
@@ -213,6 +258,7 @@ final class PromptStore {
         do {
             try PromptLibrary.save(prompts, to: file)
             loadedStamp = currentStamp()
+            pendingBase = nil
             problem = nil
         } catch {
             problem = "Could not save prompts: \(error.localizedDescription)"
