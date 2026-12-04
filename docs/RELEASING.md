@@ -4,9 +4,11 @@ Vibe Kit updates itself with [Sparkle 2](https://sparkle-project.org). Each GitH
 
 | File | For |
 | --- | --- |
-| `Vibe-Kit.dmg` | First-time downloads. Signed, notarized and stapled. |
+| [`Vibe-Kit.dmg`](https://github.com/aryarashid/vibekit/releases/latest/download/Vibe-Kit.dmg) | First-time downloads. Signed, notarized and stapled. |
 | `Vibe-Kit-<version>.zip` | The Sparkle update. The notarized, stapled app, signed with the Sparkle EdDSA key. |
 | `appcast.xml` | The update feed. The app reads it from `releases/latest/download/appcast.xml`. |
+
+The README download links use GitHub’s latest-release asset URL. Keep the DMG filename the same in each release so those links continue to work.
 
 ## Shipping a version
 
