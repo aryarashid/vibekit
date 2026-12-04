@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/aryarashid/vibekit/releases/latest"><img src="https://img.shields.io/github/v/release/aryarashid/vibekit?color=34D399&label=download" alt="Latest release"></a>
+  <a href="https://github.com/aryarashid/vibekit/releases/latest/download/Vibe-Kit.dmg"><img src="https://img.shields.io/github/v/release/aryarashid/vibekit?color=34D399&label=Download%20for%20macOS" alt="Download Vibe Kit for macOS (DMG)"></a>
   <img src="https://img.shields.io/badge/macOS-14%2B-111?logo=apple" alt="macOS 14 or later">
   <img src="https://img.shields.io/badge/Swift-6-F05138?logo=swift&logoColor=white" alt="Swift 6">
   <a href="https://github.com/aryarashid/vibekit/actions/workflows/ci.yml"><img src="https://github.com/aryarashid/vibekit/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
@@ -103,11 +103,13 @@ To check it after a lid close, run `pmset -g log | grep -iE 'clamshell|sleep'` a
 
 ### Download
 
-1. Download `Vibe-Kit.dmg` from the [latest release](https://github.com/aryarashid/vibekit/releases/latest) and open it.
+Vibe Kit runs on Apple silicon and Intel Macs with macOS 14 or later. The download is signed with a Developer ID and notarized by Apple.
+
+1. [Download Vibe Kit for macOS (DMG)](https://github.com/aryarashid/vibekit/releases/latest/download/Vibe-Kit.dmg) and open `Vibe-Kit.dmg`.
 2. Drag **Vibe Kit** onto **Applications**.
 3. Open it from Applications. Look for the **V** in the menu bar.
 
-The app is signed with a Developer ID and notarized by Apple, so it opens without a warning. It runs on Apple silicon and Intel, on macOS 14 or later.
+See the [latest release notes](https://github.com/aryarashid/vibekit/releases/latest) for what changed.
 
 Releases after 1.3.0 keep themselves up to date: Vibe Kit checks GitHub once a day, downloads an update in the background and installs it when the app next quits or restarts. Change that under Settings › Updates, or pick **Check for Updates…** from the menu bar icon's right-click menu. Copies of 1.3.0 or older need one manual download.
 
