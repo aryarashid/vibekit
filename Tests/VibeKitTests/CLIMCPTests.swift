@@ -478,3 +478,41 @@ extension CLIMCPTests {
         }
     }
 }
+
+extension CLIMCPTests {
+    /// `vibekit restart` on a server whose folder was deleted must refuse before it stops the server.
+    func testHeadlessRestartLeavesAServerRunningWhenItsFolderIsGone() async throws {
+        let dir = try temporaryDirectory()
+        let site = dir.appendingPathComponent("site")
+        try FileManager.default.createDirectory(at: site, withIntermediateDirectories: true)
+        let port = try ListCommand().nextPort(from: UInt16.random(in: 40000...59000))
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "/usr/bin/python3")
+        process.arguments = ["-m", "http.server", String(port), "--bind", "127.0.0.1"]
+        process.currentDirectoryURL = site
+        process.standardOutput = FileHandle.nullDevice
+        process.standardError = FileHandle.nullDevice
+        try process.run()
+        defer { if process.isRunning { process.terminate() } }
+
+        let service = ListCommand(support: dir.appendingPathComponent("support"), logs: dir.appendingPathComponent("logs"))
+        var found: Server?
+        for _ in 0..<80 where found == nil {
+            found = service.scan(true, false).first { $0.rootPid == process.processIdentifier && $0.primaryPort == port && $0.launch != nil }
+            if found == nil { try await Task.sleep(for: .milliseconds(50)) }
+        }
+        let original = try XCTUnwrap(found, "Fixture did not listen.")
+
+        try FileManager.default.removeItem(at: site)
+        let isolated = ListCommand(support: dir.appendingPathComponent("support"), logs: dir.appendingPathComponent("logs"),
+                                   scan: { _, _ in [original] })
+        do {
+            _ = try await isolated.run(.restart(String(original.rootPid)), format: .json)
+            XCTFail("Restart should refuse a server whose folder is gone")
+        } catch {
+            XCTAssertTrue(error.localizedDescription.contains("no longer exists"), error.localizedDescription)
+        }
+        XCTAssertTrue(ProcessControl.isAlive(original.rootPid), "The running server is left alone")
+        XCTAssertFalse(Network.isPortFree(port), "It still holds its port")
+    }
+}

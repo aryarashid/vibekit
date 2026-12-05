@@ -121,13 +121,24 @@ public enum ProcessControl {
 
     public enum SpawnError: Error, LocalizedError {
         case executableNotFound(String)
+        case folderMissing(String)
         case failed(Int32)
 
         public var errorDescription: String? {
             switch self {
             case .executableNotFound(let name): "Could not find \(name) on PATH."
+            case .folderMissing(let path): "Its folder \(path) no longer exists."
             case .failed(let code): "Launch failed: \(String(cString: strerror(code)))."
             }
+        }
+    }
+
+    /// Throws when `spec` cannot start because its folder is gone, such as a removed git worktree. A restart calls
+    /// this before it stops the server, so a server that still runs is not stopped for good.
+    public static func checkFolder(_ spec: LaunchSpec) throws {
+        var isDirectory: ObjCBool = false
+        guard FileManager.default.fileExists(atPath: spec.directory, isDirectory: &isDirectory), isDirectory.boolValue else {
+            throw SpawnError.folderMissing(spec.directory)
         }
     }
 
@@ -135,6 +146,7 @@ public enum ProcessControl {
     /// `onExit` gets the PID and exit code when the process ends (128 + signal number when a signal ended it).
     public static func spawn(_ spec: LaunchSpec, environment: [String], log: URL,
                              onExit: @escaping @Sendable (_ pid: pid_t, _ code: Int32) -> Void = { _, _ in }) throws -> Spawned {
+        try checkFolder(spec)
         try FileManager.default.createDirectory(at: log.deletingLastPathComponent(), withIntermediateDirectories: true)
 
         var env = environment
