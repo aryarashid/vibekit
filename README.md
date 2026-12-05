@@ -66,15 +66,15 @@ _The screenshots use demo data._
   </picture>
 </p>
 
-- **Finds servers by port.** Vite, Next.js, Astro, Django, FastAPI, Rails, Phoenix, Go, Rust, Swift, local AI servers (Ollama, llama.cpp, vLLM, MLX-LM, LiteLLM), workflow engines (Inngest, Temporal), and other frameworks, databases and services are recognised. Unclassified listeners can appear under Other Listeners.
-- **Unpacks Docker and OrbStack containers.** Published ports from Docker or OrbStack containers show up as the database or service running inside each container (such as PostgreSQL or Redis with its container name), asked directly over the local Docker Unix socket while the panel is open.
+- **Finds servers by port.** Vite, Next.js, Astro, Django, FastAPI, Rails, Phoenix, Go, Rust, Swift, local AI servers (Ollama, llama.cpp, vLLM, MLX LM, LiteLLM), workflow engines (Inngest, Temporal), and other frameworks, databases and services are recognised. Unclassified listeners can appear under Other Listeners.
+- **Unpacks Docker and OrbStack containers.** Published ports from Docker or OrbStack containers show up as the database or service running inside each container (such as PostgreSQL or Redis with its container name), asked directly over the local Docker Unix socket while the panel is open or when running `--list`.
 - **Names them by project and launcher.** Each server shows its git repository, subfolder and branch. Linked worktrees get the main repository's name and a worktree tag (showing the worktree slug when several checkouts of the same repo are running). Expanded details show which app or coding agent started the server (such as Claude Code, Ghostty or launchd).
-- **Groups them.** Dev servers first, then databases (Postgres, Redis, MySQL, MongoDB and more), then services (Docker, OrbStack, Ollama, Mailpit, MinIO, ngrok, Cloudflare Tunnel and more). Web UI ports come first for multi-port tools like Mailpit, MinIO and RabbitMQ, and every listening port is clickable in details.
+- **Groups them.** Dev servers first, then databases (PostgreSQL, Redis, MySQL, MongoDB, MinIO and more), then services (Docker, OrbStack, Ollama, Mailpit, RabbitMQ, ngrok, Cloudflare Tunnel and more). Web UI ports come first for multi-port tools like Mailpit, MinIO and RabbitMQ, and every listening port is clickable in details.
 - **Acts in one click or one key.** Open in the browser (including HTTP services and admin UIs). Copy the URL, or the connection URL for a database. Re-check HTTP status or skip checks for non-HTTP dev servers. Restart. Stop, or force quit. Stop all dev servers. Open the folder in your editor or terminal, or reveal it in Finder.
-- **Restarts supported servers.** When Vibe Kit can recover the launch command, it can relaunch it in its working directory. It reuses the original environment when available and falls back to a shell environment when needed. Restarted servers write to a log you can read live in the panel, with colors.
+- **Restarts supported servers.** When Vibe Kit can recover the launch command, it can relaunch it in its working directory, preserving virtualenv executables and running in its own session so restarted servers stay up even if you quit or update Vibe Kit. It checks that the folder still exists before stopping the server, reuses the original environment when available and falls back to a shell environment when needed. Restarted servers write to a log you can read live in the panel, with colors.
 - **Notices crashes.** A server Vibe Kit started that exits with an error stays in the list as crashed, with its exit code and a clickable crash badge that jumps straight to its log. Crashes that happen while the panel is closed surface as a notice the next time you open it.
 - **Warns about shared ports.** When two servers hold the same port (for example IPv4 and IPv6), each row labels its address family (`shared · IPv4` / `shared · IPv6`), opens directly to `127.0.0.1` or `[::1]`, and offers **Stop Other** in the right-click menu.
-- **Shares to your phone.** Servers bound to all interfaces get a **LAN** tag, a network URL and a QR code.
+- **Shares to your phone.** Dev servers bound to all interfaces get a **LAN** tag, and expanded details show a network URL and a QR code.
 - **Answers port questions.** Type a port number to see if it is free, or copy a `sudo lsof` command when another user or system service owns it. Type a PID, branch, launcher or container name to filter straight to it.
 - **Works with any menu bar.** The panel opens in the right place when the menu bar hides itself, on the display you are using, and when the icon is hidden behind the notch.
 
@@ -90,10 +90,11 @@ Each row starts with a status light. Every look carries one fact, so a glance do
 | Amber, breathing | Listening, but has not answered its first request yet. |
 | Steady amber | Listening, but not answering HTTP. |
 | Red | Answering with server errors (5xx). |
+| Dim grey | Not a dev server (an app or system listener under Other Listeners). |
 | Hollow grey ring | Stopped. Start it again with one click. |
-| Hollow red ring | Crashed, with its exit code. Right-click to open its log. |
+| Hollow red ring | Crashed, with its exit code. Click the crash badge or right-click to open its log. |
 
-The **V** in the panel header shows the worst light across all dev servers, and the footer counts what is failing or still starting. The CPU figure turns amber above 30% and red above 80%. In dark mode the lights and traces glow a little, because neon reads as light there. With Reduce Motion turned on, the lights stay still.
+The **V** in the panel header shows the worst light across all dev servers, and the footer counts what is failing, not answering or still starting. The CPU figure turns amber at 30% and red at 80%. In dark mode the lights and traces glow a little, because neon reads as light there. With Reduce Motion turned on, the lights stay still.
 
 ## Prompts
 
@@ -148,22 +149,31 @@ To uninstall, remove the optional lid-sleep helper first if you enabled it, then
 | ⌃⌥⌘V | Open or close the panel from anywhere |
 | ⌃⌥⌘P | Open the Prompts tab from anywhere |
 | Tab | Switch between Servers and Prompts |
-| Type | Filter by port, project, framework, branch, command or PID |
-| ↑ ↓ | Move between servers |
-| ↩ | Open in the browser, or start a stopped server |
-| ⌘1 to ⌘9 | Open the first nine servers |
-| → | Show details |
+| Type | Filter by port, project, framework, branch, launcher, container, command or PID |
+| ↑ ↓ | Move between rows |
+| ↩ | Open in the browser, copy a database URL, toggle details, or start a stopped server |
+| ⌘1 to ⌘9 | Activate the first nine running servers in list order |
+| →, ← | Toggle or collapse server details (when search is empty) |
 | ⌘R | Restart |
-| ⌘⌫ | Stop |
+| ⌘⌫ | Stop the selected server when search is empty (deletes to line start while typing) |
 | ⇧⌘C | Copy URL |
 | ⌘O, ⌘T | Open in editor, open in terminal |
 | ⌘, | Settings |
 | ⌘Q | Quit, from any page |
-| Esc | Clear the filter, then close |
+| Esc | Clear the filter, collapse details, go back from Settings, Logs or the prompt editor, or close the panel |
 
-In the Prompts tab, ↩ and ⌘1 to ⌘9 use a prompt, ⌘N makes a new one, ⌘E edits, ⌘P pins, ⇧⌘C copies without closing and ⌘⌫ deletes.
+`Esc` works from any focused control in the panel, including buttons and selectable detail text.
 
-Right-click any server or prompt for every action in one menu. Right-click the menu bar icon for Launch at Login, the logs folder and Quit.
+In the Prompts tab, ↩ and ⌘1 to ⌘9 use a prompt, ⌘N makes a new one, ⌘E edits, ⌘P pins or unpins, ⇧⌘C copies without closing, ⌘⌫ deletes the selected prompt when search is empty, and ⌘Z undoes a delete for 5 seconds. In the prompt editor, ⌘↩ or Esc saves and returns to the list. Standard editing shortcuts (⌘C, ⌘V, ⌘X, ⌘A, ⌘Z, ⇧⌘Z) work in search fields, the prompt editor and the log viewer.
+
+Right-click any server or prompt for every action in one menu. Right-click the menu bar icon for Check for Updates, Stay Awake on Lid Close (on MacBooks), Launch at Login, the logs folder and Quit.
+
+### VoiceOver and keyboard navigation
+
+- Arrow keys (`↑ ↓`) keep focus in the search field while announcing each highlighted row's label and position (for example, `storefront, Next.js, port 3000, 2 of 5`) in both Servers and Prompts.
+- Section headers read as one heading with their count (for example, `Recently Stopped, 3`), and the prompt editor names its text area (`Prompt text`) separately from the optional title field.
+- Rows expose VoiceOver custom actions: open, copy URL, show or hide details, logs, restart and stop on servers; start, logs and remove on stopped servers; use, copy, pin, edit and delete on prompts.
+- Toasts are announced while the panel is open, **Stop All** extends its second-press confirmation window from 3 seconds to 10 seconds when VoiceOver is on, and Reduce Motion turns off status-light and button animations.
 
 ## Light on your Mac
 
@@ -191,22 +201,37 @@ The server list is built from local process and port data. HTTP probes check you
 Install the `vibekit` symlink from **Settings › Command line** (links `~/.local/bin/vibekit` or `/usr/local/bin/vibekit`), or invoke the app binary directly:
 
 ```sh
+vibekit                                              # open the Vibe Kit app
 vibekit --list [--all] [--cpu] [--json]              # servers as a table or JSON (--cpu samples 300 ms)
-vibekit port <N> [--json]                            # check port availability and owner (exit 0 free, 1 taken)
+vibekit port <N> [--json]                            # check port availability and owner (alias: --port; exit 0 free, 1 taken)
 vibekit port --next <N> [--json]                     # find the next free port starting at N
-vibekit stop <target> [--json]                       # stop by port, PID, or project/title
-vibekit restart <target> [--json]                    # restart and capture logs
+vibekit stop <target> [--json]                       # stop by port, PID, or project/title (exit 2 if ambiguous)
+vibekit restart <target> [--json]                    # restart in a detached session and capture logs (exit 2 if ambiguous)
 vibekit logs <target> [--tail N]                     # print the last N clean log lines (default 50)
 vibekit prompt [query] [--json]                      # list prompts, or expand and print the best match
 vibekit --toggle [servers|prompts] [--query <text>]  # open or filter the running panel (Raycast, Alfred, scripts)
 vibekit --mcp [--allow-control]                      # stdio MCP server for coding agents
-vibekit --bench [sec] [--open]                       # measure scan cost
+vibekit --bench [sec] [--open]                       # measure scan cost (default 40 s)
 vibekit --snapshot out.png [options]                 # render the panel to a PNG without opening it
 vibekit --version                                    # print the version
-vibekit --help                                       # print every command
+vibekit --help, -h                                   # print every command
 ```
 
-With `--mcp`, coding agents (Claude Code, Codex, Cursor and others) can call `list_servers`, `check_port`, `probe_server`, `read_server_logs` and `list_prompts` over stdio. Pass `--allow-control` to also expose `stop_server` and `restart_server`.
+`--toggle` requires Vibe Kit to already be running. `logs` reads output from servers Vibe Kit started or restarted (including stopped or crashed ones) and strips terminal escape sequences. `prompt <query>` expands `{{url}}`, `{{port}}`, `{{branch}}`, `{{project}}` and `{{clipboard}}` using the most recently started dev server and your clipboard.
+
+### MCP tools
+
+With `--mcp`, coding agents (Claude Code, Codex, Cursor and others) can call Vibe Kit over stdio. Control tools require `--allow-control`.
+
+| Tool | Arguments | What it does |
+| --- | --- | --- |
+| `list_servers` | `include_other` (bool), `include_cpu` (bool) | List local servers as JSON, optionally including Other Listeners and sampled CPU. |
+| `check_port` | `port` (int, required), `next_free` (bool) | Check port availability and owner, or find the next free port. |
+| `probe_server` | `port` (int, required), `host` (string, default `localhost`) | Read HTTP status, page title and HTTPS flag from a local host. Refuses remote hosts. |
+| `read_server_logs` | `target` (string, required), `tail_lines` (int, default `50`) | Read the last clean log lines of a server Vibe Kit started or restarted. |
+| `list_prompts` | `query` (string) | Search saved prompts by title and text; returns raw templates without reading the clipboard. |
+| `stop_server` (`--allow-control`) | `target` (string, required) | Stop a server by port, PID or project/title. Refuses containers. |
+| `restart_server` (`--allow-control`) | `target` (string, required) | Restart a server in a detached session and capture logs. Refuses containers and missing folders. |
 
 To connect an agent, register the app binary as a stdio server. The full path works even without the `vibekit` link:
 
@@ -241,11 +266,13 @@ Add `--allow-control` after `--mcp` only if you want the agent to stop and resta
 - Listeners Vibe Kit does not recognise go under **Other Listeners**, which is folded away by default. Searching shows them, or turn on **Show other listeners (apps and system services)** in Settings. In the terminal, `vibekit --list --all` includes them.
 - If your framework lands in Other Listeners, [open an issue](https://github.com/aryarashid/vibekit/issues) that says how you start it.
 
-**⌃⌥⌘V or ⌃⌥⌘P does nothing.** Another app already uses that shortcut, and Settings says so under the shortcut toggles. Click the **V** in the menu bar instead, or free the shortcut in the other app and relaunch Vibe Kit.
+**⌃⌥⌘V or ⌃⌥⌘P does nothing.** Another app already uses that shortcut, and Settings says so under the shortcut toggles. Click the **V** in the menu bar (or reopen Vibe Kit from Spotlight or Finder if the icon is behind the notch), or free the shortcut in the other app and toggle it off and on in Settings or relaunch Vibe Kit.
 
-**Docker or OrbStack shows as one row instead of its containers.** Vibe Kit asks the Docker socket for containers while the panel is open. It looks at `DOCKER_HOST`, `~/.orbstack/run/docker.sock`, `/var/run/docker.sock` and `~/.docker/run/docker.sock`. If none answers, the runtime appears as a single listener. Check that Docker or OrbStack is running.
+**Docker or OrbStack shows as one row instead of its containers.** Vibe Kit asks the Docker socket for containers while the panel is open or when running `--list`. It looks at `DOCKER_HOST` (when `unix://`), `~/.orbstack/run/docker.sock`, `/var/run/docker.sock` and `~/.docker/run/docker.sock`. If none answers, the runtime appears as a single listener. Check that Docker or OrbStack is running.
 
-**Restart is missing for a server.** Vibe Kit restarts a server only when it can recover the command that started it. Containers are restarted by Docker or OrbStack, not by Vibe Kit. Otherwise, stop the server and start it again from your terminal.
+**Restart is missing or refused for a server.** Vibe Kit restarts a server only when it can recover the command that started it. Containers are restarted by Docker or OrbStack, not by Vibe Kit. If the server's working folder no longer exists on disk (shown with a `deleted dir` tag, such as a removed git worktree), Vibe Kit refuses to restart and leaves the running server alone instead of stopping it. Otherwise, stop the server and start it again from your terminal.
+
+**`vibekit logs` says "No recorded log."** Vibe Kit captures logs only for servers it started or restarted (from the panel, `vibekit restart`, or MCP `restart_server`). A server started directly in your terminal writes to that terminal instead.
 
 **`vibekit: command not found`.** The link from **Settings › Command line** usually goes in `~/.local/bin`, which a new Mac does not have on its `PATH`. Add it, then open a new terminal:
 
@@ -255,7 +282,7 @@ echo 'export PATH="$HOME/.local/bin:$PATH"' >> ~/.zshrc
 
 Or call the app binary by its full path, as in [Try it from the terminal](#try-it-from-the-terminal).
 
-**My agent cannot see Vibe Kit's tools.** Check that the path in the agent's MCP config matches where the app is (`/Applications` or `~/Applications`), then restart the agent. Run the same command yourself to see any error. It should wait silently for input; press ⌃C to quit.
+**My agent cannot see Vibe Kit's tools.** Check that the path in the agent's MCP config matches where the app is (`/Applications` or `~/Applications`), then restart the agent. Run the same command yourself to see any error. It should wait silently for input; press ⌃C to quit. If only `stop_server` and `restart_server` are missing, add `--allow-control` after `--mcp`.
 
 ## Development
 
@@ -267,9 +294,9 @@ swift run VibeKit              # run from the terminal
 swift scripts/make-icon.swift build   # redraw the app icon (copy build/icon-512.png to assets/icon.png)
 ```
 
-`VibeKitCore` holds the scanner, classifier and process control, with no UI. `VibeKit` is the AppKit and SwiftUI app. See the [design brief](docs/design/BRIEF.md) and [release guide](docs/RELEASING.md).
+`VibeKitCore` holds the scanner, classifier and process control, with no UI. `VibeKit` is the AppKit and SwiftUI app. `VibeKitLidCore` and `VibeKitLidHelper` implement the optional lid-sleep daemon. See the [design brief](docs/design/BRIEF.md) and [release guide](docs/RELEASING.md).
 
-`docs/images/social-preview.png` is the card shown when someone shares a link to this repository. After you regenerate it, upload it under the repository's **Settings › General › Social preview**, because GitHub has no API for that. `scripts/test-public-metadata.sh` checks its size along with the README's links and image alt text.
+`docs/images/social-preview.png` is the card shown when someone shares a link to this repository. After you regenerate it, upload it under the repository's **Settings › General › Social preview**, because GitHub has no API for that. `scripts/test-public-metadata.sh` checks its size along with the README's links, image alt text, and CLI/MCP/prompt documentation sync.
 
 Issues and pull requests are welcome. If Vibe Kit does not recognise your framework, open an issue describing how you start that server. If you include CLI output, redact private paths and project names.
 
