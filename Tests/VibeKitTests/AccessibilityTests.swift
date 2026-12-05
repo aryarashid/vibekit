@@ -73,6 +73,14 @@ final class AccessibilityTests: XCTestCase {
         XCTAssertEqual(ListSelection.announcement("Review this diff", position: 1, count: 1), "Review this diff, 1 of 1")
     }
 
+    /// The prompt editor opens with focus in its body, so VoiceOver must name it apart from the title field.
+    /// This guards the strings; the view wires them to the editor's label and hint.
+    func testPromptEditorBodyHasItsOwnName() {
+        XCTAssertEqual(PromptEditor.textLabel, "Prompt text")
+        XCTAssertNotEqual(PromptEditor.textLabel, "Title (optional)")
+        XCTAssertEqual(PromptEditor.textPlaceholder, "Write or paste the prompt…")
+    }
+
     func testStopAllWaitsLongerForASecondPressUnderVoiceOver() {
         XCTAssertEqual(ServerListPage.stopAllConfirmWindow(voiceOver: false), .seconds(3))
         XCTAssertGreaterThanOrEqual(ServerListPage.stopAllConfirmWindow(voiceOver: true), .seconds(8))

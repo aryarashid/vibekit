@@ -532,6 +532,10 @@ struct PromptEditor: View {
 
     private enum Field { case title, text }
 
+    /// What VoiceOver calls the prompt's body, so it is not an unnamed text area next to the title field.
+    static let textLabel = "Prompt text"
+    static let textPlaceholder = "Write or paste the prompt…"
+
     var body: some View {
         VStack(spacing: 0) {
             PageHeader(title: id == nil ? "New Prompt" : "Edit Prompt",
@@ -552,17 +556,22 @@ struct PromptEditor: View {
                     }
                 ZStack(alignment: .topLeading) {
                     if text.isEmpty {
-                        Text("Write or paste the prompt…")
+                        Text(Self.textPlaceholder)
                             .font(.system(size: 12.5))
                             .foregroundStyle(Theme.readout)
                             .padding(.horizontal, 5)
                             .padding(.vertical, 8)
                             .allowsHitTesting(false)
+                            // The editor's own label and hint say this. VoiceOver read it as a separate line of text.
+                            .accessibilityHidden(true)
                     }
+                    // The editor gets focus first, and VoiceOver announced it only as "text entry area".
                     TextEditor(text: $text)
                         .font(.system(size: 12.5))
                         .scrollContentBackground(.hidden)
                         .focused($focus, equals: .text)
+                        .accessibilityLabel(Self.textLabel)
+                        .accessibilityHint(Self.textPlaceholder)
                 }
                 .padding(8)
                 .background(RoundedRectangle(cornerRadius: 9, style: .continuous).fill(Color.primary.opacity(0.045)))
