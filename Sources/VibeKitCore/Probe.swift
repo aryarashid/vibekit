@@ -142,44 +142,64 @@ public enum Probe {
 }
 
 public enum Network {
-    /// True when nothing holds `port`. Tries to bind it on IPv4 and IPv6, which also catches root-owned
-    /// listeners the scan cannot see.
+    /// True when nothing listens on `port`. Tries to bind it, which also catches root-owned listeners the scan
+    /// cannot see.
+    ///
+    /// A server stopped a moment ago leaves its closed connections in TIME_WAIT for about 30 seconds, and a plain bind
+    /// fails on those too. Servers set SO_REUSEADDR and start fine through that, so it must not read as taken. When the
+    /// plain bind fails, bind again with SO_REUSEADDR on every address a listener could hold: that fails only where
+    /// something is listening.
     public static func isPortFree(_ port: UInt16) -> Bool {
-        canBindIPv4(port) && canBindIPv6(port)
+        let wildcards = [address(family: AF_INET), address(family: AF_INET6)]
+        if !wildcards.contains(where: { isInUse($0, port: port, reuse: false) }) { return true }
+        return !(wildcards + interfaceAddresses()).contains { isInUse($0, port: port, reuse: true) }
     }
 
-    private static func canBindIPv4(_ port: UInt16) -> Bool {
-        let fd = socket(AF_INET, SOCK_STREAM, 0)
-        guard fd >= 0 else { return true }  // Cannot tell, so do not claim someone holds it.
-        defer { close(fd) }
-        var addr = sockaddr_in()
-        addr.sin_len = UInt8(MemoryLayout<sockaddr_in>.size)
-        addr.sin_family = sa_family_t(AF_INET)
-        addr.sin_port = port.bigEndian
-        addr.sin_addr = in_addr(s_addr: INADDR_ANY)
-        return withUnsafePointer(to: &addr) {
-            $0.withMemoryRebound(to: sockaddr.self, capacity: 1) {
-                // Only "address in use" means a listener has it. Other errors say nothing about the port.
-                bind(fd, $0, socklen_t(MemoryLayout<sockaddr_in>.size)) == 0 || errno != EADDRINUSE
-            }
+    /// The wildcard address for `family`.
+    private static func address(family: Int32) -> sockaddr_storage {
+        var storage = sockaddr_storage()
+        storage.ss_family = sa_family_t(family)
+        storage.ss_len = UInt8(family == AF_INET6 ? MemoryLayout<sockaddr_in6>.size : MemoryLayout<sockaddr_in>.size)
+        return storage
+    }
+
+    /// Every IPv4 and IPv6 address on this Mac's interfaces, loopback included. Link-local IPv6 addresses come with
+    /// their interface in `sin6_scope_id`, which `bind` needs.
+    private static func interfaceAddresses() -> [sockaddr_storage] {
+        var head: UnsafeMutablePointer<ifaddrs>?
+        guard getifaddrs(&head) == 0, let first = head else { return [] }
+        defer { freeifaddrs(head) }
+        var result: [sockaddr_storage] = []
+        for pointer in sequence(first: first, next: { $0.pointee.ifa_next }) {
+            guard let addr = pointer.pointee.ifa_addr else { continue }
+            let family = Int32(addr.pointee.sa_family)
+            let size = family == AF_INET6 ? MemoryLayout<sockaddr_in6>.size : MemoryLayout<sockaddr_in>.size
+            guard family == AF_INET || family == AF_INET6, Int(addr.pointee.sa_len) >= size else { continue }
+            var storage = sockaddr_storage()
+            withUnsafeMutableBytes(of: &storage) { $0.copyMemory(from: UnsafeRawBufferPointer(start: addr, count: size)) }
+            result.append(storage)
         }
+        return result
     }
 
-    private static func canBindIPv6(_ port: UInt16) -> Bool {
-        let fd = socket(AF_INET6, SOCK_STREAM, 0)
-        guard fd >= 0 else { return true }  // No IPv6 here, so nothing can listen on it.
+    /// True when binding `port` on `address` fails with "address in use". Other errors say nothing about the port.
+    private static func isInUse(_ address: sockaddr_storage, port: UInt16, reuse: Bool) -> Bool {
+        var address = address
+        let family = Int32(address.ss_family)
+        let length = socklen_t(address.ss_len)
+        let fd = socket(family, SOCK_STREAM, 0)
+        guard fd >= 0 else { return false }  // Cannot tell (or no IPv6 here), so do not claim someone holds it.
         defer { close(fd) }
-        var only: Int32 = 1
-        setsockopt(fd, IPPROTO_IPV6, IPV6_V6ONLY, &only, socklen_t(MemoryLayout<Int32>.size))
-        var addr = sockaddr_in6()
-        addr.sin6_len = UInt8(MemoryLayout<sockaddr_in6>.size)
-        addr.sin6_family = sa_family_t(AF_INET6)
-        addr.sin6_port = port.bigEndian
-        addr.sin6_addr = in6addr_any
-        return withUnsafePointer(to: &addr) {
-            $0.withMemoryRebound(to: sockaddr.self, capacity: 1) {
-                bind(fd, $0, socklen_t(MemoryLayout<sockaddr_in6>.size)) == 0 || errno != EADDRINUSE
-            }
+        var on: Int32 = 1
+        if reuse { setsockopt(fd, SOL_SOCKET, SO_REUSEADDR, &on, socklen_t(MemoryLayout<Int32>.size)) }
+        if family == AF_INET6 {
+            setsockopt(fd, IPPROTO_IPV6, IPV6_V6ONLY, &on, socklen_t(MemoryLayout<Int32>.size))
+            withUnsafeMutablePointer(to: &address) { $0.withMemoryRebound(to: sockaddr_in6.self, capacity: 1) { $0.pointee.sin6_port = port.bigEndian } }
+        } else {
+            withUnsafeMutablePointer(to: &address) { $0.withMemoryRebound(to: sockaddr_in.self, capacity: 1) { $0.pointee.sin_port = port.bigEndian } }
+        }
+        return withUnsafePointer(to: &address) {
+            $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { bind(fd, $0, length) != 0 && errno == EADDRINUSE }
         }
     }
 
