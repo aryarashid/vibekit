@@ -838,7 +838,9 @@ final class ServerStore {
 
     func show(_ toast: Toast) {
         self.toast = toast
-        announceToast(toast)
+        // Only while the panel is open: a server that exits while it is closed must not interrupt whatever you
+        // are listening to. Crashes while closed are summed up, and spoken, when the panel next opens.
+        if isPanelOpen { announceToast(toast) }
         toastTask?.cancel()
         toastTask = Task {
             try? await Task.sleep(for: .seconds(toast.isError ? 4 : 1.8))

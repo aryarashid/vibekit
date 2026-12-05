@@ -525,7 +525,7 @@ struct ServerListPage: View {
                                      restingFill: confirmStopAll ? 0.14 : 0.06))
         .animation(.easeOut(duration: 0.15), value: confirmStopAll)
         .help("Stop every dev server")
-        .accessibilityLabel(confirmStopAll ? Self.stopAllConfirmPrompt(count: count) : "Stop all \(count == 1 ? "1 dev server" : "\(count) dev servers")")
+        .accessibilityLabel(confirmStopAll ? Self.stopAllConfirmPrompt(count: count) : count == 1 ? "Stop 1 dev server" : "Stop all \(count) dev servers")
         .accessibilityHint(confirmStopAll ? "" : "Asks you to press again to confirm")
     }
 

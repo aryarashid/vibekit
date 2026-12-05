@@ -28,6 +28,10 @@ final class AccessibilityTests: XCTestCase {
         defer { UserDefaults.standard.removePersistentDomain(forName: name) }
         var heard: [String] = []
         store.announceToast = { heard.append($0.announcement) }
+        // A server exiting while the panel is closed shows a toast but must not speak over other apps.
+        store.show(Toast(message: "storefront exited before it opened a port.", isError: true))
+        XCTAssertEqual(heard, [])
+        store.isPanelOpen = true
         store.show(Toast(message: "Copied URL"))
         store.show(Toast(message: "Could not stop storefront", isError: true))
         XCTAssertEqual(heard, ["Copied URL", "Error: Could not stop storefront"])
@@ -59,5 +63,16 @@ final class AccessibilityTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(ServerListPage.stopAllConfirmWindow(voiceOver: true), .seconds(8))
         XCTAssertEqual(ServerListPage.stopAllConfirmPrompt(count: 1), "Press again to stop 1 dev server")
         XCTAssertEqual(ServerListPage.stopAllConfirmPrompt(count: 4), "Press again to stop all 4 dev servers")
+    }
+
+    /// Gray readout text (counts, branch, commands, line icons) also sits on selected and open rows, not only the bare glass.
+    func testReadoutTextReadsOnSelectedAndOpenRows() {
+        for dark in [false, true] {
+            let drawn = Theme.hex(.readout, dark: dark)
+            for shade in [0, Theme.selectedRowShade, Theme.openRowShade] {
+                let ratio = Contrast.onPanel(drawn, dark: dark, backdrop: Contrast.Backdrop(shade: shade, fill: 0))
+                XCTAssertGreaterThanOrEqual(ratio, Contrast.minimum, "\(String(drawn, radix: 16)) dark: \(dark) shade: \(shade)")
+            }
+        }
     }
 }

@@ -14,6 +14,8 @@ enum Theme {
         static let violet = Hue(dark: 0xA78BFA, light: 0x7C3AED)
         static let cyan = Hue(dark: 0x22D3EE, light: 0x0E7490)
         static let all = [mint, amber, red, violet, cyan]
+        /// Gray for counts, readouts and quiet labels. Not a brand color, so not in `all`.
+        static let readout = Hue(dark: 0xAEADB5, light: 0x575961)
     }
 
     static let mintNS = dynamic(.mint)
@@ -75,7 +77,7 @@ enum Theme {
     static let rowGap: CGFloat = 8
     /// The least space between a row's text and the readout or buttons at its trailing edge.
     static let readoutGap: CGFloat = 12
-    static let readout = Color(nsColor: dynamic(dark: 0xAEADB5, light: 0x575961))
+    static let readout = Color(nsColor: dynamic(.readout))
 
     static let portFont = Font.system(size: 17, weight: .semibold, design: .monospaced)
     static let titleFont = Font.system(size: 13, weight: .semibold)
