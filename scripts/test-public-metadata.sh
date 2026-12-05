@@ -102,6 +102,16 @@ for link in re.findall(r"\]\(([^)\s]+)\)", releasing_prose):
     path = os.path.normpath(os.path.join("docs", urllib.parse.unquote(link.split("#")[0])))
     check(f"RELEASING.md link {link}", os.path.exists(path), f"{path} is missing")
 check("RELEASING.md prose has no em dashes", "\u2014" not in releasing_prose, "found em dash in docs/RELEASING.md")
+releasing_headings = [(len(m.group(1)), m.group(2).strip())
+                      for m in re.finditer(r"^\s{0,3}(#{1,6})\s+(.+?)\s*#*\s*$", releasing_prose, flags=re.M)]
+releasing_h1s = [t for lvl, t in releasing_headings if lvl == 1]
+check("RELEASING.md has a single H1 heading", len(releasing_h1s) == 1, f"found {releasing_h1s}")
+releasing_skips = [
+    f"H{p} '{pt}' -> H{l} '{t}'"
+    for (p, pt), (l, t) in zip(releasing_headings, releasing_headings[1:])
+    if l > p + 1
+]
+check("RELEASING.md heading hierarchy does not skip levels", not releasing_skips, ", ".join(releasing_skips))
 
 brief = open("docs/design/BRIEF.md", encoding="utf-8").read()
 check("docs/design/BRIEF.md has no em dashes", "\u2014" not in brief, "found em dash in docs/design/BRIEF.md")
@@ -118,6 +128,12 @@ with open("Resources/Info.plist", "rb") as f:
 min_os = str(plist.get("LSMinimumSystemVersion", ""))
 min_os_major = min_os.split(".", 1)[0]
 check("Info.plist LSMinimumSystemVersion is valid", min_os_major.isdigit(), min_os)
+check("Info.plist LSApplicationCategoryType is developer-tools",
+      plist.get("LSApplicationCategoryType") == "public.app-category.developer-tools",
+      str(plist.get("LSApplicationCategoryType")))
+check("Info.plist NSHumanReadableCopyright matches MIT license",
+      "MIT" in str(plist.get("NSHumanReadableCopyright", "")) and "MIT" in readme,
+      str(plist.get("NSHumanReadableCopyright")))
 pkg_src = open("Package.swift", encoding="utf-8").read()
 check(f"Package.swift matches Info.plist macOS {min_os_major}",
       f".macOS(.v{min_os_major})" in pkg_src, f"expected .macOS(.v{min_os_major}) in Package.swift")
@@ -257,6 +273,21 @@ check("ServerListPage and PromptListPage pass overallLightHelp to BrandMark",
       and "BrandMark(state: store.overallLight, help: store.overallLightHelp)" in prompt_views_src)
 check("Stop All confirm button uses Theme.dangerChip",
       "ink: confirmStopAll ? Theme.dangerChip : Theme.readout" in panel_root_src)
+theme_src = open("Sources/VibeKit/Views/Theme.swift", encoding="utf-8").read()
+server_row_src = open("Sources/VibeKit/Views/ServerRow.swift", encoding="utf-8").read()
+prompt_store_src = open("Sources/VibeKit/PromptStore.swift", encoding="utf-8").read()
+check("Theme supports macOS Increase Contrast appearances",
+      ".accessibilityHighContrastDarkAqua" in theme_src and ".accessibilityHighContrastAqua" in theme_src)
+check("ServerRow wires accessibilityHint",
+      ".accessibilityHint(Self.accessibilityHint(for: server, isExpanded: isExpanded))" in server_row_src)
+check("PromptStore extends Undo window under VoiceOver",
+      "static func undoDeleteWindow(voiceOver: Bool)" in prompt_store_src)
+check("ServerListPage and PromptListPage guard withAnimation with reduceMotion",
+      "withAnimation(reduceMotion ? nil :" in panel_root_src and "withAnimation(reduceMotion ? nil :" in prompt_views_src)
+check("README documents Increase Contrast and Reduce Motion",
+      "Increase Contrast" in readme and "Reduce Motion" in readme)
+check("MCPServer restart_server and README document missing executables refusal",
+      "missing executables" in mcp_src and "missing executables" in readme)
 
 # The release page: what Vibe Kit is, a download link for that exact version, then the generated notes.
 notes = os.path.join(tmp, "notes.md")

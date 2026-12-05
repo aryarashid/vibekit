@@ -122,4 +122,52 @@ final class AccessibilityTests: XCTestCase {
         XCTAssertEqual(mark.help, store.overallLightHelp)
         XCTAssertFalse(store.overallLightHelp.isEmpty)
     }
+
+    /// Server rows expose an accessibility hint describing their primary action and never duplicate it in custom actions.
+    func testServerRowHintsAndDeduplicatedActions() throws {
+        let (store, name) = store()
+        defer { UserDefaults.standard.removePersistentDomain(forName: name) }
+        let web = try XCTUnwrap(store.servers.first { $0.opensInBrowser })
+        XCTAssertEqual(ServerRow.primaryActionTitle(for: web, isExpanded: false), "Open in browser")
+        XCTAssertEqual(ServerRow.accessibilityHint(for: web, isExpanded: false), "Opens in the browser")
+        XCTAssertTrue(ServerRow.secondaryActionNames(for: web, isExpanded: false, hasLog: true).contains("Show details"))
+        XCTAssertTrue(ServerRow.secondaryActionNames(for: web, isExpanded: false, hasLog: true).contains("Copy URL"))
+
+        let db = try XCTUnwrap(store.servers.first { $0.framework.urlScheme != nil && !$0.opensInBrowser })
+        XCTAssertEqual(ServerRow.primaryActionTitle(for: db, isExpanded: false), "Copy connection URL")
+        XCTAssertEqual(ServerRow.accessibilityHint(for: db, isExpanded: false), "Copies the connection URL")
+        XCTAssertFalse(ServerRow.secondaryActionNames(for: db, isExpanded: false, hasLog: false).contains("Copy connection URL"))
+        XCTAssertTrue(ServerRow.secondaryActionNames(for: db, isExpanded: false, hasLog: false).contains("Show details"))
+
+        let other = Server(id: "other-9000", pid: 900, rootPid: 900, listenerPids: [900], startDate: Date(),
+                           ports: [PortBinding(port: 9000, address: "127.0.0.1", isIPv6: false)],
+                           framework: Framework("other", "Other", nil, .other, http: false), project: nil,
+                           processName: "daemon", executable: "/usr/bin/daemon",
+                           command: "daemon", directory: nil, launch: nil)
+        XCTAssertEqual(ServerRow.primaryActionTitle(for: other, isExpanded: false), "Show details")
+        XCTAssertEqual(ServerRow.accessibilityHint(for: other, isExpanded: false), "Shows server details")
+        XCTAssertFalse(ServerRow.secondaryActionNames(for: other, isExpanded: false, hasLog: false).contains("Show details"))
+        XCTAssertEqual(ServerRow.primaryActionTitle(for: other, isExpanded: true), "Hide details")
+        XCTAssertEqual(ServerRow.accessibilityHint(for: other, isExpanded: true), "Hides server details")
+        XCTAssertFalse(ServerRow.secondaryActionNames(for: other, isExpanded: true, hasLog: false).contains("Hide details"))
+    }
+
+    /// Keyboard expand/collapse and collapsible Other Listeners hints give VoiceOver clear state feedback.
+    func testDetailToggleAndOtherSectionAccessibilityCopy() {
+        XCTAssertEqual(ServerListPage.detailsAnnouncement(expanded: true, title: "storefront"), "Expanded details for storefront")
+        XCTAssertEqual(ServerListPage.detailsAnnouncement(expanded: false, title: "storefront"), "Collapsed details for storefront")
+        XCTAssertEqual(ServerListPage.detailsAnnouncement(expanded: false, title: nil), "Collapsed details")
+        XCTAssertEqual(ServerListPage.otherSectionHint(collapsed: true, searching: false), "Shows apps and system services that listen on a port")
+        XCTAssertEqual(ServerListPage.otherSectionHint(collapsed: false, searching: false), "Hides them")
+        XCTAssertEqual(ServerListPage.otherSectionHint(collapsed: false, searching: true), "Shown while searching")
+    }
+
+    /// Deleting a prompt extends its Undo window under VoiceOver and announces delete/restore actions.
+    func testPromptUndoWindowAndAnnouncementsUnderVoiceOver() {
+        XCTAssertEqual(PromptStore.undoDeleteWindow(voiceOver: false), .seconds(5))
+        XCTAssertGreaterThanOrEqual(PromptStore.undoDeleteWindow(voiceOver: true), .seconds(8))
+        let prompt = Prompt(title: "Review diff", text: "Review this diff carefully")
+        XCTAssertEqual(PromptListPage.deleteAnnouncement(for: prompt), "Deleted Review diff. Press Command Z to undo.")
+        XCTAssertEqual(PromptListPage.restoreAnnouncement(for: prompt), "Restored Review diff")
+    }
 }

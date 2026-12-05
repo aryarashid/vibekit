@@ -71,7 +71,7 @@ _The screenshots use demo data._
 - **Names them by project and launcher.** Each server shows its git repository, subfolder and branch. Linked worktrees get the main repository's name and a worktree tag (showing the worktree slug when several checkouts of the same repo are running). Expanded details show which app or coding agent started the server (such as Claude Code, Ghostty or launchd).
 - **Groups them.** Dev servers first, then databases (PostgreSQL, Redis, MySQL, MongoDB, MinIO and more), then services (Docker, OrbStack, Ollama, Mailpit, RabbitMQ, ngrok, Cloudflare Tunnel and more). Web UI ports come first for multi-port tools like Mailpit, MinIO and RabbitMQ, and every listening port is clickable in details.
 - **Acts in one click or one key.** Open in the browser (including HTTP services and admin UIs). Copy the URL, or the connection URL for a database. Re-check HTTP status or skip checks for non-HTTP dev servers. Restart. Stop, or force quit. Stop all dev servers. Open the folder in your editor or terminal, or reveal it in Finder.
-- **Restarts supported servers.** When Vibe Kit can recover the launch command, it can relaunch it in its working directory, preserving virtualenv executables and running in its own session so restarted servers stay up even if you quit or update Vibe Kit. It checks that the folder and executable still exist before stopping the server, reuses the original environment when available and falls back to a shell environment when needed. Restarted servers write to a log you can read live in the panel, with colors.
+- **Restarts supported servers.** When Vibe Kit can recover the launch command, it can relaunch it in its working directory, preserving virtualenv executables and running in its own session so restarted servers stay up even if you quit or update Vibe Kit. It checks that the folder and executable still exist before stopping the server, cleans up orphaned workers in the stopped server's process group so reloaders do not leave a port held, reuses the original environment when available and falls back to a shell environment when needed. Restarted servers write to a log you can read live in the panel, with colors.
 - **Notices crashes.** A server Vibe Kit started that exits with an error stays in the list as crashed, with its exit code and a clickable crash badge that jumps straight to its log. Crashes that happen while the panel is closed surface as a notice the next time you open it.
 - **Warns about shared ports.** When two servers hold the same port (for example IPv4 and IPv6), each row tags the conflict (`shared · IPv4`, `shared · IPv6` or `shared port`), opens directly to `127.0.0.1` or `[::1]`, and offers **Stop Other on :`<port>`** in the right-click menu when both rows are non-container processes.
 - **Shares to your phone.** Dev servers bound to all interfaces get a **LAN** tag, and expanded details show a network URL and a QR code.
@@ -94,7 +94,7 @@ Each row starts with a status light. Every look carries one fact, so a glance do
 | Hollow grey ring | Stopped. Start it again with one click. |
 | Hollow red ring | Crashed, with its exit code. Click the crash badge or right-click to open its log. |
 
-The **V** in the panel header shows the worst light across all dev servers, and the footer counts what is failing, not answering or still starting. The CPU figure turns amber at 30% and red at 80%. In dark mode the lights and traces glow a little, because neon reads as light there. With Reduce Motion turned on, the lights stay still.
+The **V** in the panel header shows the worst light across all dev servers, and the footer counts what is failing, not answering or still starting. The CPU figure turns amber at 30% and red at 80%. In dark mode the lights and traces glow a little, because neon reads as light there. With Reduce Motion turned on, the lights stay still. With Increase Contrast turned on, colors and status rings tighten for higher legibility.
 
 ## Prompts
 
@@ -171,10 +171,10 @@ Right-click any server or prompt for every action in one menu. Right-click the m
 
 ### VoiceOver and keyboard navigation
 
-- Arrow keys (`↑ ↓`) keep focus in the search field while announcing each highlighted row's label and position (for example, `storefront, Next.js, port 3000, 2 of 5`) in both Servers and Prompts.
+- Arrow keys (`↑ ↓`) keep focus in the search field while announcing each highlighted row's label and position (for example, `storefront, Next.js, port 3000, 2 of 5`) in both Servers and Prompts, and `→` / `←` announce expanding or collapsing server details.
 - Section headers read as one heading with their count (for example, `Recently Stopped, 3`), the header mark announces overall dev-server status, footer summaries read as a single status readout, and the prompt editor names its text area (`Prompt text`) separately from the optional title field.
-- Rows act as buttons and expose VoiceOver custom actions: open, copy URL, show or hide details, logs, restart and stop on servers; start, logs and remove on stopped servers; use, copy, pin, edit and delete on prompts (with a hint saying whether activating copies or pastes).
-- Toasts are announced while the panel is open, **Stop All** extends its second-press confirmation window from 3 seconds to 10 seconds when VoiceOver is on, and Reduce Motion turns off status-light and button animations.
+- Rows act as buttons with a hint describing their primary action and expose VoiceOver custom actions without duplicating it: open, copy URL, show or hide details, logs, restart and stop on servers; start, logs and remove on stopped servers; use, copy, pin, edit and delete on prompts (with a hint saying whether activating copies or pastes).
+- Toasts and prompt delete/restore actions are announced while the panel is open, **Stop All** (3 seconds to 10 seconds) and prompt delete **Undo** (5 seconds to 10 seconds) extend their windows when VoiceOver is on, Reduce Motion turns off status-light and panel animations, and macOS Increase Contrast raises text and chip contrast to WCAG AAA (7:1) and strengthens status lights.
 
 ## Light on your Mac
 
@@ -232,7 +232,7 @@ With `--mcp`, coding agents (Claude Code, Codex, Cursor and others) can call Vib
 | `read_server_logs` | `target` (string, required), `tail_lines` (int, default `50`) | Read the last clean log lines of a server Vibe Kit started or restarted (newest run if stopped). |
 | `list_prompts` | `query` (string) | Search saved prompts by title and text; returns raw templates without reading the clipboard. |
 | `stop_server` (`--allow-control`) | `target` (string, required) | Stop a server by port, PID or project/title. Refuses containers. |
-| `restart_server` (`--allow-control`) | `target` (string, required) | Restart a server in a detached session, wait up to 10 s for a port, and fail with recent log lines if it exits first. Refuses containers and missing folders. |
+| `restart_server` (`--allow-control`) | `target` (string, required) | Restart a server in a detached session, wait up to 10 s for a port, and fail with recent log lines if it exits first. Refuses containers, missing folders and missing executables. |
 
 To connect an agent, register the app binary as a stdio server. The full path works even without the `vibekit` link:
 

@@ -157,7 +157,13 @@ final class StatusLightView: NSView {
 
     private var reduceMotion: Bool { NSWorkspace.shared.accessibilityDisplayShouldReduceMotion }
 
-    private var isDark: Bool { effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua }
+    private var increaseContrast: Bool {
+        Theme.isHighContrast(effectiveAppearance)
+    }
+
+    private var isDark: Bool {
+        effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+    }
 
     private func color(for state: LightState) -> NSColor {
         switch state {
@@ -180,10 +186,11 @@ final class StatusLightView: NSView {
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         let tint = color(for: state)
+        let highContrast = increaseContrast
         let hollow = state == .stopped || state == .crashed
-        dot.backgroundColor = hollow ? NSColor.clear.cgColor : cgColor(tint, alpha: state == .neutral ? 0.5 : 1)
-        dot.borderWidth = hollow ? 1 : 0
-        dot.borderColor = cgColor(tint, alpha: state == .stopped ? 0.6 : 0.9)
+        dot.backgroundColor = hollow ? NSColor.clear.cgColor : cgColor(tint, alpha: state == .neutral ? (highContrast ? 0.85 : 0.5) : 1)
+        dot.borderWidth = hollow ? (highContrast ? 1.5 : 1) : 0
+        dot.borderColor = cgColor(tint, alpha: state == .stopped ? (highContrast ? 0.95 : 0.6) : (highContrast ? 1 : 0.9))
         // A soft glow in dark mode, where neon reads as light. None for neutral and stopped.
         let glows = isDark && !hollow && state != .neutral
         dot.shadowColor = cgColor(tint)

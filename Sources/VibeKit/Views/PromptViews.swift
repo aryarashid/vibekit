@@ -44,6 +44,7 @@ struct PromptListPage: View {
     var initialQuery = ""
     var selectFirst = false
 
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var query = ""
     @State private var selection: UUID?
     @State private var used: UUID?
@@ -70,7 +71,7 @@ struct PromptListPage: View {
                 .onChange(of: selection) { _, id in
                     guard let id, keyboardMoved else { return }
                     keyboardMoved = false
-                    withAnimation(.easeOut(duration: 0.12)) { proxy.scrollTo(id, anchor: nil) }
+                    withAnimation(reduceMotion ? nil : .easeOut(duration: 0.12)) { proxy.scrollTo(id, anchor: nil) }
                 }
             }
             footer
@@ -91,6 +92,14 @@ struct PromptListPage: View {
             }
         }
         .background(shortcuts)
+    }
+
+    static func deleteAnnouncement(for prompt: Prompt) -> String {
+        "Deleted \(prompt.displayTitle). Press Command Z to undo."
+    }
+
+    static func restoreAnnouncement(for prompt: Prompt) -> String {
+        "Restored \(prompt.displayTitle)"
     }
 
     // MARK: Header
@@ -165,8 +174,8 @@ struct PromptListPage: View {
                       onUse: { use(prompt) },
                       onCopy: { copyOnly(prompt) },
                       onEdit: { route = .prompt(prompt.id) },
-                      onPin: { withAnimation(.snappy(duration: 0.2)) { prompts.togglePin(prompt) } },
-                      onDelete: { withAnimation(.easeOut(duration: 0.15)) { prompts.delete(prompt) } })
+                      onPin: { withAnimation(reduceMotion ? nil : .snappy(duration: 0.2)) { prompts.togglePin(prompt) } },
+                      onDelete: { withAnimation(reduceMotion ? nil : .easeOut(duration: 0.15)) { prompts.delete(prompt) } })
                 .id(prompt.id)
         }
     }
@@ -211,7 +220,10 @@ struct PromptListPage: View {
                         .lineLimit(1)
                         .truncationMode(.middle)
                     Spacer(minLength: 6)
-                    Button("Undo") { withAnimation(.easeOut(duration: 0.15)) { prompts.undoDelete() } }
+                    Button("Undo") {
+                        withAnimation(reduceMotion ? nil : .easeOut(duration: 0.15)) { prompts.undoDelete() }
+                        AccessibilityNotification.Announcement(Self.restoreAnnouncement(for: deleted)).post()
+                    }
                         .buttonStyle(.plain)
                         .font(.system(size: 11, weight: .semibold))
                         .foregroundStyle(Theme.violet)
@@ -404,6 +416,7 @@ struct PromptRow: View {
     let onEdit: () -> Void
     let onPin: () -> Void
     let onDelete: () -> Void
+    @Environment(\.colorSchemeContrast) private var contrast
 
     static func accessibilityHint(willPaste: Bool) -> String {
         willPaste ? "Pastes into the front app" : "Copies to the clipboard"
@@ -438,7 +451,8 @@ struct PromptRow: View {
         .onTapGesture(perform: onUse)
         .background(
             RoundedRectangle(cornerRadius: Theme.rowRadius, style: .continuous)
-                .fill(wasUsed ? Theme.violetChip.opacity(Theme.Chip.promptCopiedRowFill) : Color.primary.opacity(isSelected ? Theme.selectedRowShade : 0))
+                .fill(wasUsed ? Theme.violetChip.opacity(Theme.Chip.fill(Theme.Chip.promptCopiedRowFill, highContrast: contrast == .increased))
+                              : Color.primary.opacity(isSelected ? Theme.selectedRowShade : 0))
         )
         .animation(.easeOut(duration: 0.12), value: wasUsed)
         .padding(.horizontal, 6)
@@ -487,12 +501,18 @@ struct PromptRow: View {
     @ViewBuilder
     private var trailing: some View {
         if wasUsed {
+            let highContrast = contrast == .increased
             Label("Copied", systemImage: "checkmark")
                 .font(.system(size: 11, weight: .semibold))
                 .foregroundStyle(Theme.violetChip)
                 .padding(.horizontal, 7)
                 .frame(height: 22)
-                .background(Capsule().fill(Theme.violetChip.opacity(Theme.Chip.promptCopiedBadgeFill)))
+                .background(Capsule().fill(Theme.violetChip.opacity(Theme.Chip.fill(Theme.Chip.promptCopiedBadgeFill, highContrast: highContrast))))
+                .overlay {
+                    if highContrast {
+                        Capsule().strokeBorder(Theme.violetChip.opacity(0.55), lineWidth: 0.75).allowsHitTesting(false)
+                    }
+                }
                 .transition(.opacity)
         } else if isSelected {
             HStack(spacing: 2) {

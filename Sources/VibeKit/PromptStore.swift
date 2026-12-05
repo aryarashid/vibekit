@@ -161,6 +161,9 @@ final class PromptStore {
         }
     }
 
+    /// How long the delete Undo banner stays visible. Longer with VoiceOver so speech finishes before it expires.
+    static func undoDeleteWindow(voiceOver: Bool) -> Duration { .seconds(voiceOver ? 10 : 5) }
+
     func delete(_ prompt: Prompt) {
         reloadIfChanged()
         // Undo brings back the prompt as stored, which may have changed in the file since the list showed it.
@@ -169,8 +172,9 @@ final class PromptStore {
         deleted = prompts.remove(at: index)
         save()
         undoTask?.cancel()
+        let window = Self.undoDeleteWindow(voiceOver: NSWorkspace.shared.isVoiceOverEnabled)
         undoTask = Task {
-            try? await Task.sleep(for: .seconds(5))
+            try? await Task.sleep(for: window)
             if !Task.isCancelled { deleted = nil }
         }
     }

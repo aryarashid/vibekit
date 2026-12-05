@@ -9,6 +9,9 @@ import VibeKitCore
 @MainActor
 enum Snapshot {
     static func render(to path: String) throws {
+        // Pin standard contrast so README snapshots stay deterministic even on Macs with Increase Contrast enabled.
+        Theme.setHighContrastOverride(false)
+        defer { Theme.setHighContrastOverride(nil) }
         let args = ProcessInfo.processInfo.arguments
         let store = ServerStore(settings: Settings())
         let demo = args.contains("--demo") || args.contains("--stress")

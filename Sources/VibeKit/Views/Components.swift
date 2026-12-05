@@ -82,15 +82,23 @@ struct PanelButtonStyle: ButtonStyle {
     var tint: Color = .primary
     var restingFill = 0.0
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.colorSchemeContrast) private var contrast
     @Environment(\.isEnabled) private var enabled
     @State private var hovering = false
 
     func makeBody(configuration: Configuration) -> some View {
         let active = enabled && (hovering || configuration.isPressed)
+        let highContrast = contrast == .increased
+        let baseFill = configuration.isPressed ? Theme.Chip.buttonPressedFill : active ? Theme.Chip.buttonHoverFill : restingFill
+        let fillOpacity = Theme.Chip.fill(baseFill, highContrast: highContrast)
         configuration.label
             .foregroundStyle(active ? hoverInk : ink)
-            .background(Capsule().fill(tint.opacity(configuration.isPressed ? Theme.Chip.buttonPressedFill
-                                                    : active ? Theme.Chip.buttonHoverFill : restingFill)))
+            .background(Capsule().fill(tint.opacity(fillOpacity)))
+            .overlay {
+                if highContrast && baseFill > 0 {
+                    Capsule().strokeBorder(tint.opacity(0.45), lineWidth: 0.75).allowsHitTesting(false)
+                }
+            }
             .contentShape(Rectangle())
             .scaleEffect(configuration.isPressed && !reduceMotion ? 0.96 : 1)
             .animation(reduceMotion ? nil : .easeOut(duration: 0.10), value: configuration.isPressed)

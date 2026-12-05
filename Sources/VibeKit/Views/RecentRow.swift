@@ -8,6 +8,7 @@ struct RecentRow: View {
     let isSelected: Bool
     let onHover: () -> Void
     let onShowLogs: (URL) -> Void
+    @Environment(\.colorSchemeContrast) private var contrast
 
     private var availableLog: URL? {
         recent.log.flatMap { FileManager.default.fileExists(atPath: $0.path) ? $0 : nil }
@@ -90,13 +91,19 @@ struct RecentRow: View {
                     IconButton(symbol: "xmark", help: "Remove from list") { store.forget(recent) }
                 }
             } else if let crashCode {
+                let highContrast = contrast == .increased
                 let pill = Text("Crashed · exit \(crashCode)")
                     .font(.system(size: 10.5, weight: .medium))
                     .foregroundStyle(Theme.dangerChip)
                     .monospacedDigit()
                     .padding(.horizontal, 6)
                     .padding(.vertical, 2)
-                    .background(Capsule().fill(Theme.dangerChip.opacity(Theme.Chip.crashFill)))
+                    .background(Capsule().fill(Theme.dangerChip.opacity(Theme.Chip.fill(Theme.Chip.crashFill, highContrast: highContrast))))
+                    .overlay {
+                        if highContrast {
+                            Capsule().strokeBorder(Theme.dangerChip.opacity(0.55), lineWidth: 0.75).allowsHitTesting(false)
+                        }
+                    }
                     .fixedSize()
                 if let log = availableLog {
                     Button { onShowLogs(log) } label: { pill }

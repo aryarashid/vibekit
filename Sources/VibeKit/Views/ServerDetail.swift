@@ -224,16 +224,23 @@ struct ServerDetail: View {
 struct StatusChip: View {
     let status: Int
     var onRecheck: (() -> Void)? = nil
+    @Environment(\.colorSchemeContrast) private var contrast
 
     var body: some View {
         let ok = status < 400
+        let highContrast = contrast == .increased
         let color = status >= 500 ? Theme.dangerChip : (ok ? Theme.liveChip : Theme.warningChip)
         let chip = Text(verbatim: "\(status)")
             .font(.system(size: 10, weight: .semibold, design: .monospaced))
             .foregroundStyle(color)
             .padding(.horizontal, 6)
             .padding(.vertical, 2)
-            .background(Capsule().fill(color.opacity(Theme.Chip.statusFill)))
+            .background(Capsule().fill(color.opacity(Theme.Chip.fill(Theme.Chip.statusFill, highContrast: highContrast))))
+            .overlay {
+                if highContrast {
+                    Capsule().strokeBorder(color.opacity(0.55), lineWidth: 0.75).allowsHitTesting(false)
+                }
+            }
         if let onRecheck {
             Button(action: onRecheck) { chip }
                 .buttonStyle(.plain)
