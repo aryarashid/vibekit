@@ -339,16 +339,26 @@ public enum ProcessControl {
 
 /// The user's login shell environment, for starting servers whose original environment is gone.
 public enum ShellEnvironment {
+    /// The login shell's environment, or `fallback()` when it could not be read.
     public static func load(timeout: TimeInterval = 6) async -> [String] {
+        await read(timeout: timeout) ?? fallback()
+    }
+
+    /// The login shell's environment, or nil when the shell timed out, failed or printed no PATH. Unlike `load`, a
+    /// caller can tell the fallback apart from a real read, so it never keeps the fallback in place of the real one.
+    public static func read(timeout: TimeInterval = 6) async -> [String]? {
+        // A thread of its own, not a shared pool's: the read blocks for up to `timeout`.
         await withCheckedContinuation { continuation in
-            DispatchQueue.global(qos: .userInitiated).async {
-                continuation.resume(returning: load(shell: nil, timeout: timeout))
-            }
+            Thread { continuation.resume(returning: read(shell: nil, timeout: timeout)) }.start()
         }
     }
 
     /// `shell` is the user's `$SHELL` unless a test passes its own.
     static func load(shell: String?, timeout: TimeInterval) -> [String] {
+        read(shell: shell, timeout: timeout) ?? fallback()
+    }
+
+    static func read(shell: String?, timeout: TimeInterval) -> [String]? {
         let shell = shell ?? ProcessInfo.processInfo.environment["SHELL"].flatMap { $0.isEmpty ? nil : $0 } ?? "/bin/zsh"
         let marker = "__VIBEKIT_ENV__"
         let endMarker = "__VIBEKIT_ENV_END__"
@@ -365,7 +375,7 @@ public enum ShellEnvironment {
         let output = Pipe()
         process.standardOutput = output
         process.standardError = FileHandle.nullDevice
-        var env = fallback()
+        var env: [String]?
         do {
             try process.run()
             let started = LibProc.startDate(process.processIdentifier)
@@ -373,7 +383,10 @@ public enum ShellEnvironment {
             let group = DispatchGroup()
             group.enter()
             let box = DataBox()
-            DispatchQueue.global().async {
+            // The reader blocks until the end marker or end of file, so it gets a thread of its own. On Dispatch's
+            // shared pool it waited behind other blocked work while the environment sat unread in the pipe, and the
+            // read timed out and fell back even though the shell had answered at once.
+            Thread {
                 let descriptor = output.fileHandleForReading.fileDescriptor
                 var data = Data()
                 var finished = false
@@ -385,7 +398,7 @@ public enum ShellEnvironment {
                 }
                 var buffer = [UInt8](repeating: 0, count: 65_536)
                 while true {
-                    let count = read(descriptor, &buffer, buffer.count)
+                    let count = Darwin.read(descriptor, &buffer, buffer.count)
                     if count < 0, errno == EINTR { continue }
                     guard count > 0 else { break }
                     // Keep reading after the end marker and discard it, so a background job that writes to stdout
@@ -396,12 +409,12 @@ public enum ShellEnvironment {
                     if data.range(of: end, in: searchFrom..<data.count) != nil { finish() }
                 }
                 finish()
-            }
+            }.start()
             if group.wait(timeout: deadline) == .timedOut {
                 // An interactive zsh ignores SIGTERM, and whatever its rc file is stuck on is a child of it. Kill the
                 // whole tree so neither outlives the timeout, and the pipe closes so the reader thread ends too.
                 if let started { ProcessControl.forceKill(root: process.processIdentifier, started: started) } else { process.terminate() }
-                return env
+                return nil
             }
             let data = box.data
             if let range = data.range(of: Data((marker + "\n").utf8)) {

@@ -177,8 +177,12 @@ final class ServerStore {
     @ObservationIgnored private var managed: [String: ManagedProcess] = [:]
     /// Environments of servers stopped this session. Memory only, never written to disk.
     @ObservationIgnored private var recentEnvironments: [String: [String]] = [:]
+    /// The login shell's environment from the first read that worked. A read that failed is never kept, so one slow
+    /// or broken rc file does not leave every later start on the fallback PATH until Vibe Kit quits.
     @ObservationIgnored private var shellEnvironment: [String]?
-    @ObservationIgnored private var shellEnvironmentTask: Task<[String], Never>?
+    @ObservationIgnored private var shellEnvironmentTask: Task<[String]?, Never>?
+    /// Reads the login shell's environment, nil when that fails. Replaced in tests.
+    @ObservationIgnored var readShellEnvironment: @Sendable () async -> [String]? = { await ShellEnvironment.read() }
     @ObservationIgnored private var toastTask: Task<Void, Never>?
     /// Tells VoiceOver about each toast, which otherwise shows only in the footer for a moment. Replaced in tests.
     @ObservationIgnored var announceToast: (Toast) -> Void = { $0.announce() }
@@ -710,16 +714,19 @@ final class ServerStore {
         }
     }
 
+    /// Starts that need the shell's environment at the same moment share one read.
     private func loadShellEnvironment() async -> [String] {
         if let shellEnvironment { return shellEnvironment }
         let task = shellEnvironmentTask ?? {
-            let created = Task { await ShellEnvironment.load() }
+            let read = readShellEnvironment
+            let created = Task { await read() }
             shellEnvironmentTask = created
             return created
         }()
         let loaded = await task.value
+        if shellEnvironmentTask == task { shellEnvironmentTask = nil }
+        guard let loaded else { return ShellEnvironment.fallback() }
         shellEnvironment = loaded
-        shellEnvironmentTask = nil
         return loaded
     }
 
