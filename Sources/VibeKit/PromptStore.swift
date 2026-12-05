@@ -79,7 +79,7 @@ final class PromptStore {
     }
 
     /// Replay local changes by ID. An edited row omitted by the repair is recovered as a whole.
-    /// On the same field, the local change wins, just as it does for a live editor save.
+    /// Local edits win on the same field, except usage history is combined.
     private static func merge(base: [Prompt], local: [Prompt], loaded: [Prompt]) -> [Prompt] {
         let originals = Dictionary(base.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         let localIDs = Set(local.map(\.id))
@@ -104,8 +104,16 @@ final class PromptStore {
             apply(\.title)
             apply(\.text)
             apply(\.pinned)
-            apply(\.uses)
-            apply(\.lastUsed)
+            // Replay pending increments on top of the recovered counter, not in place of it.
+            if prompt.uses != original.uses {
+                let (delta, deltaOverflow) = prompt.uses.subtractingReportingOverflow(original.uses)
+                let (total, totalOverflow) = result[index].uses.addingReportingOverflow(delta)
+                result[index].uses = deltaOverflow ? prompt.uses
+                    : totalOverflow ? (delta > 0 ? Int.max : Int.min) : total
+            }
+            if let localUse = prompt.lastUsed, localUse != original.lastUsed {
+                result[index].lastUsed = max(localUse, result[index].lastUsed ?? localUse)
+            }
             apply(\.created)
         }
         return result
@@ -239,7 +247,7 @@ final class PromptStore {
     /// Counts one use of `id` and saves.
     func recordUse(_ id: UUID) {
         edit(id) {
-            $0.uses += 1
+            if $0.uses < Int.max { $0.uses += 1 }
             $0.lastUsed = Date()
         }
     }
