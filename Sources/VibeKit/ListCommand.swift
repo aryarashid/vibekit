@@ -16,12 +16,16 @@ struct ListCommand {
     enum Format { case text, json, mcp }
     var support = ServerStore.supportDirectory
     var logs = ServerStore.logsDirectory
+    /// Every listener, other listeners included. The first flag says whether to measure other listeners' CPU and
+    /// memory too, the second whether to sample CPU.
     var scan: @Sendable (Bool, Bool) -> [Server] = Self.scanServers
     var isFree: @Sendable (UInt16) -> Bool = Network.isPortFree
     var clipboard: @Sendable () -> String? = { NSPasteboard.general.string(forType: .string) }
     /// How long a restart waits for the new server to open a port before it reports success anyway.
     var startupWait: Duration = .seconds(10)
 
+    /// A listener the list hides still counts for shared ports, but it is measured only when asked for: measuring a
+    /// hidden listener inside a listed server's process tree first would take that child's CPU sample from the server.
     private static func scanServers(all: Bool, cpu: Bool) -> [Server] {
         let scanner = PortScanner()
         var categories = Set(ServerCategory.allCases)
@@ -31,18 +35,20 @@ struct ListCommand {
             Thread.sleep(forTimeInterval: 0.3)
         }
         return ContainerResolver.resolve(servers: scanner.scan(usageFor: categories, fullSweep: true))
-            .filter { categories.contains($0.category) }
             .sorted { ($0.category.sortOrder, $0.primaryPort, $0.rootPid) < ($1.category.sortOrder, $1.primaryPort, $1.rootPid) }
     }
 
     func run(_ action: ServerAction, format: Format) async throws -> CommandOutput {
         switch action {
         case .list(let all, let cpu):
-            let servers = scan(all, cpu)
+            // Scan every listener even when the list hides some: AirPlay Receiver holds 5000 and 7000 on every address,
+            // so `localhost` there can reach it instead of a server on 127.0.0.1, as the panel already accounts for.
+            let everything = scan(all, cpu)
+            let servers = all ? everything : everything.filter { $0.category != .other }
             if format == .text { return CommandOutput(text: Self.table(servers, cpu: cpu)) }
             let managed = try ManagedRegistry(directory: support).load()
             let host = Network.lanAddress()
-            let shared = Server.sharedPorts(in: servers)
+            let shared = Server.sharedPorts(in: everything)
             return try .json(servers.map { Self.record($0, host: host, log: managed[$0.id]?.log, cpu: cpu, sharedPorts: shared) })
         case .port(let port, let next):
             if next {
@@ -174,10 +180,15 @@ struct ListCommand {
 
     private static func matching(_ target: String, servers: [Server]) -> [Server] {
         if let number = Int(target) {
-            return servers.filter { server in
+            func byPID(_ server: Server) -> Bool {
                 server.rootPid == number || server.pid == number || server.listenerPids.contains { $0 == number }
-                    || server.ports.contains { $0.port == number }
             }
+            func byPort(_ server: Server) -> Bool { server.ports.contains { $0.port == number } }
+            let matches = servers.filter { byPID($0) || byPort($0) }
+            // A port a listed server holds names that server, not an app or system listener `--list` hides on the
+            // same port, such as AirPlay Receiver beside a Flask app on 127.0.0.1:5000. A PID still names its process.
+            guard matches.contains(where: { $0.category != .other && byPort($0) }) else { return matches }
+            return matches.filter { $0.category != .other || byPID($0) }
         }
         guard !target.isEmpty else { return [] }
         return servers.filter { server in

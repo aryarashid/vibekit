@@ -987,3 +987,91 @@ extension CLIMCPTests {
         XCTAssertTrue(FileManager.default.fileExists(atPath: old.path))
     }
 }
+
+/// macOS's AirPlay Receiver (ControlCenter) listens on every address on ports 5000 and 7000, so a Flask app on
+/// 127.0.0.1:5000 shares its port with a listener `vibekit --list` hides.
+extension CLIMCPTests {
+    private func flask(pid: Int32 = 300) -> Server {
+        Server(id: "\(pid)-0", pid: pid, rootPid: pid, listenerPids: [pid], startDate: Date(timeIntervalSince1970: 0),
+               ports: [PortBinding(port: 5000, address: "127.0.0.1", isIPv6: false)], framework: .flask,
+               project: Project(name: "shop", root: "/tmp/shop", subpath: nil, branch: "main", worktree: nil),
+               processName: "python", executable: "/usr/bin/python3", command: "flask run", directory: "/tmp/shop", launch: nil)
+    }
+
+    private func airPlay(pid: Int32 = 697) -> Server {
+        Server(id: "\(pid)-0", pid: pid, rootPid: pid, listenerPids: [pid], startDate: Date(timeIntervalSince1970: 0),
+               ports: [PortBinding(port: 5000, address: "0.0.0.0", isIPv6: false),
+                       PortBinding(port: 5000, address: "::", isIPv6: true, acceptsIPv4: false),
+                       PortBinding(port: 7000, address: "0.0.0.0", isIPv6: false)],
+               framework: .app, project: nil, processName: "ControlCenter",
+               executable: "/System/Library/CoreServices/ControlCenter.app/Contents/MacOS/ControlCenter",
+               command: "ControlCenter", directory: nil, launch: nil)
+    }
+
+    /// `vibekit stop 5000`, `restart 5000` and `logs 5000` called the Flask app ambiguous with ControlCenter, a row
+    /// `--list` does not even show, and exited 2.
+    func testAPortSharedWithAHiddenListenerNamesTheServerTheListShows() async throws {
+        let dir = try temporaryDirectory(), app = flask(), receiver = airPlay()
+        XCTAssertEqual(try ListCommand.resolve("5000", servers: [receiver, app]), app)
+        XCTAssertEqual(try ListCommand.resolve("5000", servers: [app, receiver]), app)
+        // The hidden listener is still named by its own PID, and by a port only it holds.
+        XCTAssertEqual(try ListCommand.resolve("697", servers: [app, receiver]), receiver)
+        XCTAssertEqual(try ListCommand.resolve("7000", servers: [app, receiver]), receiver)
+
+        let log = dir.appendingPathComponent("flask.log")
+        try Data("Running on http://127.0.0.1:5000\nGET / 200\n".utf8).write(to: log)
+        try ManagedRegistry(directory: dir).update {
+            $0[app.id] = ManagedProcess(pid: app.rootPid, started: app.startDate, log: log)
+        }
+        let service = ListCommand(support: dir, logs: dir, scan: { _, _ in [receiver, app] })
+        let output = try await service.run(.logs("5000", tail: 1), format: .text)
+        XCTAssertEqual(output.text, "GET / 200\n")
+        let mcp = MCPServer(allowControl: true) { try await service.run($0, format: .mcp) }
+        let reply = try await rpc(mcp, "tools/call", params: ["name": "read_server_logs", "arguments": ["target": "5000", "tail_lines": 1]])
+        XCTAssertEqual(try content(reply), "GET / 200\n")
+    }
+
+    /// Only a listener that matched by that same port gives way. A number that is one server's port and another's PID,
+    /// or a port two listed servers share, still asks which one.
+    func testAPortThatIsAlsoAPIDOrSharedByListedServersStaysAmbiguous() throws {
+        let app = flask(), pidClash = airPlay(pid: 5000), other = flask(pid: 400)
+        for servers in [[app, pidClash], [app, other]] {
+            XCTAssertThrowsError(try ListCommand.resolve("5000", servers: servers)) {
+                XCTAssertEqual(($0 as? CLIError)?.code, 2)
+            }
+        }
+    }
+
+    /// `localhost` reaches ControlCenter over IPv6 first, which answers 403. `--list --json` and MCP `list_servers`
+    /// hid that listener, so they missed that the port is shared and gave `http://localhost:5000`. The panel and
+    /// `--list --all` give `http://127.0.0.1:5000`.
+    func testListURLsCountListenersTheListHides() async throws {
+        let dir = try temporaryDirectory(), app = flask(), receiver = airPlay()
+        let measured = Calls()
+        // The scan returns every listener. Its first flag only says whether to measure the ones the list hides.
+        let service = ListCommand(support: dir, scan: { all, cpu in measured.record(all, cpu); return [app, receiver] })
+        for format in [ListCommand.Format.json, .mcp] {
+            let listed = try await service.run(.list(all: false, cpu: true), format: format)
+            let rows = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(listed.text.utf8)) as? [Object])
+            XCTAssertEqual(rows.map { $0["title"] as? String }, ["shop"])
+            XCTAssertEqual(rows.first?["url"] as? String, "http://127.0.0.1:5000")
+        }
+        let text = try await service.run(.list(all: false, cpu: false), format: .text)
+        XCTAssertFalse(text.text.contains("ControlCenter"))
+        let all = try await service.run(.list(all: true, cpu: false), format: .json)
+        let allRows = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(all.text.utf8)) as? [Object])
+        XCTAssertEqual(allRows.count, 2)
+        XCTAssertEqual(allRows.first?["url"] as? String, "http://127.0.0.1:5000")
+        // A hidden listener inside a listed server's tree must not take that child's CPU sample from the server, so
+        // the default list never asks for hidden listeners to be measured.
+        XCTAssertEqual(measured.flags.map(\.all), [false, false, false, true])
+        XCTAssertEqual(measured.flags.map(\.cpu), [true, true, false, false])
+    }
+
+    private final class Calls: @unchecked Sendable {
+        private let lock = NSLock()
+        private var calls: [(all: Bool, cpu: Bool)] = []
+        var flags: [(all: Bool, cpu: Bool)] { lock.withLock { calls } }
+        func record(_ all: Bool, _ cpu: Bool) { lock.withLock { calls.append((all, cpu)) } }
+    }
+}
