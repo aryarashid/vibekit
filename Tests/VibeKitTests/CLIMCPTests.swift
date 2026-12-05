@@ -915,6 +915,7 @@ extension CLIMCPTests {
         let listed = try log("listed.log", days: 60)
         let unreferenced = try log("unreferenced.log", days: 60)
         let panelExited = try log("panel-exited.log", days: 60)
+        let replaced = try log("replaced.log", days: 60)
         let me = getpid(), myStart = try XCTUnwrap(LibProc.startDate(me))
         try ManagedRegistry(directory: service.support).update {
             $0["9-1"] = ManagedProcess(pid: 999_999, started: now.addingTimeInterval(-60 * 86_400), log: expired,
@@ -923,6 +924,8 @@ extension CLIMCPTests {
             // A panel launch that has just exited. The panel copies its log to Recently Stopped before it drops the
             // entry, so a restart from elsewhere leaves both alone.
             $0["8-1"] = ManagedProcess(pid: 999_998, started: now.addingTimeInterval(-60 * 86_400), log: panelExited)
+            // The panel launched the server being restarted. Its entry goes, but the panel still has to save its log.
+            $0[original.id] = ManagedProcess(pid: original.rootPid, started: original.startDate, log: replaced)
         }
         let recent = RecentServer(title: "Listed", frameworkName: "Vite", frameworkColor: nil, port: 1, branch: nil,
                                   launch: LaunchSpec(executable: "vite", arguments: ["vite"], directory: "/tmp/listed", viaShell: false,
@@ -950,6 +953,7 @@ extension CLIMCPTests {
         XCTAssertTrue(fm.fileExists(atPath: running.path))
         XCTAssertTrue(fm.fileExists(atPath: listed.path))
         XCTAssertTrue(fm.fileExists(atPath: panelExited.path))
+        XCTAssertTrue(fm.fileExists(atPath: replaced.path), "The panel still saves the restarted server's log to Recently Stopped")
 
         var offline = service
         offline.scan = { _, _ in [] }

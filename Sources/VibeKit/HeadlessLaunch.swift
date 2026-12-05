@@ -50,18 +50,20 @@ enum HeadlessLaunch {
         let owner = ManagedProcess.LogOwner(title: server.title, ports: server.ports.map(\.port),
                                            directory: server.project?.folder ?? spec.directory)
         let record = ManagedProcess(pid: pid, started: started, log: log, owner: owner)
-        let current: ManagedRegistry.Entries
+        var keep: [URL] = []
         do {
-            current = try registry.update { entries in
+            let current = try registry.update { entries in
                 // Only the panel dropped finished entries, so with it closed headless ones piled up, and a dead one for
                 // another project on the same port kept `vibekit logs <port>` ambiguous. The panel's own entries (no
                 // owner) stay for it: it copies their logs to Recently Stopped before it drops them.
                 entries = entries.filter { $0.value.owner == nil || ManagedRegistry.isCurrent($0.value) }
-                entries.removeValue(forKey: server.id)
+                // The panel may not have seen the old server stop yet, and still saves its log once it does.
+                if let replaced = entries.removeValue(forKey: server.id) { keep.append(replaced.log) }
                 entries["\(pid)-\(Int(started.timeIntervalSince1970))"] = record
             }
+            keep += current.values.map(\.log)
         } catch { throw CLIError("Started PID \(pid), but could not save its log path: \(log.path). \(error.localizedDescription)") }
-        pruneLogs(in: logs, registry: current, support: support)
+        pruneLogs(in: logs, keep: keep, support: support)
         if let code = await exitBeforeListening(pid, ports: server.ports.map(\.port), exit: exitStatus, deadline: deadline) {
             let what = code == 0 ? "exited before it opened a port" : "exited with code \(code)"
             let tail = ((try? ListCommand.tail(log, lines: 5)) ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
@@ -71,11 +73,11 @@ enum HeadlessLaunch {
     }
 
     /// Each headless restart writes a new log, and the panel prunes old ones only when it starts. Prune by the panel's
-    /// rule, keeping what the registry and Recently Stopped still point at. A Recently Stopped list that cannot be read
-    /// could name any log, so then nothing is removed.
-    private static func pruneLogs(in logs: URL, registry: ManagedRegistry.Entries, support: URL) {
+    /// rule, keeping `keep` and what Recently Stopped still points at. A Recently Stopped list that cannot be read could
+    /// name any log, so then nothing is removed.
+    private static func pruneLogs(in logs: URL, keep: [URL], support: URL) {
         guard let recents = try? RecentServer.loadList(from: support.appendingPathComponent("recents.json")) else { return }
-        ServerStore.pruneLogs(in: logs, keep: Set(registry.values.map(\.log) + recents.compactMap(\.log)))
+        ServerStore.pruneLogs(in: logs, keep: Set(keep + recents.compactMap(\.log)))
     }
 
     /// The exit code if `pid` exits before it or a process under it listens on a port, nil once one listens or
