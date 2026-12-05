@@ -595,6 +595,11 @@ final class ServerStore {
 
     func restart(_ server: Server) {
         guard !server.isContainerControlled, let launch = server.launch, pending[server.id] == nil else { return }
+        // Stopping first would leave nothing running if it cannot start again.
+        do { try ProcessControl.checkFolder(launch) } catch {
+            show(Toast(message: "Could not restart \(server.title). \(error.localizedDescription)", isError: true))
+            return
+        }
         pending[server.id] = .restarting
         schedule()
         Task {

@@ -6,6 +6,10 @@ enum HeadlessLaunch {
     /// Unlike the GUI, the launching CLI can exit immediately. Give the server a private read/write FIFO for
     /// stdin so it can keep waiting for input without a parent process kept alive just to hold a pipe writer.
     static func restart(_ spec: LaunchSpec, server: Server, support: URL, logs: URL) async throws -> ManagedProcess {
+        // Before anything is stopped: a server whose folder is gone keeps running rather than being stopped for good.
+        do { try ProcessControl.checkFolder(spec) } catch {
+            throw CLIError("Could not restart \(server.title). \(error.localizedDescription)")
+        }
         let registry = ManagedRegistry(directory: support)
         _ = try registry.load()
         let fm = FileManager.default
