@@ -167,4 +167,59 @@ extension ProcessFlowTests {
             XCTAssertFalse(store.recents.contains { $0.port == port })
         }
     }
+
+    /// After a relaunch, Start from Recently Stopped has no saved environment, so it reads the login shell's. A read that
+    /// timed out (a slow rc file just after login) was kept for the rest of the session, so every later start ran with
+    /// the fallback PATH and could not find tools that nvm, fnm or mise put on it, until Vibe Kit quit.
+    func testAShellReadThatFailedIsTriedAgainOnTheNextStart() throws {
+        let site = directory.appendingPathComponent("site")
+        let tools = directory.appendingPathComponent("tools")
+        try FileManager.default.createDirectory(at: tools, withIntermediateDirectories: true)
+        let name = "vk-shell-only-\(UUID().uuidString.prefix(8))"
+        let marker = directory.appendingPathComponent("ran")
+        let tool = tools.appendingPathComponent(name)
+        try "#!/bin/sh\ntouch '\(marker.path)'\n".write(to: tool, atomically: true, encoding: .utf8)
+        XCTAssertEqual(chmod(tool.path, 0o755), 0)
+
+        let suite = "VibeKitTests.\(UUID())"
+        let defaults = UserDefaults(suiteName: suite)!
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let store = ServerStore(settings: Settings(defaults: defaults), persistenceDirectory: directory.appendingPathComponent("support"),
+                                logsDirectory: directory.appendingPathComponent("logs"))
+        // The first read fails, as a timeout does. Later reads work, and only the shell's PATH has the tool.
+        let reads = ReadCount()
+        let shellPath = "PATH=\(tools.path):/usr/bin:/bin"
+        store.readShellEnvironment = { reads.next() == 1 ? nil : [shellPath] }
+
+        // The executable it ran from is gone, so the start looks the tool up on PATH again.
+        let launch = LaunchSpec(executable: directory.appendingPathComponent("gone/\(name)").path, arguments: [name],
+                                directory: site.path, viaShell: false, environment: nil)
+        let recent = RecentServer(title: "Shell only", frameworkName: "Node.js", frameworkColor: nil, port: 4321, branch: nil,
+                                  launch: launch, stoppedAt: Date())
+
+        store.start(recent)
+        XCTAssertTrue(pump(until: { store.toast?.isError == true && store.pending.isEmpty }, timeout: 5),
+                      "Without the shell's PATH the tool is not found")
+        XCTAssertTrue(store.toast?.message.contains("Could not find \(name)") ?? false, store.toast?.message ?? "")
+
+        store.start(recent)
+        XCTAssertTrue(pump(until: { FileManager.default.fileExists(atPath: marker.path) }, timeout: 5),
+                      "The next start reads the shell again and finds the tool: \(store.toast?.message ?? "no message")")
+        XCTAssertEqual(reads.count, 2)
+
+        // A read that worked is kept, so the next start does not wait for the shell again.
+        try FileManager.default.removeItem(at: marker)
+        XCTAssertTrue(pump(until: { store.pending.isEmpty }, timeout: 5))
+        store.start(recent)
+        XCTAssertTrue(pump(until: { FileManager.default.fileExists(atPath: marker.path) }, timeout: 5))
+        XCTAssertEqual(reads.count, 2)
+    }
+}
+
+/// Counts shell reads from the start task, which does not run on the main actor.
+private final class ReadCount: @unchecked Sendable {
+    private let lock = NSLock()
+    private var value = 0
+    var count: Int { lock.withLock { value } }
+    func next() -> Int { lock.withLock { value += 1; return value } }
 }

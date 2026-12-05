@@ -25,6 +25,18 @@ struct ShellEnvironmentTests {
         #expect(env.contains("VIBEKIT_TEST=yes"))
     }
 
+    /// A shell that prints no PATH (or times out) is a failed read. `read` says so, so the app does not keep the
+    /// fallback as if it were the shell's environment; `load` still hands back a usable one.
+    @Test func aReadWithoutPATHFailsAndLoadFallsBack() async throws {
+        let shell = try Self.makeShell(#"printf '\n__VIBEKIT_ENV__\n'; printf 'VIBEKIT_TEST=yes\0'"#)
+        defer { try? FileManager.default.removeItem(at: shell.deletingLastPathComponent()) }
+
+        #expect(ShellEnvironment.read(shell: shell.path, timeout: 5) == nil)
+        let env = ShellEnvironment.load(shell: shell.path, timeout: 5)
+        #expect(env.contains { $0.hasPrefix("PATH=") })
+        #expect(!env.contains("VIBEKIT_TEST=yes"))
+    }
+
     /// An rc file that starts something in the background (`(daemon &)`, `cmd &`) hands it the shell's stdout. The shell
     /// prints the environment and exits, but the pipe stays open while that job runs. Waiting for end of file timed out,
     /// threw the complete environment away, and every server started with the fallback PATH instead.

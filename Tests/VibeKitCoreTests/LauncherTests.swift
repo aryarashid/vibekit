@@ -108,6 +108,33 @@ struct RunnerTests {
         #expect(!PortScanner.isWatchMode(["node", "--watch-preserve-output-only-is-not-a-flag", "x.js"]))
     }
 
+    /// A runtime option's value, given as the next argument (`-r dotenv/config`, `--import tsx`), is not the script.
+    /// Reading it as one stopped the search before `--watch`, so Stop left the watcher running and it brought the
+    /// server back on the next save.
+    @Test func watchAfterAnOptionWithASeparateValueCounts() {
+        #expect(PortScanner.isWatchMode(["node", "-r", "dotenv/config", "--watch", "server.js"]))
+        #expect(PortScanner.isWatchMode(["node", "--import", "tsx", "--watch", "src/index.ts"]))
+        #expect(PortScanner.isWatchMode(["node", "--env-file", ".env", "--watch", "server.js"]))
+        #expect(PortScanner.isWatchMode(["node", "--loader", "ts-node/esm", "--watch", "server.ts"]))
+        #expect(PortScanner.isWatchMode(["node", "--require", "./env.cjs", "--max-old-space-size=4096", "--watch", "server.js"]))
+    }
+
+    @Test func watchAfterTheScriptOrSeparatorStillDoesNotCount() {
+        #expect(!PortScanner.isWatchMode(["node", "-r", "./env.cjs", "server.js", "--watch"]))
+        #expect(!PortScanner.isWatchMode(["node", "--import", "tsx", "server.ts", "--watch"]))
+        #expect(!PortScanner.isWatchMode(["node", "--", "--watch"]))
+        // A valued option at the end has nothing after it to skip.
+        #expect(!PortScanner.isWatchMode(["node", "-r"]))
+    }
+
+    /// The watcher leads the unit, so Stop takes it with its child and Restart replays it with `--watch`.
+    @Test func aWatcherWithPreloadedModulesLeadsItsChild() {
+        let node = "/Users/dev/.nvm/versions/node/v22/bin/node"
+        let watcher = process(30, node, ["node", "-r", "dotenv/config", "--watch", "server.js"])
+        let child = process(31, node, [node, "-r", "dotenv/config", "server.js"])
+        #expect(PortScanner().isRunner(watcher, child: child))
+    }
+
     private func process(_ pid: pid_t, _ executable: String, _ argv: [String], env: [String] = ["PATH=/usr/bin:/bin"]) -> PortScanner.Inspected {
         PortScanner.Inspected(pid: pid, ppid: pid - 1, start: Date(), facts: ProcessFacts(comm: (executable as NSString).lastPathComponent,
                               executable: executable, argv: argv, cwd: "/Users/dev/code/app"), environment: env)

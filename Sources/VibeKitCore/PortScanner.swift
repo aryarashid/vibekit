@@ -338,15 +338,20 @@ public final class PortScanner: @unchecked Sendable {
     }
 
     /// True for `node --watch app.js`, `node --watch-path=src app.js` and `bun --watch run dev`. Only options
-    /// before the script count: in `node app.js --watch` the flag belongs to the script.
+    /// before the script or `--` count: in `node app.js --watch` the flag belongs to the script. An option's value given
+    /// as the next argument, as in `node -r dotenv/config --watch app.js`, is skipped rather than taken for the script.
     static func isWatchMode(_ argv: [String]) -> Bool {
-        for arg in argv.dropFirst() {
+        var options = argv.dropFirst().makeIterator()
+        while let arg = options.next() {
             if arg == "--watch" || arg.hasPrefix("--watch=") || arg == "--watch-path" || arg.hasPrefix("--watch-path=") { return true }
             if arg == "run" { continue }  // `bun run --watch dev`
-            if !arg.hasPrefix("-") { return false }
+            if arg == "--" || !arg.hasPrefix("-") { return false }
+            if valuedRuntimeOptions.contains(arg) { _ = options.next() }
         }
         return false
     }
+
+    private static let valuedRuntimeOptions = Set(nodeValuedOptions)
 
     /// Django and Flask reloaders run the same command again as a child. uvicorn and hypercorn `--reload` start the
     /// server through multiprocessing. Watchers such as watchfiles and hupper name themselves.
