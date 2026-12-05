@@ -79,8 +79,8 @@ public enum ProcessControl {
         grow(known, group: nil, table: table.mapValues { TableEntry(ppid: $0.ppid, pgid: 0, start: $0.start) })
     }
 
-    /// `known` plus every descendant in `table` of a known process that is still the one we knew, and any remaining
-    /// member of `group` (when `root` led its own process group) that started at or after `group.start`.
+    /// `known` plus every descendant in `table` of a known process that is still the one we knew, and any reparented
+    /// orphan (`ppid == 1`) in `group` that started at or after `group.start`.
     static func grow(_ known: [Identity], group: Identity? = nil, table: [pid_t: TableEntry]) -> [Identity] {
         var result = known
         var seen = Set(known)
@@ -92,9 +92,11 @@ public enum ProcessControl {
         for process in known where table[process.pid]?.start == process.start {
             appendTree(of: process.pid)
         }
-        // Only follow `group` while `group.pid` is either gone or still the original leader, never a reused PID.
+        // Only follow reparented orphans (`ppid == 1`) in `group` while `group.pid` is either gone or still the
+        // original leader, never live unrelated siblings in the same process group (such as another stage of a
+        // terminal pipeline) or a reused PID's new group.
         if let group, table[group.pid] == nil || table[group.pid]?.start == group.start {
-            for (pid, entry) in table where entry.pgid == group.pid && entry.start >= group.start {
+            for (pid, entry) in table where entry.ppid == 1 && entry.pgid == group.pid && entry.start >= group.start {
                 appendTree(of: pid)
             }
         }
@@ -137,9 +139,12 @@ public enum ProcessControl {
         // (nil means `root` just exited after the snapshot, in which case surviving children/group still need cleanup).
         guard let rootEntry = snapshot[root], matchesRoot(rootEntry.start),
               LibProc.startDate(root).map({ abs($0.timeIntervalSince(started)) < 0.001 }) ?? true else { return ([], nil) }
-        // Only follow the process group when `root` leads its own group (such as every Vibe Kit launch or interactive
-        // terminal job), never a shared shell, agent, or multi-server runner group.
-        let group = rootEntry.pgid == root ? Identity(pid: root, start: rootEntry.start) : nil
+        // Only follow reparented orphans in `root`'s process group when `root` leads its own process group AND either
+        // leads its own session (`setsid`, as every Vibe Kit launch does) or still has a live parent (`ppid != 1`).
+        // If `root` has `ppid == 1` without leading its own session (such as a terminal pipeline whose shell closed),
+        // siblings in the same process group also have `ppid == 1`, so skip group matching.
+        let canFollowOrphans = rootEntry.pgid == root && (rootEntry.ppid != 1 || Darwin.getsid(root) == root)
+        let group = canFollowOrphans ? Identity(pid: root, start: rootEntry.start) : nil
         let initial = tree(of: root, table: snapshot)
         return (grow(initial, group: group, table: snapshot), group)
     }
