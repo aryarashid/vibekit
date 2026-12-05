@@ -12,36 +12,53 @@ public enum ProcessControl {
     /// then SIGKILL to whatever is still alive after `grace` seconds.
     /// `started` is the root's start time from the scan. If the PID now belongs to another process, nothing is signalled.
     public static func stop(root: pid_t, started: Date, grace: TimeInterval = 4) async -> StopResult {
-        let tree = identities(of: root, started: started)
+        var (tree, group) = identitiesAndGroup(of: root, started: started)
         guard !tree.isEmpty else { return .stopped }
-        for process in tree where process.isAlive { Darwin.kill(process.pid, SIGTERM) }
+        var signalled = Set<Identity>()
+        func termNew() {
+            for process in tree where process.isAlive && signalled.insert(process).inserted {
+                Darwin.kill(process.pid, SIGTERM)
+            }
+        }
+        termNew()
 
-        let deadline = Date().addingTimeInterval(grace)
-        while Date() < deadline {
-            if !tree.contains(where: \.isAlive) { return .stopped }
+        let deadline = ContinuousClock.now + .seconds(max(0, grace))
+        while ContinuousClock.now < deadline {
+            tree = grow(tree, group: group, table: table())
+            termNew()
+            if !tree.contains(where: \.isAlive) {
+                // Re-check once after everything appears gone: a process may have forked right before exiting.
+                tree = grow(tree, group: group, table: table())
+                termNew()
+                if !tree.contains(where: \.isAlive) { return .stopped }
+            }
             try? await Task.sleep(for: .milliseconds(100))
         }
+        // Check once more before escalating to SIGKILL in case everything exited cleanly during the final sleep.
+        tree = grow(tree, group: group, table: table())
+        if !tree.contains(where: \.isAlive) { return .stopped }
         // A watcher that survives SIGTERM may have started a new worker since the tree was read, so `killTree` reads it again.
-        let killed = killTree(tree)
+        let killed = killTree(tree, group: group)
         try? await Task.sleep(for: .milliseconds(200))
         return killed.contains(where: \.isAlive) ? .failed : .forced
     }
 
     /// SIGKILL the whole tree immediately.
     public static func forceKill(root: pid_t, started: Date) {
-        _ = killTree(identities(of: root, started: started))
+        let (tree, group) = identitiesAndGroup(of: root, started: started)
+        _ = killTree(tree, group: group)
     }
 
-    /// SIGKILLs `known` and every descendant they have now, and returns everything it signalled.
+    /// SIGKILLs `known`, every descendant they have now, and (when `group` is set) any reparented survivor in `group`,
+    /// returning everything it signalled.
     /// A live parent can fork between reading the tree and killing it, and its new child would be reparented to launchd
     /// and keep the port. So freeze the tree first: a stopped process cannot fork. Then read it again until a pass finds
     /// no one new, and kill it all. `isAlive` checks the start time, so a PID reused meanwhile is left alone.
-    /// A child whose parent had already exited is no longer under this tree, so it cannot be found here.
-    static func killTree(_ known: [Identity], rounds: Int = 8) -> [Identity] {
+    static func killTree(_ known: [Identity], group: Identity? = nil, rounds: Int = 8) -> [Identity] {
         var tree = known
         for _ in 0..<rounds {
             for process in tree where process.isAlive { Darwin.kill(process.pid, SIGSTOP) }
-            let grown = grow(tree, table: table())
+            let grown = grow(tree, group: group, table: table())
             if grown.count == tree.count { break }
             tree = grown
         }
@@ -51,27 +68,54 @@ public enum ProcessControl {
         return tree
     }
 
+    struct TableEntry {
+        let ppid: pid_t
+        let pgid: pid_t
+        let start: Date
+    }
+
     /// `known` plus every descendant in `table` of a known process that is still the one we knew.
     static func grow(_ known: [Identity], table: [pid_t: (ppid: pid_t, start: Date)]) -> [Identity] {
+        grow(known, group: nil, table: table.mapValues { TableEntry(ppid: $0.ppid, pgid: 0, start: $0.start) })
+    }
+
+    /// `known` plus every descendant in `table` of a known process that is still the one we knew, and any remaining
+    /// member of `group` (when `root` led its own process group) that started at or after `group.start`.
+    static func grow(_ known: [Identity], group: Identity? = nil, table: [pid_t: TableEntry]) -> [Identity] {
         var result = known
-        var seen = Set(known.map(\.pid))
-        for process in known where table[process.pid]?.start == process.start {
-            for member in tree(of: process.pid, table: table) where seen.insert(member.pid).inserted {
+        var seen = Set(known)
+        func appendTree(of pid: pid_t) {
+            for member in tree(of: pid, table: table) where seen.insert(member).inserted {
                 result.append(member)
+            }
+        }
+        for process in known where table[process.pid]?.start == process.start {
+            appendTree(of: process.pid)
+        }
+        // Only follow `group` while `group.pid` is either gone or still the original leader, never a reused PID.
+        if let group, table[group.pid] == nil || table[group.pid]?.start == group.start {
+            for (pid, entry) in table where entry.pgid == group.pid && entry.start >= group.start {
+                appendTree(of: pid)
             }
         }
         return result
     }
 
-    /// Parent and start time of every process we can see, from one read per process.
-    private static func table() -> [pid_t: (ppid: pid_t, start: Date)] {
-        var table: [pid_t: (ppid: pid_t, start: Date)] = [:]
-        for pid in LibProc.userPids() { table[pid] = LibProc.parentAndStart(pid) }
+    /// Parent, process group, and start time of every process we can see, from one read per process.
+    /// Excludes this process so a CLI or hook inside a server's tree or group never signals itself.
+    private static func table() -> [pid_t: TableEntry] {
+        let ownPid = getpid()
+        var table: [pid_t: TableEntry] = [:]
+        for pid in LibProc.userPids() where pid != ownPid {
+            if let info = LibProc.processInfo(pid) {
+                table[pid] = TableEntry(ppid: info.ppid, pgid: info.pgid, start: info.start)
+            }
+        }
         return table
     }
 
     /// A PID and its start time. PIDs get reused, the pair does not.
-    struct Identity {
+    struct Identity: Hashable {
         let pid: pid_t
         let start: Date
         var isAlive: Bool { ProcessControl.isAlive(pid) && LibProc.startDate(pid) == start }
@@ -79,26 +123,44 @@ public enum ProcessControl {
 
     /// The tree under `root`, or nothing if `root` is no longer the process that started at `started`.
     static func identities(of root: pid_t, started: Date) -> [Identity] {
-        func isRoot() -> Bool { LibProc.startDate(root).map { abs($0.timeIntervalSince(started)) < 0.001 } ?? false }
-        guard isRoot() else { return [] }
-        // Parent and start time come from one read per process. Reading the tree first and start times after would
-        // let a child that exits in between hand its PID, and its place in the tree, to an unrelated new process.
-        let tree = tree(of: root, table: table())
-        // Check again: if the root was replaced while the table was read, the tree belongs to someone else.
-        return isRoot() ? tree : []
+        identitiesAndGroup(of: root, started: started).tree
+    }
+
+    /// The tree under `root`, plus `root` as a process group leader when it leads its own process group.
+    private static func identitiesAndGroup(of root: pid_t, started: Date) -> (tree: [Identity], group: Identity?) {
+        func matchesRoot(_ date: Date?) -> Bool { date.map { abs($0.timeIntervalSince(started)) < 0.001 } ?? false }
+        guard root != getpid(), matchesRoot(LibProc.startDate(root)) else { return ([], nil) }
+        // Parent, process group and start time come from one read per process. Reading the tree first and start times
+        // after would let a child that exits in between hand its PID, and its place in the tree, to an unrelated process.
+        let snapshot = table()
+        // Verify the snapshot saw the original root and that `root` was not replaced by a different process meanwhile
+        // (nil means `root` just exited after the snapshot, in which case surviving children/group still need cleanup).
+        guard let rootEntry = snapshot[root], matchesRoot(rootEntry.start),
+              LibProc.startDate(root).map({ abs($0.timeIntervalSince(started)) < 0.001 }) ?? true else { return ([], nil) }
+        // Only follow the process group when `root` leads its own group (such as every Vibe Kit launch or interactive
+        // terminal job), never a shared shell, agent, or multi-server runner group.
+        let group = rootEntry.pgid == root ? Identity(pid: root, start: rootEntry.start) : nil
+        let initial = tree(of: root, table: snapshot)
+        return (grow(initial, group: group, table: snapshot), group)
     }
 
     /// `root` and its descendants in `table`. A child that started before its parent is a reused PID, not a child.
     static func tree(of root: pid_t, table: [pid_t: (ppid: pid_t, start: Date)]) -> [Identity] {
+        tree(of: root, table: table.mapValues { TableEntry(ppid: $0.ppid, pgid: 0, start: $0.start) })
+    }
+
+    /// `root` and its descendants in `table`. A child that started before its parent is a reused PID, not a child.
+    static func tree(of root: pid_t, table: [pid_t: TableEntry]) -> [Identity] {
         var children: [pid_t: [pid_t]] = [:]
         for (pid, entry) in table where pid != root { children[entry.ppid, default: []].append(pid) }
         guard let rootEntry = table[root] else { return [] }
         var result = [Identity(pid: root, start: rootEntry.start)]
+        var visited: Set<pid_t> = [root]
         var index = 0
         while index < result.count {
             let parent = result[index]
             for child in children[parent.pid] ?? [] {
-                guard let entry = table[child], entry.start >= parent.start else { continue }
+                guard let entry = table[child], entry.start >= parent.start, visited.insert(child).inserted else { continue }
                 result.append(Identity(pid: child, start: entry.start))
             }
             index += 1

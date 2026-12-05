@@ -596,13 +596,41 @@ final class ServerStore {
     func restart(_ server: Server) {
         guard !server.isContainerControlled, let launch = server.launch, pending[server.id] == nil else { return }
         // Stopping first would leave nothing running if it cannot start again.
-        do { try ProcessControl.checkFolder(launch) } catch {
+        do {
+            try ProcessControl.checkFolder(launch)
+            if let env = launch.environment {
+                _ = try ProcessControl.resolveCommand(launch, environment: env)
+            }
+        } catch {
             show(Toast(message: "Could not restart \(server.title). \(error.localizedDescription)", isError: true))
             return
         }
         pending[server.id] = .restarting
         schedule()
         Task {
+            let env: [String]
+            if let captured = launch.environment {
+                env = captured
+            } else {
+                let loaded = await loadShellEnvironment()
+                // Force Quit while the shell environment loaded means you want it gone, not back.
+                guard pending[server.id] == .restarting else { return }
+                do {
+                    try ProcessControl.checkFolder(launch)
+                    _ = try ProcessControl.resolveCommand(launch, environment: loaded)
+                } catch {
+                    pending[server.id] = nil
+                    // If the server exited on its own while the shell environment was loading, `apply` skipped
+                    // remembering it while `.restarting`; record it now so it does not vanish from Recently Stopped.
+                    if server.category == .dev, !servers.contains(where: { $0.id == server.id }), !ProcessControl.isAlive(server.rootPid) {
+                        remember(server, reason: .exited)
+                    }
+                    show(Toast(message: "Could not restart \(server.title). \(error.localizedDescription)", isError: true))
+                    schedule()
+                    return
+                }
+                env = loaded
+            }
             let result = await ProcessControl.stop(root: server.rootPid, started: server.startDate)
             guard result != .failed else {
                 pending[server.id] = nil
@@ -614,7 +642,7 @@ final class ServerStore {
             try? await Task.sleep(for: .milliseconds(250))
             // Force Quit while it was stopping means you want it gone, not back.
             guard pending[server.id] == .restarting else { return }
-            launchServer(launch, environment: launch.environment, entry: RecentServer(server, launch: launch, reason: .stopped, log: nil),
+            launchServer(launch, environment: env, entry: RecentServer(server, launch: launch, reason: .stopped, log: nil),
                          pendingID: server.id)
         }
     }
@@ -643,6 +671,7 @@ final class ServerStore {
         let name = entry.title
         let state = pending[pendingID]
         Task {
+            guard pending[pendingID] == state else { return }
             var env = environment
             if env == nil {
                 env = await loadShellEnvironment()
