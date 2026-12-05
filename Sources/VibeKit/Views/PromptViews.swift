@@ -4,15 +4,17 @@ import VibeKitCore
 /// Switches the panel between servers and prompts. Tab switches from the keyboard.
 struct TabSwitch: View {
     @Binding var tab: PanelTab
+    @Environment(\.colorSchemeContrast) private var contrast
 
     var body: some View {
+        let highContrast = contrast == .increased
         HStack(spacing: 1) {
             segment(.servers, symbol: "server.rack", help: "Servers")
             segment(.prompts, symbol: "text.bubble", help: "Prompts")
         }
         .padding(2)
         .background(Capsule().fill(Color.primary.opacity(0.045)))
-        .overlay(Capsule().strokeBorder(Color.primary.opacity(0.10), lineWidth: 0.5).allowsHitTesting(false))
+        .overlay(Capsule().strokeBorder(Color.primary.opacity(highContrast ? 0.45 : 0.10), lineWidth: highContrast ? 0.75 : 0.5).allowsHitTesting(false))
     }
 
     private func segment(_ value: PanelTab, symbol: String, help: String) -> some View {
@@ -102,6 +104,10 @@ struct PromptListPage: View {
         "Restored \(prompt.displayTitle)"
     }
 
+    static func pinAnnouncement(for prompt: Prompt, pinned: Bool) -> String {
+        "\(pinned ? "Pinned" : "Unpinned") \(prompt.displayTitle)"
+    }
+
     // MARK: Header
 
     private func header(_ list: [Prompt]) -> some View {
@@ -174,7 +180,7 @@ struct PromptListPage: View {
                       onUse: { use(prompt) },
                       onCopy: { copyOnly(prompt) },
                       onEdit: { route = .prompt(prompt.id) },
-                      onPin: { withAnimation(reduceMotion ? nil : .snappy(duration: 0.2)) { prompts.togglePin(prompt) } },
+                      onPin: { togglePin(prompt) },
                       onDelete: { withAnimation(reduceMotion ? nil : .easeOut(duration: 0.15)) { prompts.delete(prompt) } })
                 .id(prompt.id)
         }
@@ -220,13 +226,16 @@ struct PromptListPage: View {
                         .lineLimit(1)
                         .truncationMode(.middle)
                     Spacer(minLength: 6)
-                    Button("Undo") {
+                    Button {
                         withAnimation(reduceMotion ? nil : .easeOut(duration: 0.15)) { prompts.undoDelete() }
                         AccessibilityNotification.Announcement(Self.restoreAnnouncement(for: deleted)).post()
+                    } label: {
+                        Text("Undo")
+                            .font(.system(size: 11, weight: .semibold))
+                            .padding(.horizontal, 7)
+                            .frame(minHeight: 22)
                     }
-                        .buttonStyle(.plain)
-                        .font(.system(size: 11, weight: .semibold))
-                        .foregroundStyle(Theme.violet)
+                        .buttonStyle(PanelButtonStyle(ink: Theme.violetChip, hoverInk: Theme.violetChip, tint: Theme.violetChip))
                         .keyboardShortcut("z", modifiers: .command)
                         .accessibilityLabel("Undo deleting \(deleted.displayTitle)")
                 } else if let problem = prompts.problem {
@@ -236,10 +245,13 @@ struct PromptListPage: View {
                         .accessibilityHidden(true)
                     Text(problem).font(Theme.metaFont).lineLimit(1).truncationMode(.tail).help(problem)
                     Spacer(minLength: 6)
-                    Button("Show") { prompts.revealFile() }
-                        .buttonStyle(.plain)
-                        .font(.system(size: 11, weight: .semibold))
-                        .foregroundStyle(Theme.violet)
+                    Button { prompts.revealFile() } label: {
+                        Text("Show")
+                            .font(.system(size: 11, weight: .semibold))
+                            .padding(.horizontal, 7)
+                            .frame(minHeight: 22)
+                    }
+                        .buttonStyle(PanelButtonStyle(ink: Theme.violetChip, hoverInk: Theme.violetChip, tint: Theme.violetChip))
                         .help("Show prompts.json in Finder")
                         .accessibilityLabel("Show prompts.json in Finder")
                 } else if let toast = store.toast {
@@ -332,6 +344,12 @@ struct PromptListPage: View {
         store.show(Toast(message: "Copied “\(prompt.displayTitle)”"))
     }
 
+    private func togglePin(_ prompt: Prompt) {
+        let pinned = !prompt.pinned
+        withAnimation(reduceMotion ? nil : .snappy(duration: 0.2)) { prompts.togglePin(prompt) }
+        AccessibilityNotification.Announcement(Self.pinAnnouncement(for: prompt, pinned: pinned)).post()
+    }
+
     private func addFromClipboard() {
         guard let text = NSPasteboard.general.string(forType: .string), !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
         let prompt = prompts.add(text: text)
@@ -378,7 +396,7 @@ struct PromptListPage: View {
             }.keyboardShortcut(.cancelAction)
             Button("") { route = .prompt(nil) }.keyboardShortcut("n", modifiers: .command)
             Button("") { if let selected = active(in: visiblePrompts) { route = .prompt(selected.id) } }.keyboardShortcut("e", modifiers: .command)
-            Button("") { if let selected = active(in: visiblePrompts) { prompts.togglePin(selected) } }.keyboardShortcut("p", modifiers: .command)
+            Button("") { if let selected = active(in: visiblePrompts) { togglePin(selected) } }.keyboardShortcut("p", modifiers: .command)
             Button("") { if let selected = active(in: visiblePrompts) { copyOnly(selected) } }.keyboardShortcut("c", modifiers: [.command, .shift])
             // While you type, ⌘⌫ deletes to the start of the line, as in any text field. It deletes only a prompt
             // you picked, never the fallback, so pressing it once more after the search clears deletes nothing.
@@ -455,6 +473,13 @@ struct PromptRow: View {
                 .fill(wasUsed ? Theme.violetChip.opacity(Theme.Chip.fill(Theme.Chip.promptCopiedRowFill, highContrast: contrast == .increased))
                               : Color.primary.opacity(isSelected ? Theme.selectedRowShade : 0))
         )
+        .overlay {
+            if contrast == .increased && (isSelected || wasUsed) {
+                RoundedRectangle(cornerRadius: Theme.rowRadius, style: .continuous)
+                    .strokeBorder(wasUsed ? Theme.violetChip.opacity(0.65) : Color.primary.opacity(0.45), lineWidth: 1)
+                    .allowsHitTesting(false)
+            }
+        }
         .animation(reduceMotion ? nil : .easeOut(duration: 0.12), value: wasUsed)
         .padding(.horizontal, 6)
         .onHover { if $0 { onHover() } }
@@ -557,6 +582,7 @@ struct PromptEditor: View {
     let back: () -> Void
     let onHeightChange: (CGFloat) -> Void
 
+    @Environment(\.colorSchemeContrast) private var contrast
     @State private var title = ""
     @State private var text = ""
     @State private var savedID: UUID?
@@ -572,6 +598,7 @@ struct PromptEditor: View {
     static let textPlaceholder = "Write or paste the prompt…"
 
     var body: some View {
+        let highContrast = contrast == .increased
         VStack(spacing: 0) {
             PageHeader(title: id == nil ? "New Prompt" : "Edit Prompt",
                        subtitle: prompts.problem == nil ? "Saved as you type" : "Not saved", back: done) {
@@ -580,14 +607,29 @@ struct PromptEditor: View {
             }
             Divider().opacity(0.6)
             VStack(alignment: .leading, spacing: 10) {
-                TextField("Title (optional)", text: $title)
+                // Draw the placeholder ourselves so AppKit does not dim it below WCAG AA in a non-activating panel.
+                TextField("Title (optional)", text: $title, prompt: Text(""))
                     .textFieldStyle(.plain)
                     .font(.system(size: 14, weight: .semibold))
+                    .overlay(alignment: .leading) {
+                        if title.isEmpty {
+                            Text("Title (optional)")
+                                .font(.system(size: 14, weight: .semibold))
+                                .foregroundStyle(Theme.readout)
+                                .lineLimit(1)
+                                .allowsHitTesting(false)
+                                .accessibilityHidden(true)
+                        }
+                    }
                     .focused($focus, equals: .title)
                     .onSubmit { focus = .text }
                     .padding(.vertical, 3)
                     .overlay(alignment: .bottom) {
-                        if focus == .title { Rectangle().fill(Theme.violet).frame(height: 1) }
+                        if focus == .title {
+                            Rectangle().fill(Theme.violet).frame(height: highContrast ? 1.5 : 1)
+                        } else if highContrast {
+                            Rectangle().fill(Color.primary.opacity(0.35)).frame(height: 0.75)
+                        }
                     }
                 ZStack(alignment: .topLeading) {
                     if text.isEmpty {
@@ -610,8 +652,11 @@ struct PromptEditor: View {
                 }
                 .padding(8)
                 .background(RoundedRectangle(cornerRadius: 9, style: .continuous).fill(Color.primary.opacity(0.045)))
-                .overlay(RoundedRectangle(cornerRadius: 9, style: .continuous).strokeBorder(focus == .text ? Theme.violet.opacity(0.78) : Color.primary.opacity(0.16),
-                                  lineWidth: focus == .text ? 1.25 : 0.75))
+                .overlay(RoundedRectangle(cornerRadius: 9, style: .continuous).strokeBorder(
+                    focus == .text ? Theme.violet.opacity(highContrast ? 1 : 0.78)
+                                   : Color.primary.opacity(highContrast ? 0.45 : 0.16),
+                    lineWidth: focus == .text ? (highContrast ? 1.5 : 1.25) : 0.75
+                ))
                 let usedTokens = PromptVariables.tokens(in: text)
                 if !usedTokens.isEmpty {
                     let names = usedTokens.map { "{{\($0)}}" }.joined(separator: ", ")

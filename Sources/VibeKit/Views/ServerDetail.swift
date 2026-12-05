@@ -226,6 +226,9 @@ struct StatusChip: View {
     var onRecheck: (() -> Void)? = nil
     @Environment(\.colorSchemeContrast) private var contrast
 
+    static func accessibilityLabel(status: Int) -> String { "HTTP \(status)" }
+    static let recheckHint = "Re-checks HTTP status"
+
     var body: some View {
         let ok = status < 400
         let highContrast = contrast == .increased
@@ -242,14 +245,19 @@ struct StatusChip: View {
                 }
             }
         if let onRecheck {
-            Button(action: onRecheck) { chip }
+            Button(action: onRecheck) {
+                chip
+                    .frame(minHeight: 22)
+                    .contentShape(Rectangle())
+            }
                 .buttonStyle(.plain)
                 .help("HTTP \(status) · Click to re-check")
-                .accessibilityLabel("HTTP \(status), re-check status")
+                .accessibilityLabel(Self.accessibilityLabel(status: status))
+                .accessibilityHint(Self.recheckHint)
         } else {
             chip
                 .help(HTTPURLResponse.localizedString(forStatusCode: status).capitalized)
-                .accessibilityLabel(Text(verbatim: "HTTP \(status)"))
+                .accessibilityLabel(Self.accessibilityLabel(status: status))
         }
     }
 }

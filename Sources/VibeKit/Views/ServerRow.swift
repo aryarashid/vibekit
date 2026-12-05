@@ -11,6 +11,7 @@ struct ServerRow: View {
     let onToggleDetails: () -> Void
     let onShowLogs: (Server) -> Void
     let onClose: () -> Void
+    @Environment(\.colorSchemeContrast) private var contrast
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var pending: Pending? { store.pending[server.id] }
@@ -53,6 +54,13 @@ struct ServerRow: View {
             RoundedRectangle(cornerRadius: Theme.rowRadius, style: .continuous)
                 .fill(Color.primary.opacity(isExpanded ? Theme.openRowShade : (isSelected ? Theme.selectedRowShade : 0)))
         )
+        .overlay {
+            if contrast == .increased && (isSelected || isExpanded) {
+                RoundedRectangle(cornerRadius: Theme.rowRadius, style: .continuous)
+                    .strokeBorder(Color.primary.opacity(0.45), lineWidth: 1)
+                    .allowsHitTesting(false)
+            }
+        }
         // The open row gets a thin bar in its framework's color, tying the details to their server.
         .overlay(alignment: .leading) {
             if isExpanded {

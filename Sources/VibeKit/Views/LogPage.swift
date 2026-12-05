@@ -8,6 +8,7 @@ struct LogPage: View {
     let back: () -> Void
     let onHeightChange: (CGFloat) -> Void
 
+    @Environment(\.colorSchemeContrast) private var contrast
     @State private var text = NSAttributedString()
 
     @State private var copyRequest = 0
@@ -41,6 +42,13 @@ struct LogPage: View {
             Divider().opacity(0.6)
             LogTextView(text: text)
                 .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Color.primary.opacity(Theme.cardShade)))
+                .overlay {
+                    if contrast == .increased {
+                        RoundedRectangle(cornerRadius: 10, style: .continuous)
+                            .strokeBorder(Color.primary.opacity(0.42), lineWidth: 0.75)
+                            .allowsHitTesting(false)
+                    }
+                }
                 .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
                 .padding(6)
         }

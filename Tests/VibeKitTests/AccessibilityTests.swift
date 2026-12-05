@@ -180,4 +180,28 @@ final class AccessibilityTests: XCTestCase {
         XCTAssertEqual(LidSleepIndicator.accessibilityLabel(paused: false, minutes: 45, outdated: true),
                        "Staying awake for 45 minutes after lid close, helper update available")
     }
+
+    /// Under macOS Increase Contrast, switches gain stronger off-track contrast and thicker borders so state stays clear.
+    func testPanelSwitchStrengthensBoundariesUnderIncreaseContrast() {
+        XCTAssertGreaterThan(PanelSwitch.trackOpacity(isOn: false, isEnabled: true, highContrast: true),
+                             PanelSwitch.trackOpacity(isOn: false, isEnabled: true, highContrast: false))
+        XCTAssertGreaterThan(PanelSwitch.borderOpacity(isOn: false, isEnabled: true, highContrast: true), 0.5)
+        XCTAssertGreaterThan(PanelSwitch.borderOpacity(isOn: true, isEnabled: true, highContrast: true),
+                             PanelSwitch.borderOpacity(isOn: true, isEnabled: true, highContrast: false))
+        XCTAssertGreaterThan(PanelSwitch.borderWidth(highContrast: true), PanelSwitch.borderWidth(highContrast: false))
+    }
+
+    /// Pinning or unpinning a prompt moves it across sections, so VoiceOver announces the new state.
+    func testPromptPinAndUnpinAnnounceToVoiceOver() {
+        let prompt = Prompt(title: "Review diff", text: "Review this diff carefully")
+        XCTAssertEqual(PromptListPage.pinAnnouncement(for: prompt, pinned: true), "Pinned Review diff")
+        XCTAssertEqual(PromptListPage.pinAnnouncement(for: prompt, pinned: false), "Unpinned Review diff")
+    }
+
+    /// HTTP status chips separate their status label from the re-check hint for VoiceOver clarity.
+    func testStatusChipAccessibilityCopy() {
+        XCTAssertEqual(StatusChip.accessibilityLabel(status: 200), "HTTP 200")
+        XCTAssertEqual(StatusChip.accessibilityLabel(status: 500), "HTTP 500")
+        XCTAssertEqual(StatusChip.recheckHint, "Re-checks HTTP status")
+    }
 }

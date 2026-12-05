@@ -9,6 +9,7 @@ struct SettingsPage: View {
 
     private var settings: Settings { store.settings }
     private var updater: Updater { Updater.shared }
+    @Environment(\.colorSchemeContrast) private var contrast
     @State private var pasteAccess = PromptStore.canPaste
     @State private var cliStatus: CLIInstaller.Status = .notInstalled
     @State private var cliError: String?
@@ -61,11 +62,7 @@ struct SettingsPage: View {
                                     .foregroundStyle(.secondary)
                                     .fixedSize(horizontal: false, vertical: true)
                                 Spacer(minLength: 0)
-                                Button("Open") { openAccessibilitySettings() }
-                                    .accessibilityLabel("Open Accessibility settings")
-                                    .buttonStyle(.plain)
-                                    .foregroundStyle(Theme.violetChip)
-                                    .fontWeight(.semibold)
+                                inlineButton("Open", accessibilityLabel: "Open Accessibility settings") { openAccessibilitySettings() }
                             }
                             .font(Theme.metaFont)
                             .padding(.horizontal, 10)
@@ -181,11 +178,7 @@ struct SettingsPage: View {
                 HStack(alignment: .firstTextBaseline, spacing: 6) {
                     lidNotice("On, using the helper from an earlier version of Vibe Kit.", warning: true)
                     Spacer(minLength: 0)
-                    Button("Update") { Task { await settings.updateLidHelper() } }
-                        .accessibilityLabel("Update lid sleep helper")
-                        .buttonStyle(.plain)
-                        .foregroundStyle(Theme.violetChip)
-                        .fontWeight(.semibold)
+                    inlineButton("Update", accessibilityLabel: "Update lid sleep helper") { Task { await settings.updateLidHelper() } }
                         .disabled(settings.lidHelperBusy)
                 }
             } else if settings.lidStayAwake {
@@ -210,10 +203,7 @@ struct SettingsPage: View {
             HStack(alignment: .firstTextBaseline, spacing: 6) {
                 lidNotice("On your iPhone's hotspot, using its cellular data. Vibe Kit joined it at \(joinedAt.formatted(date: .omitted, time: .shortened)) while the lid was closed. macOS stays on it until you pick another network.")
                 Spacer(minLength: 0)
-                Button("Wi-Fi Settings") { openWiFiSettings() }
-                    .buttonStyle(.plain)
-                    .foregroundStyle(Theme.violetChip)
-                    .fontWeight(.semibold)
+                inlineButton("Wi-Fi Settings") { openWiFiSettings() }
                     .help("Opens Wi-Fi in System Settings, where you can pick your usual network")
             }
             .font(Theme.metaFont)
@@ -337,12 +327,19 @@ struct SettingsPage: View {
     }
 
     private var removeButton: some View {
-        Button("Remove") { Task { await settings.removeLidHelper() } }
-            .accessibilityLabel("Remove lid sleep helper")
-            .buttonStyle(.plain)
-            .foregroundStyle(Theme.violetChip)
-            .fontWeight(.semibold)
+        inlineButton("Remove", accessibilityLabel: "Remove lid sleep helper") { Task { await settings.removeLidHelper() } }
             .disabled(settings.lidHelperBusy)
+    }
+
+    private func inlineButton(_ title: String, accessibilityLabel: String? = nil, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title)
+                .fontWeight(.semibold)
+                .padding(.horizontal, 7)
+                .frame(minHeight: 22)
+        }
+        .buttonStyle(PanelButtonStyle(ink: Theme.violetChip, hoverInk: Theme.violetChip, tint: Theme.violetChip))
+        .accessibilityLabel(accessibilityLabel ?? title)
     }
 
     private func lidNotice(_ text: String, warning: Bool = false) -> some View {
@@ -375,7 +372,8 @@ struct SettingsPage: View {
     }
 
     private func group<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {
-        VStack(alignment: .leading, spacing: 5) {
+        let highContrast = contrast == .increased
+        return VStack(alignment: .leading, spacing: 5) {
             Text(title)
                 .font(.system(size: 11, weight: .semibold))
                 .foregroundStyle(Theme.readout)
@@ -386,7 +384,7 @@ struct SettingsPage: View {
                 .padding(.vertical, 3)
                 .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Color.primary.opacity(Theme.cardShade)))
                 .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous)
-                    .strokeBorder(Color.primary.opacity(0.12), lineWidth: 0.5).allowsHitTesting(false))
+                    .strokeBorder(Color.primary.opacity(highContrast ? 0.42 : 0.12), lineWidth: highContrast ? 0.75 : 0.5).allowsHitTesting(false))
         }
     }
 

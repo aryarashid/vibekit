@@ -70,7 +70,9 @@ python3 scripts/make-appcast.py --version 9.9.9 --build 4242 --url "https://exam
 if python3 - "$tmp/appcast.xml" "$signature" <<'EOF'
 import sys, xml.etree.ElementTree as ET
 ns = {"sparkle": "http://www.andymatuschak.org/xml-namespaces/sparkle"}
-item = ET.parse(sys.argv[1]).find("channel/item")
+channel = ET.parse(sys.argv[1]).find("channel")
+assert (channel.findtext("description") or "").strip(), "RSS 2.0 channel requires <description>"
+item = channel.find("item")
 enc = item.find("enclosure")
 assert item.findtext("sparkle:version", namespaces=ns) == "4242"
 assert item.findtext("sparkle:shortVersionString", namespaces=ns) == "9.9.9"
