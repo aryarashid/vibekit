@@ -1,9 +1,12 @@
+import Darwin
 import Foundation
 
 /// Installs only a symlink. Existing files and links to a different executable belong to their owners.
 struct CLIInstaller {
     enum Status: Equatable {
-        case installed(URL), notInstalled, conflict(URL)
+        /// `stale`: a link Vibe Kit made to a copy of the app that is gone, for example one that was moved to
+        /// Applications or opened from the disk image. It runs nothing, so repairing it takes nothing from anyone.
+        case installed(URL), notInstalled, conflict(URL), stale(URL)
     }
 
     let executable: URL
@@ -31,14 +34,33 @@ struct CLIInstaller {
     func status() -> Status {
         if let target = try? FileManager.default.destinationOfSymbolicLink(atPath: link.path) {
             let absolute = URL(fileURLWithPath: target, relativeTo: link.deletingLastPathComponent()).standardizedFileURL
-            return absolute.resolvingSymlinksInPath().path == executable.path ? .installed(link) : .conflict(link)
+            if absolute.resolvingSymlinksInPath().path == executable.path { return .installed(link) }
+            return isGoneCopyOfThisApp(absolute) ? .stale(link) : .conflict(link)
         }
         return FileManager.default.fileExists(atPath: link.path) ? .conflict(link) : .notInstalled
     }
 
+    /// True when `target` no longer exists and has the shape of this app's executable inside an app bundle
+    /// (`….app/Contents/MacOS/VibeKit`). A dangling link to anything else, or a link to another copy that still
+    /// exists, may be someone's on purpose and stays a conflict.
+    private func isGoneCopyOfThisApp(_ target: URL) -> Bool {
+        guard !FileManager.default.fileExists(atPath: target.path) else { return false }
+        let macOS = target.deletingLastPathComponent()
+        let contents = macOS.deletingLastPathComponent()
+        return target.lastPathComponent == executable.lastPathComponent
+            && macOS.lastPathComponent == "MacOS"
+            && contents.lastPathComponent == "Contents"
+            && contents.deletingLastPathComponent().pathExtension == "app"
+    }
+
+    /// Creates the link, or points a stale one at this copy.
     @discardableResult func install() throws -> Status {
         let existing = status()
-        guard existing == .notInstalled else { return existing }
+        if existing == .stale(link) {
+            try removeLink()
+        } else if existing != .notInstalled {
+            return existing
+        }
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         do {
             try FileManager.default.createSymbolicLink(atPath: link.path, withDestinationPath: executable.path)
@@ -48,8 +70,19 @@ struct CLIInstaller {
 
     @discardableResult func uninstall() throws -> Status {
         let existing = status()
-        guard existing == .installed(link) else { return existing }
-        guard unlink(link.path) == 0 else { throw POSIXError(.init(rawValue: errno) ?? .EIO) }
+        guard existing == .installed(link) || existing == .stale(link) else { return existing }
+        try removeLink()
         return .notInstalled
+    }
+
+    /// At launch: point a stale link at this copy, so `vibekit` works again after the app is moved. Only from where the
+    /// app is installed, or it would point the link at another copy that goes away. Returns nil when nothing changed.
+    @discardableResult func repairIfStale(bundlePath: String = Bundle.main.bundlePath) -> Status? {
+        guard Settings.isInstalled(at: bundlePath), status() == .stale(link) else { return nil }
+        return try? install()
+    }
+
+    private func removeLink() throws {
+        guard unlink(link.path) == 0 || errno == ENOENT else { throw POSIXError(.init(rawValue: errno) ?? .EIO) }
     }
 }

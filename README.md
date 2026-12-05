@@ -282,6 +282,8 @@ echo 'export PATH="$HOME/.local/bin:$PATH"' >> ~/.zshrc
 
 Or call the app binary by its full path, as in [Try it from the terminal](#try-it-from-the-terminal).
 
+If you installed the link and then moved Vibe Kit (for example from Downloads to Applications), the old link points at nothing. Vibe Kit points it at the new copy the next time it opens from Applications, and **Settings › Command line** offers **Repair** in the meantime.
+
 **My agent cannot see Vibe Kit's tools.** Check that the path in the agent's MCP config matches where the app is (`/Applications` or `~/Applications`), then restart the agent. Run the same command yourself to see any error. It should wait silently for input; press ⌃C to quit. If only `stop_server` and `restart_server` are missing, add `--allow-control` after `--mcp`.
 
 ## Development

@@ -248,11 +248,25 @@ struct SettingsPage: View {
                             .font(Theme.metaFont)
                             .foregroundStyle(Theme.warning)
                             .fixedSize(horizontal: false, vertical: true)
+                    case .stale:
+                        Text("Points to a copy of Vibe Kit that is no longer there, so vibekit does not run.")
+                            .font(Theme.metaFont)
+                            .foregroundStyle(Theme.warning)
+                            .fixedSize(horizontal: false, vertical: true)
                     }
                 }
             }
             Spacer(minLength: 8)
             switch cliStatus {
+            case .stale:
+                Button("Repair") {
+                    guard !store.isDemo else { return }
+                    cliError = nil
+                    do { cliStatus = try installer.install() }
+                    catch { cliError = error.localizedDescription }
+                }
+                .controlSize(.small)
+                .accessibilityLabel("Repair command line tool")
             case .notInstalled:
                 Button("Install") {
                     guard !store.isDemo else { return }

@@ -85,7 +85,16 @@ struct PortFreeTests {
 
         // Nothing listens any more, but a plain bind still fails: this is the state the check has to see through.
         try #require(plainBindError(ipv4("0.0.0.0", port: port)) == EADDRINUSE)
-        #expect(Network.isPortFree(port))
+        // Loopback delivers the closing packets on another kernel thread. Under load the server's side can still be
+        // in FIN_WAIT_2 for a moment, which does block a bind, before it reaches TIME_WAIT. TIME_WAIT lasts about
+        // 30 seconds, so a second is plenty to settle while still being well inside it.
+        var free = Network.isPortFree(port)
+        for _ in 0..<20 where !free {
+            usleep(50_000)
+            free = Network.isPortFree(port)
+        }
+        #expect(free)
+        #expect(plainBindError(ipv4("0.0.0.0", port: port)) == EADDRINUSE)
     }
 
     @Test func portHeldOnLoopbackIsNotFree() throws {
