@@ -170,4 +170,14 @@ final class AccessibilityTests: XCTestCase {
         XCTAssertEqual(PromptListPage.deleteAnnouncement(for: prompt), "Deleted Review diff. Press Command Z to undo.")
         XCTAssertEqual(PromptListPage.restoreAnnouncement(for: prompt), "Restored Review diff")
     }
+
+    /// Footer lid-sleep indicator surfaces paused state and helper updates to VoiceOver, matching its visual tooltip.
+    func testLidSleepIndicatorAccessibilityLabelIncludesOutdatedState() {
+        XCTAssertEqual(LidSleepIndicator.accessibilityLabel(paused: true, minutes: 30, outdated: false), "Lid sleep helper paused")
+        XCTAssertEqual(LidSleepIndicator.accessibilityLabel(paused: true, minutes: 30, outdated: true), "Lid sleep helper paused")
+        XCTAssertEqual(LidSleepIndicator.accessibilityLabel(paused: false, minutes: 45, outdated: false),
+                       "Staying awake for 45 minutes after lid close")
+        XCTAssertEqual(LidSleepIndicator.accessibilityLabel(paused: false, minutes: 45, outdated: true),
+                       "Staying awake for 45 minutes after lid close, helper update available")
+    }
 }

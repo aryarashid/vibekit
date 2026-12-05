@@ -9,6 +9,7 @@ struct RecentRow: View {
     let onHover: () -> Void
     let onShowLogs: (URL) -> Void
     @Environment(\.colorSchemeContrast) private var contrast
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var availableLog: URL? {
         recent.log.flatMap { FileManager.default.fileExists(atPath: $0.path) ? $0 : nil }
@@ -126,7 +127,7 @@ struct RecentRow: View {
         .onTapGesture { store.start(recent) }
         .background(RoundedRectangle(cornerRadius: Theme.rowRadius, style: .continuous)
             .fill(Color.primary.opacity(isSelected ? Theme.selectedRowShade : 0))
-            .animation(.easeOut(duration: 0.10), value: isSelected))
+            .animation(reduceMotion ? nil : .easeOut(duration: 0.10), value: isSelected))
         .padding(.horizontal, 6)
         .onHover { if $0 { onHover() } }
         .contextMenu {

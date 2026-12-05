@@ -11,6 +11,7 @@ struct ServerRow: View {
     let onToggleDetails: () -> Void
     let onShowLogs: (Server) -> Void
     let onClose: () -> Void
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var pending: Pending? { store.pending[server.id] }
     private var page: PageInfo? { store.pages[server.id] }
@@ -61,7 +62,7 @@ struct ServerRow: View {
         }
         .padding(.horizontal, 6)
         .opacity(pending == .stopping ? 0.4 : 1)
-        .animation(.easeOut(duration: 0.15), value: pending)
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.15), value: pending)
         .onHover { if $0 { onHover() } }
         .contextMenu { ServerMenu(server: server, store: store, onShowLogs: onShowLogs, onClose: onClose) }
     }
