@@ -54,14 +54,14 @@ struct RecentRow: View {
                             Button { onShowLogs(log) } label: {
                                 Text("Exit \(crashCode)")
                                     .monospacedDigit()
-                                    .foregroundStyle(Theme.danger)
+                                    .foregroundStyle(Theme.dangerChip)
                             }
                             .buttonStyle(.plain)
                             .help("Click to open crash log")
                         } else {
                             Text("Exit \(crashCode)")
                                 .monospacedDigit()
-                                .foregroundStyle(Theme.danger)
+                                .foregroundStyle(Theme.dangerChip)
                         }
                     } else {
                         Text(recent.launch.displayCommandShort)

@@ -222,8 +222,7 @@ struct ServerListPage: View {
 
     private func header(items: [Item]) -> some View {
         HStack(spacing: 9) {
-            BrandMark(state: store.overallLight)
-                .help(store.overallLightHelp)
+            BrandMark(state: store.overallLight, help: store.overallLightHelp)
             PanelSearchField(title: "Search servers, ports, projects", text: $query)
                 .focused($searchFocused)
                 .onKeyPress(.downArrow) { move(1, in: items); return .handled }
@@ -341,7 +340,7 @@ struct ServerListPage: View {
                         .padding(.horizontal, 7)
                         .frame(height: 20)
                 }
-                .buttonStyle(PanelButtonStyle(hoverInk: Theme.danger, tint: Theme.danger))
+                .buttonStyle(PanelButtonStyle(hoverInk: Theme.dangerChip, tint: Theme.dangerChip))
                 .help(Self.clearRecentsLabel)
                 // Without this VoiceOver said only "Clear".
                 .accessibilityLabel(Self.clearRecentsLabel)
@@ -417,9 +416,11 @@ struct ServerListPage: View {
                     .truncationMode(.middle)
                     .multilineTextAlignment(.center)
                     .padding(.horizontal, 16)
-                Text("Search by project, port, framework, branch, launcher or command.")
+                Text("Search by project, port, framework, branch, launcher, container, command or PID.")
                     .font(Theme.metaFont)
                     .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
+                    .padding(.horizontal, 16)
             }
         }
         .frame(maxWidth: .infinity)
@@ -475,19 +476,19 @@ struct ServerListPage: View {
             Text(dev.count == 1 ? "1 running" : "\(dev.count) running")
                 .foregroundStyle(.secondary)
             if failing > 0 {
-                Text("·").foregroundStyle(.tertiary)
+                Text("·").foregroundStyle(.tertiary).accessibilityHidden(true)
                 Text("\(failing) failing").foregroundStyle(Theme.danger)
             }
             if silent > 0 {
-                Text("·").foregroundStyle(.tertiary)
+                Text("·").foregroundStyle(.tertiary).accessibilityHidden(true)
                 Text("\(silent) not answering").foregroundStyle(Theme.warning)
             }
             if starting > 0 {
-                Text("·").foregroundStyle(.tertiary)
+                Text("·").foregroundStyle(.tertiary).accessibilityHidden(true)
                 Text("\(starting) starting").foregroundStyle(Theme.warning)
             }
             if !dev.isEmpty && failing + silent + starting == 0 {
-                Text("·").foregroundStyle(.tertiary)
+                Text("·").foregroundStyle(.tertiary).accessibilityHidden(true)
                 Text("\(Format.cpu(cpu)) CPU · \(Format.memory(memory))")
                     .foregroundStyle(Theme.heat(cpu).map(AnyShapeStyle.init) ?? AnyShapeStyle(Theme.readout))
             }
@@ -495,6 +496,7 @@ struct ServerListPage: View {
         .font(.system(size: 11, design: .monospaced))
         .monospacedDigit()
         .lineLimit(1)
+        .accessibilityElement(children: .combine)
     }
 
     private func stopAllButton(count: Int) -> some View {
@@ -520,9 +522,9 @@ struct ServerListPage: View {
                 .frame(height: 22)
                 .monospacedDigit()
         }
-        .buttonStyle(PanelButtonStyle(ink: confirmStopAll ? Theme.danger : Theme.readout,
-                                     hoverInk: Theme.danger, tint: confirmStopAll ? Theme.danger : .primary,
-                                     restingFill: confirmStopAll ? 0.14 : 0.06))
+        .buttonStyle(PanelButtonStyle(ink: confirmStopAll ? Theme.dangerChip : Theme.readout,
+                                     hoverInk: Theme.dangerChip, tint: confirmStopAll ? Theme.dangerChip : .primary,
+                                     restingFill: confirmStopAll ? Theme.Chip.stopAllConfirmFill : Theme.Chip.buttonRestingFill))
         .animation(.easeOut(duration: 0.15), value: confirmStopAll)
         .help("Stop every dev server")
         .accessibilityLabel(confirmStopAll ? Self.stopAllConfirmPrompt(count: count) : count == 1 ? "Stop 1 dev server" : "Stop all \(count) dev servers")

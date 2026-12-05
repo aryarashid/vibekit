@@ -113,8 +113,8 @@ struct IconButton: View {
                 .font(.system(size: 11.5, weight: .semibold))
                 .frame(width: size, height: size)
         }
-        .buttonStyle(PanelButtonStyle(hoverInk: role == .destructive ? Theme.danger : .primary,
-                                     tint: role == .destructive ? Theme.danger : .primary))
+        .buttonStyle(PanelButtonStyle(hoverInk: role == .destructive ? Theme.dangerChip : .primary,
+                                     tint: role == .destructive ? Theme.dangerChip : .primary))
         .help(help)
         .accessibilityLabel(help)
     }
@@ -132,9 +132,9 @@ struct PillButton: View {
         Button(role: role, action: action) {
             HStack(spacing: 5) {
                 if let image {
-                    Image(nsImage: image).resizable().frame(width: 14, height: 14)
+                    Image(nsImage: image).resizable().frame(width: 14, height: 14).accessibilityHidden(true)
                 } else if let symbol {
-                    Image(systemName: symbol).font(.system(size: 10.5, weight: .semibold))
+                    Image(systemName: symbol).font(.system(size: 10.5, weight: .semibold)).accessibilityHidden(true)
                 }
                 Text(title).font(.system(size: 11.5, weight: .medium))
             }
@@ -246,6 +246,7 @@ struct VibeMark: View {
 /// The mark in the panel header. Its dot is a status light for all dev servers together.
 struct BrandMark: View {
     let state: LightState
+    var help: String?
     var size: CGFloat = 18
 
     var body: some View {
@@ -256,6 +257,11 @@ struct BrandMark: View {
                 StatusLight(state: state, diameter: diameter, announcesReady: false).sized()
                     .offset(x: 16.4 * s - diameter / 2, y: 3.4 * s - diameter / 2)
             }
+            .help(help ?? "")
+            // Both shapes inside are decorative, so expose the overall status light in words for VoiceOver.
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(help ?? "")
+            .accessibilityHidden(help == nil)
     }
 }
 
@@ -323,7 +329,7 @@ struct HotspotIndicator: View {
                 .font(.system(size: 10.5, weight: .medium))
                 .frame(width: 22, height: 22)
         }
-        .buttonStyle(PanelButtonStyle(ink: Theme.warning, hoverInk: Theme.warning, tint: Theme.warning))
+        .buttonStyle(PanelButtonStyle(ink: Theme.warningChip, hoverInk: Theme.warningChip, tint: Theme.warningChip))
         .help("On your iPhone's hotspot, joined by Vibe Kit while the lid was closed. Click to open Settings.")
         .accessibilityLabel("On your iPhone's hotspot")
     }
@@ -341,9 +347,9 @@ struct LidSleepIndicator: View {
                 .font(.system(size: 10.5, weight: .medium))
                 .frame(width: 22, height: 22)
         }
-        .buttonStyle(PanelButtonStyle(ink: paused ? Theme.warning : Theme.readout,
-                                     hoverInk: paused ? Theme.warning : .primary,
-                                     tint: paused ? Theme.warning : .primary))
+        .buttonStyle(PanelButtonStyle(ink: paused ? Theme.warningChip : Theme.readout,
+                                     hoverInk: paused ? Theme.warningChip : .primary,
+                                     tint: paused ? Theme.warningChip : .primary))
         .help(paused ? "Lid sleep helper is paused. Click to open Settings."
                      : settings.lidHelperOutdatedActive
                      ? "Staying awake for \(settings.lidSleepMinutes)m after lid close (helper update available)"

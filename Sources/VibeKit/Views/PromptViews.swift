@@ -17,7 +17,7 @@ struct TabSwitch: View {
 
     private func segment(_ value: PanelTab, symbol: String, help: String) -> some View {
         let selected = tab == value
-        let ink: Color = selected && value == .prompts ? Theme.violet : .primary
+        let ink: Color = selected && value == .prompts ? Theme.violetChip : .primary
         return Button { tab = value } label: {
             Image(systemName: symbol)
                 .font(.system(size: 10.5, weight: .semibold))
@@ -97,8 +97,7 @@ struct PromptListPage: View {
 
     private func header(_ list: [Prompt]) -> some View {
         HStack(spacing: 9) {
-            BrandMark(state: store.overallLight)
-                .help(store.overallLightHelp)
+            BrandMark(state: store.overallLight, help: store.overallLightHelp)
             PanelSearchField(title: "Search prompts", text: $query)
                 .focused($searchFocused)
                 .onKeyPress(.downArrow) { move(1, in: list); return .handled }
@@ -158,9 +157,10 @@ struct PromptListPage: View {
     }
 
     private func rows(_ items: [Prompt], maxScore: Double, now: Date, offset: Int, active: UUID?) -> some View {
-        ForEach(Array(items.enumerated()), id: \.element.id) { index, prompt in
+        let willPaste = store.settings.pasteOnUse && PromptStore.canPaste
+        return ForEach(Array(items.enumerated()), id: \.element.id) { index, prompt in
             PromptRow(prompt: prompt, number: offset + index + 1, heat: maxScore > 0 ? prompt.score(now: now) / maxScore : 0,
-                      isSelected: active == prompt.id, wasUsed: used == prompt.id,
+                      isSelected: active == prompt.id, wasUsed: used == prompt.id, willPaste: willPaste,
                       onHover: { hover(prompt.id) },
                       onUse: { use(prompt) },
                       onCopy: { copyOnly(prompt) },
@@ -177,6 +177,7 @@ struct PromptListPage: View {
                 .font(.system(size: 26, weight: .medium))
                 .foregroundStyle(Theme.violet)
                 .padding(.bottom, 2)
+                .accessibilityHidden(true)
             Text("Keep your best prompts one key away")
                 .font(.system(size: 13, weight: .semibold))
             Text("Pick a prompt to copy it, or paste it straight into the app you are in. To save text from any app, select it, right-click and choose Services › Add to Vibe Kit.")
@@ -215,14 +216,20 @@ struct PromptListPage: View {
                         .font(.system(size: 11, weight: .semibold))
                         .foregroundStyle(Theme.violet)
                         .keyboardShortcut("z", modifiers: .command)
+                        .accessibilityLabel("Undo deleting \(deleted.displayTitle)")
                 } else if let problem = prompts.problem {
-                    Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(Theme.warning).font(.system(size: 11.5))
+                    Image(systemName: "exclamationmark.triangle.fill")
+                        .foregroundStyle(Theme.warning)
+                        .font(.system(size: 11.5))
+                        .accessibilityHidden(true)
                     Text(problem).font(Theme.metaFont).lineLimit(1).truncationMode(.tail).help(problem)
                     Spacer(minLength: 6)
                     Button("Show") { prompts.revealFile() }
                         .buttonStyle(.plain)
                         .font(.system(size: 11, weight: .semibold))
                         .foregroundStyle(Theme.violet)
+                        .help("Show prompts.json in Finder")
+                        .accessibilityLabel("Show prompts.json in Finder")
                 } else if let toast = store.toast {
                     ToastLabel(toast: toast)
                     Spacer(minLength: 6)
@@ -255,11 +262,11 @@ struct PromptListPage: View {
         return HStack(spacing: 6) {
             Text(count == 1 ? "1 prompt" : "\(count) prompts").foregroundStyle(.secondary)
             if pinned > 0 {
-                Text("·").foregroundStyle(Theme.readout)
+                Text("·").foregroundStyle(Theme.readout).accessibilityHidden(true)
                 Text("\(pinned) pinned").foregroundStyle(Theme.readout)
             }
             if store.settings.pasteOnUse {
-                Text("·").foregroundStyle(Theme.readout)
+                Text("·").foregroundStyle(Theme.readout).accessibilityHidden(true)
                 Text(PromptStore.canPaste ? "↩ pastes" : "↩ copies")
                     .foregroundStyle(Theme.readout)
                     .help(PromptStore.canPaste ? "Picking a prompt pastes it into the app in front" : "Allow Vibe Kit in Accessibility settings to paste")
@@ -268,6 +275,7 @@ struct PromptListPage: View {
         .font(.system(size: 11, design: .monospaced))
         .monospacedDigit()
         .lineLimit(1)
+        .accessibilityElement(children: .combine)
     }
 
     // MARK: Actions
@@ -389,12 +397,17 @@ struct PromptRow: View {
     let heat: Double
     let isSelected: Bool
     let wasUsed: Bool
+    var willPaste = false
     let onHover: () -> Void
     let onUse: () -> Void
     let onCopy: () -> Void
     let onEdit: () -> Void
     let onPin: () -> Void
     let onDelete: () -> Void
+
+    static func accessibilityHint(willPaste: Bool) -> String {
+        willPaste ? "Pastes into the front app" : "Copies to the clipboard"
+    }
 
     var body: some View {
         HStack(spacing: 8) {
@@ -425,7 +438,7 @@ struct PromptRow: View {
         .onTapGesture(perform: onUse)
         .background(
             RoundedRectangle(cornerRadius: Theme.rowRadius, style: .continuous)
-                .fill(wasUsed ? Theme.violet.opacity(0.16) : Color.primary.opacity(isSelected ? 0.075 : 0))
+                .fill(wasUsed ? Theme.violetChip.opacity(Theme.Chip.promptCopiedRowFill) : Color.primary.opacity(isSelected ? Theme.selectedRowShade : 0))
         )
         .animation(.easeOut(duration: 0.12), value: wasUsed)
         .padding(.horizontal, 6)
@@ -440,8 +453,9 @@ struct PromptRow: View {
         }
         .accessibilityElement(children: .combine)
         .accessibilityLabel(prompt.displayTitle)
-        .accessibilityAddTraits(isSelected ? .isSelected : [])
+        .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
         .accessibilityValue(prompt.pinned ? "Pinned, \(usageHelp)" : usageHelp)
+        .accessibilityHint(Self.accessibilityHint(willPaste: willPaste))
         .accessibilityAction(named: "Use", onUse)
         .accessibilityAction(named: "Copy", onCopy)
         .accessibilityAction(named: prompt.pinned ? "Unpin" : "Pin", onPin)
@@ -475,10 +489,10 @@ struct PromptRow: View {
         if wasUsed {
             Label("Copied", systemImage: "checkmark")
                 .font(.system(size: 11, weight: .semibold))
-                .foregroundStyle(Theme.violet)
+                .foregroundStyle(Theme.violetChip)
                 .padding(.horizontal, 7)
                 .frame(height: 22)
-                .background(Capsule().fill(Theme.violet.opacity(0.09)))
+                .background(Capsule().fill(Theme.violetChip.opacity(Theme.Chip.promptCopiedBadgeFill)))
                 .transition(.opacity)
         } else if isSelected {
             HStack(spacing: 2) {
@@ -584,6 +598,7 @@ struct PromptEditor: View {
                         Image(systemName: "curlybraces")
                             .font(.system(size: 9.5, weight: .semibold))
                             .foregroundStyle(Theme.violet)
+                            .accessibilityHidden(true)
                         Text("Fills \(names) when used")
                             .font(.system(size: 10.5))
                             .foregroundStyle(.secondary)
@@ -602,7 +617,10 @@ struct PromptEditor: View {
             Divider().opacity(0.6)
             HStack(spacing: 8) {
                 if let problem = prompts.problem {
-                    Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(Theme.warning).font(.system(size: 11))
+                    Image(systemName: "exclamationmark.triangle.fill")
+                        .foregroundStyle(Theme.warning)
+                        .font(.system(size: 11))
+                        .accessibilityHidden(true)
                     Text(problem).font(Theme.metaFont).foregroundStyle(.secondary).lineLimit(1).truncationMode(.tail).help(problem)
                 } else {
                     Text("\(text.count.formatted()) characters · \(Format.tokens(text))")
@@ -623,7 +641,8 @@ struct PromptEditor: View {
                         Text("Delete").font(.system(size: 11, weight: .medium))
                             .padding(.horizontal, 8).frame(height: 24)
                     }
-                    .buttonStyle(PanelButtonStyle(ink: Theme.danger, hoverInk: Theme.danger, tint: Theme.danger))
+                    .buttonStyle(PanelButtonStyle(ink: Theme.dangerChip, hoverInk: Theme.dangerChip, tint: Theme.dangerChip))
+                    .accessibilityLabel("Delete prompt")
                 }
             }
             .padding(.horizontal, 16)

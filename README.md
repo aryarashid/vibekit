@@ -73,10 +73,10 @@ _The screenshots use demo data._
 - **Acts in one click or one key.** Open in the browser (including HTTP services and admin UIs). Copy the URL, or the connection URL for a database. Re-check HTTP status or skip checks for non-HTTP dev servers. Restart. Stop, or force quit. Stop all dev servers. Open the folder in your editor or terminal, or reveal it in Finder.
 - **Restarts supported servers.** When Vibe Kit can recover the launch command, it can relaunch it in its working directory, preserving virtualenv executables and running in its own session so restarted servers stay up even if you quit or update Vibe Kit. It checks that the folder still exists before stopping the server, reuses the original environment when available and falls back to a shell environment when needed. Restarted servers write to a log you can read live in the panel, with colors.
 - **Notices crashes.** A server Vibe Kit started that exits with an error stays in the list as crashed, with its exit code and a clickable crash badge that jumps straight to its log. Crashes that happen while the panel is closed surface as a notice the next time you open it.
-- **Warns about shared ports.** When two servers hold the same port (for example IPv4 and IPv6), each row labels its address family (`shared · IPv4` / `shared · IPv6`), opens directly to `127.0.0.1` or `[::1]`, and offers **Stop Other** in the right-click menu.
+- **Warns about shared ports.** When two servers hold the same port (for example IPv4 and IPv6), each row tags the conflict (`shared · IPv4`, `shared · IPv6` or `shared port`), opens directly to `127.0.0.1` or `[::1]`, and offers **Stop Other on :`<port>`** in the right-click menu when both rows are non-container processes.
 - **Shares to your phone.** Dev servers bound to all interfaces get a **LAN** tag, and expanded details show a network URL and a QR code.
 - **Answers port questions.** Type a port number to see if it is free, or copy a `sudo lsof` command when another user or system service owns it. Type a PID, branch, launcher or container name to filter straight to it.
-- **Works with any menu bar.** The panel opens in the right place when the menu bar hides itself, on the display you are using, and when the icon is hidden behind the notch.
+- **Works with any menu bar.** The panel opens in the right place when the menu bar hides itself, on the display you are using, and when the icon is hidden behind the notch. Turn **Show server count in the menu bar** on or off in Settings.
 
 ## What the lights mean
 
@@ -110,7 +110,7 @@ The panel's second tab keeps the prompts you send to coding agents again and aga
 - **Use one in a keystroke.** Press ↩, or ⌘1 to ⌘9, to copy a prompt. Turn on **Paste into the front app when picking a prompt** in Settings and Vibe Kit pastes it for you when the panel closes. By default it then puts your previous clipboard back (**Restore clipboard after pasting**). Pasting needs Accessibility access, which macOS asks for the first time.
 - **Context variables.** Prompts can include `{{url}}`, `{{port}}`, `{{branch}}`, `{{project}}` and `{{clipboard}}`. Vibe Kit fills them from your active dev server (preferring a failing one) and your clipboard right when you use the prompt.
 - **Your best ones float up.** Pin the ones you always want on top. The rest are ordered by how often and how recently you used them, and the bar on the left of each row shows it.
-- **Save from anywhere.** Select text in any app, then right-click and choose **Services → Add to Vibe Kit**. Or press **New**, or save what is on the clipboard.
+- **Save from anywhere.** Select text in any app, then right-click and choose **Services › Add to Vibe Kit**. Or press **New**, or save what is on the clipboard.
 - **A file you own.** Prompts live in `~/Library/Application Support/VibeKit/prompts.json`, readable and sorted, so you can edit it by hand or keep it in your dotfiles. Changes made outside Vibe Kit show up the next time the panel opens.
 
 ## Stay awake with the lid closed
@@ -120,12 +120,12 @@ Agents and builds stop when a MacBook sleeps, and it sleeps the moment the lid c
 - **Low-battery cutoff.** On battery at 15% or less, it stops holding the Mac awake (sleeping at once if the lid is closed). A wake later with the lid still closed does not start the timer again.
 - **Sleeps when idle with the lid open.** While the lid is open, Vibe Kit still lets macOS sleep on its own idle timer when nothing else keeps the Mac awake.
 - **Docked stays docked.** With an external display, the Mac works with the lid closed as before, and the timer never sends it to sleep.
-- **Optional hotspot reconnect.** If Wi-Fi drops while the lid is closed, Vibe Kit can try to reconnect through your own iPhone’s Personal Hotspot. This is off by default, can use cellular data and relies on a private macOS interface that may change.
+- **Optional hotspot reconnect.** Turn on **Reconnect to my iPhone's hotspot** while lid-sleep stay-awake is enabled so Vibe Kit can try to reconnect through your own iPhone's Personal Hotspot if Wi-Fi drops while the lid is closed. This is off by default, can use cellular data and relies on a private macOS interface that may change.
 - **Administrator setup.** Enabling lid-sleep control installs a privileged helper and asks for an administrator password. To uninstall the helper, switch the setting off and choose **Remove** before deleting the app.
 
 ## Updates and source builds
 
-Releases after 1.3.0 keep themselves up to date: Vibe Kit checks GitHub once a day, downloads an update in the background and installs it when the app next quits or restarts. Change that under Settings › Updates, or pick **Check for Updates…** from the menu bar icon's right-click menu. Copies of 1.3.0 or older need one manual download.
+Releases after 1.3.0 keep themselves up to date: Vibe Kit checks GitHub once a day, downloads an update in the background and installs it when the app next quits or restarts. Change **Check for updates automatically** and **Download and install automatically** under Settings › Updates, or pick **Check for Updates…** from the menu bar icon's right-click menu. Copies of 1.3.0 or older need one manual download.
 
 ### Build from source
 
@@ -172,8 +172,8 @@ Right-click any server or prompt for every action in one menu. Right-click the m
 ### VoiceOver and keyboard navigation
 
 - Arrow keys (`↑ ↓`) keep focus in the search field while announcing each highlighted row's label and position (for example, `storefront, Next.js, port 3000, 2 of 5`) in both Servers and Prompts.
-- Section headers read as one heading with their count (for example, `Recently Stopped, 3`), and the prompt editor names its text area (`Prompt text`) separately from the optional title field.
-- Rows expose VoiceOver custom actions: open, copy URL, show or hide details, logs, restart and stop on servers; start, logs and remove on stopped servers; use, copy, pin, edit and delete on prompts.
+- Section headers read as one heading with their count (for example, `Recently Stopped, 3`), the header mark announces overall dev-server status, footer summaries read as a single status readout, and the prompt editor names its text area (`Prompt text`) separately from the optional title field.
+- Rows act as buttons and expose VoiceOver custom actions: open, copy URL, show or hide details, logs, restart and stop on servers; start, logs and remove on stopped servers; use, copy, pin, edit and delete on prompts (with a hint saying whether activating copies or pastes).
 - Toasts are announced while the panel is open, **Stop All** extends its second-press confirmation window from 3 seconds to 10 seconds when VoiceOver is on, and Reduce Motion turns off status-light and button animations.
 
 ## Light on your Mac
@@ -218,7 +218,7 @@ vibekit --version                                    # print the version
 vibekit --help, -h                                   # print every command
 ```
 
-`--toggle` requires Vibe Kit to already be running. `restart` (and MCP `restart_server`) returns as soon as the new server opens a port, or after 10 seconds if it is still starting. If the new server exits before listening, the command fails (exit 1 on the CLI, `{"error": ...}` with `--json`, `isError: true` over MCP) with its exit code, the log file path and the last 5 lines of output; the crash log stays readable with `vibekit logs <port>` (or `read_server_logs`) for 24 hours. `logs` reads output from servers Vibe Kit started or restarted (including stopped or crashed ones) and strips terminal escape sequences. `prompt <query>` expands `{{url}}`, `{{port}}`, `{{branch}}`, `{{project}}` and `{{clipboard}}` using the most recently started dev server and your clipboard.
+`--toggle` requires Vibe Kit to already be running. `restart` (and MCP `restart_server`) returns as soon as the new server opens a port, or after 10 seconds if it is still starting. If the new server exits before listening, the command fails (exit 1 on the CLI, `{"error": ...}` with `--json`, `isError: true` over MCP) with its exit code, the log file path and the last 5 lines of output; the crash log stays readable with `vibekit logs <port>` (or `read_server_logs`) for 24 hours. `logs` reads output from servers Vibe Kit started or restarted (including stopped or crashed ones) and strips terminal escape sequences; if a stopped server has multiple recorded logs sharing the same project folder and port, `logs` and `read_server_logs` return the most recently modified log, while matches across different folders or ports stay ambiguous (exit 2 on the CLI, `isError: true` over MCP). `prompt <query>` expands `{{url}}`, `{{port}}`, `{{branch}}`, `{{project}}` and `{{clipboard}}` using the most recently started dev server and your clipboard.
 
 ### MCP tools
 
@@ -229,7 +229,7 @@ With `--mcp`, coding agents (Claude Code, Codex, Cursor and others) can call Vib
 | `list_servers` | `include_other` (bool), `include_cpu` (bool) | List local servers as JSON, optionally including Other Listeners and sampled CPU. |
 | `check_port` | `port` (int, required), `next_free` (bool) | Check port availability and owner, or find the next free port. |
 | `probe_server` | `port` (int, required), `host` (string, default `localhost`) | Read HTTP status, page title and HTTPS flag from a local host. Refuses remote hosts. |
-| `read_server_logs` | `target` (string, required), `tail_lines` (int, default `50`) | Read the last clean log lines of a server Vibe Kit started or restarted. |
+| `read_server_logs` | `target` (string, required), `tail_lines` (int, default `50`) | Read the last clean log lines of a server Vibe Kit started or restarted (newest run if stopped). |
 | `list_prompts` | `query` (string) | Search saved prompts by title and text; returns raw templates without reading the clipboard. |
 | `stop_server` (`--allow-control`) | `target` (string, required) | Stop a server by port, PID or project/title. Refuses containers. |
 | `restart_server` (`--allow-control`) | `target` (string, required) | Restart a server in a detached session, wait up to 10 s for a port, and fail with recent log lines if it exits first. Refuses containers and missing folders. |

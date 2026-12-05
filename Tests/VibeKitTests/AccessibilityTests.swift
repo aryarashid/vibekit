@@ -106,4 +106,20 @@ final class AccessibilityTests: XCTestCase {
             }
         }
     }
+
+    /// Prompt rows act as buttons and tell VoiceOver whether activating them copies or pastes.
+    /// This guards the hint copy; `scripts/test-public-metadata.sh` checks that `PromptRow` wires the trait and hint.
+    func testPromptRowHintMatchesPasteSetting() {
+        XCTAssertEqual(PromptRow.accessibilityHint(willPaste: false), "Copies to the clipboard")
+        XCTAssertEqual(PromptRow.accessibilityHint(willPaste: true), "Pastes into the front app")
+    }
+
+    /// The header mark exposes overall dev-server health in words for VoiceOver, including on the Prompts tab.
+    func testBrandMarkCarriesOverallHealthDescription() {
+        let (store, name) = store()
+        defer { UserDefaults.standard.removePersistentDomain(forName: name) }
+        let mark = BrandMark(state: store.overallLight, help: store.overallLightHelp)
+        XCTAssertEqual(mark.help, store.overallLightHelp)
+        XCTAssertFalse(store.overallLightHelp.isEmpty)
+    }
 }
