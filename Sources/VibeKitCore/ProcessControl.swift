@@ -261,13 +261,14 @@ public enum ShellEnvironment {
     public static func load(timeout: TimeInterval = 6) async -> [String] {
         await withCheckedContinuation { continuation in
             DispatchQueue.global(qos: .userInitiated).async {
-                continuation.resume(returning: loadSync(timeout: timeout))
+                continuation.resume(returning: load(shell: nil, timeout: timeout))
             }
         }
     }
 
-    private static func loadSync(timeout: TimeInterval) -> [String] {
-        let shell = ProcessInfo.processInfo.environment["SHELL"].flatMap { $0.isEmpty ? nil : $0 } ?? "/bin/zsh"
+    /// `shell` is the user's `$SHELL` unless a test passes its own.
+    static func load(shell: String?, timeout: TimeInterval) -> [String] {
+        let shell = shell ?? ProcessInfo.processInfo.environment["SHELL"].flatMap { $0.isEmpty ? nil : $0 } ?? "/bin/zsh"
         let marker = "__VIBEKIT_ENV__"
         let process = Process()
         process.executableURL = URL(fileURLWithPath: shell)
@@ -280,6 +281,7 @@ public enum ShellEnvironment {
         var env = fallback()
         do {
             try process.run()
+            let started = LibProc.startDate(process.processIdentifier)
             let deadline = DispatchTime.now() + timeout
             let group = DispatchGroup()
             group.enter()
@@ -289,7 +291,9 @@ public enum ShellEnvironment {
                 group.leave()
             }
             if group.wait(timeout: deadline) == .timedOut {
-                process.terminate()
+                // An interactive zsh ignores SIGTERM, and whatever its rc file is stuck on is a child of it. Kill the
+                // whole tree so neither outlives the timeout, and the pipe closes so the reader thread ends too.
+                if let started { ProcessControl.forceKill(root: process.processIdentifier, started: started) } else { process.terminate() }
                 return env
             }
             let data = box.data
