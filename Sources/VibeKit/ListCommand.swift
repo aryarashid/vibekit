@@ -38,11 +38,14 @@ struct ListCommand {
     func run(_ action: ServerAction, format: Format) async throws -> CommandOutput {
         switch action {
         case .list(let all, let cpu):
-            let servers = scan(all, cpu)
+            // Scan every listener even when the list hides some: AirPlay Receiver holds 5000 and 7000 on every address,
+            // so `localhost` there can reach it instead of a server on 127.0.0.1, as the panel already accounts for.
+            let everything = scan(true, cpu)
+            let servers = all ? everything : everything.filter { $0.category != .other }
             if format == .text { return CommandOutput(text: Self.table(servers, cpu: cpu)) }
             let managed = try ManagedRegistry(directory: support).load()
             let host = Network.lanAddress()
-            let shared = Server.sharedPorts(in: servers)
+            let shared = Server.sharedPorts(in: everything)
             return try .json(servers.map { Self.record($0, host: host, log: managed[$0.id]?.log, cpu: cpu, sharedPorts: shared) })
         case .port(let port, let next):
             if next {
@@ -174,10 +177,15 @@ struct ListCommand {
 
     private static func matching(_ target: String, servers: [Server]) -> [Server] {
         if let number = Int(target) {
-            return servers.filter { server in
+            func byPID(_ server: Server) -> Bool {
                 server.rootPid == number || server.pid == number || server.listenerPids.contains { $0 == number }
-                    || server.ports.contains { $0.port == number }
             }
+            func byPort(_ server: Server) -> Bool { server.ports.contains { $0.port == number } }
+            let matches = servers.filter { byPID($0) || byPort($0) }
+            // A port a listed server holds names that server, not an app or system listener `--list` hides on the
+            // same port, such as AirPlay Receiver beside a Flask app on 127.0.0.1:5000. A PID still names its process.
+            guard matches.contains(where: { $0.category != .other && byPort($0) }) else { return matches }
+            return matches.filter { $0.category != .other || byPID($0) }
         }
         guard !target.isEmpty else { return [] }
         return servers.filter { server in
