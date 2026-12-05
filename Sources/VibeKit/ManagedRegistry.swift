@@ -6,11 +6,25 @@ struct ManagedRegistry {
     let directory: URL
     typealias Entries = [String: ManagedProcess]
 
+    /// A file that cannot be read throws, so `update` never writes over a registry that is fine. A file that reads but
+    /// does not decode is recovered: entries that decode are kept and the rest are dropped. Nothing else rewrites
+    /// this file, so throwing there would block every later restart, list and log lookup for good.
     func load() throws -> Entries {
+        let data: Data
         do {
-            let data = try Data(contentsOf: directory.appendingPathComponent("managed.json"))
-            return try JSONDecoder().decode(Entries.self, from: data)
+            data = try Data(contentsOf: directory.appendingPathComponent("managed.json"))
         } catch CocoaError.fileReadNoSuchFile { return [:] }
+        do {
+            return try JSONDecoder().decode([String: Lossy].self, from: data).compactMapValues(\.process)
+        } catch is DecodingError {
+            NSLog("Vibe Kit: managed.json could not be read as a registry, so it starts empty")
+            return [:]
+        }
+    }
+
+    private struct Lossy: Decodable {
+        let process: ManagedProcess?
+        init(from decoder: Decoder) throws { process = try? ManagedProcess(from: decoder) }
     }
 
     @discardableResult
