@@ -117,7 +117,8 @@ The panel's second tab keeps the prompts you send to coding agents again and aga
 
 Agents and builds stop when a MacBook sleeps, and it sleeps the moment the lid closes. Turn on **Stay awake after closing the lid** in Settings and pick how long: 15, 30 or 45 minutes, or an hour. The screen goes dark as usual, work keeps running, and the Mac goes to sleep when the time is up.
 
-- **Low-battery cutoff.** At 15% battery or less it sleeps at once. A wake later with the lid still closed does not start the timer again.
+- **Low-battery cutoff.** On battery at 15% or less, it stops holding the Mac awake (sleeping at once if the lid is closed). A wake later with the lid still closed does not start the timer again.
+- **Sleeps when idle with the lid open.** While the lid is open, Vibe Kit still lets macOS sleep on its own idle timer when nothing else keeps the Mac awake.
 - **Docked stays docked.** With an external display, the Mac works with the lid closed as before, and the timer never sends it to sleep.
 - **Optional hotspot reconnect.** If Wi-Fi drops while the lid is closed, Vibe Kit can try to reconnect through your own iPhone’s Personal Hotspot. This is off by default, can use cellular data and relies on a private macOS interface that may change.
 - **Administrator setup.** Enabling lid-sleep control installs a privileged helper and asks for an administrator password. To uninstall the helper, switch the setting off and choose **Remove** before deleting the app.
@@ -140,7 +141,7 @@ The script builds a release binary, wraps it in `Vibe Kit.app`, signs it ad hoc,
 
 Manage **Launch at login** in Settings or by right-clicking the menu bar icon.
 
-To uninstall, remove the optional lid-sleep helper first if you enabled it, then quit Vibe Kit and delete the app. It keeps a little state and your prompts in `~/Library/Application Support/VibeKit` and the logs of servers it started in `~/Library/Logs/VibeKit`.
+To uninstall, remove the optional lid-sleep helper and `vibekit` command-line link in Settings first if you enabled them, then quit Vibe Kit and delete the app. It keeps a little state and your prompts in `~/Library/Application Support/VibeKit` and the logs of servers it started in `~/Library/Logs/VibeKit`.
 
 ## Keyboard
 
@@ -166,7 +167,7 @@ To uninstall, remove the optional lid-sleep helper first if you enabled it, then
 
 In the Prompts tab, ↩ and ⌘1 to ⌘9 use a prompt, ⌘N makes a new one, ⌘E edits, ⌘P pins or unpins, ⇧⌘C copies without closing, ⌘⌫ deletes the selected prompt when search is empty, and ⌘Z undoes a delete for 5 seconds. In the prompt editor, ⌘↩ or Esc saves and returns to the list. Standard editing shortcuts (⌘C, ⌘V, ⌘X, ⌘A, ⌘Z, ⇧⌘Z) work in search fields, the prompt editor and the log viewer.
 
-Right-click any server or prompt for every action in one menu. Right-click the menu bar icon for Check for Updates, Stay Awake on Lid Close (on MacBooks), Launch at Login, the logs folder and Quit.
+Right-click any server or prompt for every action in one menu. Right-click the menu bar icon for Open Vibe Kit, Check for Updates…, Stay Awake on Lid Close (on MacBooks), Launch at Login, Show Logs Folder and Quit Vibe Kit.
 
 ### VoiceOver and keyboard navigation
 
@@ -198,7 +199,7 @@ The server list is built from local process and port data. HTTP probes check you
 
 ## Command line & MCP
 
-Install the `vibekit` symlink from **Settings › Command line** (links `~/.local/bin/vibekit` or `/usr/local/bin/vibekit`), or invoke the app binary directly:
+Install the `vibekit` symlink from **Settings › Command line** (links `~/.local/bin/vibekit`, or `/usr/local/bin/vibekit` if writable and no user link exists). If you later move the app to Applications, Vibe Kit repairs a stale link automatically at launch, or you can click **Repair** in Settings. You can also invoke the app binary directly:
 
 ```sh
 vibekit                                              # open the Vibe Kit app
@@ -207,7 +208,7 @@ vibekit port <N> [--json]                            # check port availability a
 vibekit port --next <N> [--json]                     # find the next free port starting at N
 vibekit stop <target> [--json]                       # stop by port, PID, or project/title (exit 2 if ambiguous)
 vibekit restart <target> [--json]                    # restart in a detached session and capture logs (exit 2 if ambiguous)
-vibekit logs <target> [--tail N]                     # print the last N clean log lines (default 50)
+vibekit logs <target> [--tail N]                     # print the last N clean log lines (default 50; exit 2 if ambiguous)
 vibekit prompt [query] [--json]                      # list prompts, or expand and print the best match
 vibekit --toggle [servers|prompts] [--query <text>]  # open or filter the running panel (Raycast, Alfred, scripts)
 vibekit --mcp [--allow-control]                      # stdio MCP server for coding agents
@@ -217,7 +218,7 @@ vibekit --version                                    # print the version
 vibekit --help, -h                                   # print every command
 ```
 
-`--toggle` requires Vibe Kit to already be running. `restart` (and MCP `restart_server`) waits up to 10 seconds for the new server to open a port. If it exits first, the command fails with its exit code and the last lines of its log. `logs` reads output from servers Vibe Kit started or restarted (including stopped or crashed ones) and strips terminal escape sequences. `prompt <query>` expands `{{url}}`, `{{port}}`, `{{branch}}`, `{{project}}` and `{{clipboard}}` using the most recently started dev server and your clipboard.
+`--toggle` requires Vibe Kit to already be running. `restart` (and MCP `restart_server`) returns as soon as the new server opens a port, or after 10 seconds if it is still starting. If the new server exits before listening, the command fails (exit 1 on the CLI, `{"error": ...}` with `--json`, `isError: true` over MCP) with its exit code, the log file path and the last 5 lines of output; the crash log stays readable with `vibekit logs <port>` (or `read_server_logs`) for 24 hours. `logs` reads output from servers Vibe Kit started or restarted (including stopped or crashed ones) and strips terminal escape sequences. `prompt <query>` expands `{{url}}`, `{{port}}`, `{{branch}}`, `{{project}}` and `{{clipboard}}` using the most recently started dev server and your clipboard.
 
 ### MCP tools
 
@@ -231,7 +232,7 @@ With `--mcp`, coding agents (Claude Code, Codex, Cursor and others) can call Vib
 | `read_server_logs` | `target` (string, required), `tail_lines` (int, default `50`) | Read the last clean log lines of a server Vibe Kit started or restarted. |
 | `list_prompts` | `query` (string) | Search saved prompts by title and text; returns raw templates without reading the clipboard. |
 | `stop_server` (`--allow-control`) | `target` (string, required) | Stop a server by port, PID or project/title. Refuses containers. |
-| `restart_server` (`--allow-control`) | `target` (string, required) | Restart a server in a detached session and capture logs. Refuses containers and missing folders. |
+| `restart_server` (`--allow-control`) | `target` (string, required) | Restart a server in a detached session, wait up to 10 s for a port, and fail with recent log lines if it exits first. Refuses containers and missing folders. |
 
 To connect an agent, register the app binary as a stdio server. The full path works even without the `vibekit` link:
 
@@ -266,15 +267,17 @@ Add `--allow-control` after `--mcp` only if you want the agent to stop and resta
 - Listeners Vibe Kit does not recognise go under **Other Listeners**, which is folded away by default. Searching shows them, or turn on **Show other listeners (apps and system services)** in Settings. In the terminal, `vibekit --list --all` includes them.
 - If your framework lands in Other Listeners, [open an issue](https://github.com/aryarashid/vibekit/issues) that says how you start it.
 
-**⌃⌥⌘V or ⌃⌥⌘P does nothing.** Another app already uses that shortcut, and Settings says so under the shortcut toggles. Click the **V** in the menu bar (or reopen Vibe Kit from Spotlight or Finder if the icon is behind the notch), or free the shortcut in the other app and toggle it off and on in Settings or relaunch Vibe Kit.
+**⌃⌥⌘V or ⌃⌥⌘P does nothing.** Check **Settings › General** to make sure **Open Servers from anywhere** or **Open Prompts from anywhere** is on. If another app already uses that shortcut, Settings says so under the shortcut toggles. Click the **V** in the menu bar (or reopen Vibe Kit from Spotlight or Finder if the icon is behind the notch), or free the shortcut in the other app and toggle it off and on in Settings or relaunch Vibe Kit.
 
 **Docker or OrbStack shows as one row instead of its containers.** Vibe Kit asks the Docker socket for containers while the panel is open or when running `--list`. It looks at `DOCKER_HOST` (when `unix://`), `~/.orbstack/run/docker.sock`, `/var/run/docker.sock` and `~/.docker/run/docker.sock`. If none answers, the runtime appears as a single listener. Check that Docker or OrbStack is running.
 
-**Restart is missing or refused for a server.** Vibe Kit restarts a server only when it can recover the command that started it. Containers are restarted by Docker or OrbStack, not by Vibe Kit. If the server's working folder no longer exists on disk (shown with a `deleted dir` tag, such as a removed git worktree), Vibe Kit refuses to restart and leaves the running server alone instead of stopping it. Otherwise, stop the server and start it again from your terminal.
+**Restart is missing or refused for a server.** Vibe Kit restarts a server only when it can recover the command that started it. Containers are restarted by Docker or OrbStack, not by Vibe Kit. If the server's working folder no longer exists on disk (shown with a `deleted dir` tag, such as a removed git worktree), Vibe Kit refuses to restart and leaves the running server alone instead of stopping it; `vibekit restart` and MCP `restart_server` also check that the runtime binary still exists at its old path or on `PATH` before stopping. Otherwise, stop the server and start it again from your terminal.
+
+**`vibekit restart` or `restart_server` fails with an exit code or "exited before it opened a port."** The replacement server exited before opening a listening port (for example because of a syntax or config error). The error includes the log file path and the last 5 lines of output. Run `vibekit logs <port>` (or MCP `read_server_logs`) to inspect the full recorded log.
 
 **`vibekit logs` says "No recorded log."** Vibe Kit captures logs only for servers it started or restarted (from the panel, `vibekit restart`, or MCP `restart_server`). A server started directly in your terminal writes to that terminal instead.
 
-**`vibekit: command not found`.** The link from **Settings › Command line** usually goes in `~/.local/bin`, which a new Mac does not have on its `PATH`. Add it, then open a new terminal:
+**`vibekit: command not found` or `no such file or directory`.** The link from **Settings › Command line** usually goes in `~/.local/bin`, which a new Mac does not have on its `PATH`. Add it, then open a new terminal:
 
 ```sh
 echo 'export PATH="$HOME/.local/bin:$PATH"' >> ~/.zshrc
@@ -282,9 +285,9 @@ echo 'export PATH="$HOME/.local/bin:$PATH"' >> ~/.zshrc
 
 Or call the app binary by its full path, as in [Try it from the terminal](#try-it-from-the-terminal).
 
-If you installed the link and then moved Vibe Kit (for example from Downloads to Applications), the old link points at nothing. Vibe Kit points it at the new copy the next time it opens from Applications, and **Settings › Command line** offers **Repair** in the meantime.
+If you installed the link and then moved Vibe Kit (for example from Downloads to Applications), the old link points at nothing. Vibe Kit repairs a stale link the next time it opens from Applications, and **Settings › Command line** offers **Repair** in the meantime. If you copied Vibe Kit instead of moving it and left the old copy behind, Settings treats the link as belonging to another copy; delete the old copy so Vibe Kit can repair it, or remove the symlink and click **Install**.
 
-**My agent cannot see Vibe Kit's tools.** Check that the path in the agent's MCP config matches where the app is (`/Applications` or `~/Applications`), then restart the agent. Run the same command yourself to see any error. It should wait silently for input; press ⌃C to quit. If only `stop_server` and `restart_server` are missing, add `--allow-control` after `--mcp`.
+**My agent cannot see Vibe Kit's tools.** Check that the path in the agent's MCP config matches where the app is (`/Applications` or `~/Applications`), then restart the agent. If you used `vibekit` instead of the full app path, GUI clients (such as Cursor) may not have `~/.local/bin` on their `PATH`, or the link may be stale after moving the app; switch to the full app path or click **Repair** in **Settings › Command line**. Run the same command yourself to see any error. It should wait silently for input; press ⌃C to quit. If only `stop_server` and `restart_server` are missing, add `--allow-control` after `--mcp`.
 
 ## Development
 
@@ -298,7 +301,7 @@ swift scripts/make-icon.swift build   # redraw the app icon (copy build/icon-512
 
 `VibeKitCore` holds the scanner, classifier and process control, with no UI. `VibeKit` is the AppKit and SwiftUI app. `VibeKitLidCore` and `VibeKitLidHelper` implement the optional lid-sleep daemon. See the [design brief](docs/design/BRIEF.md) and [release guide](docs/RELEASING.md).
 
-`docs/images/social-preview.png` is the card shown when someone shares a link to this repository. After you regenerate it, upload it under the repository's **Settings › General › Social preview**, because GitHub has no API for that. `scripts/test-public-metadata.sh` checks its size along with the README's links, image alt text, and CLI/MCP/prompt documentation sync.
+`docs/images/social-preview.png` is the card shown when someone shares a link to this repository. After you regenerate it, upload it under the repository's **Settings › General › Social preview**, because GitHub has no API for that. `scripts/test-public-metadata.sh` checks its size along with docs links, image alt text, app metadata, and CLI/MCP/Settings/prompt documentation sync.
 
 Issues and pull requests are welcome. If Vibe Kit does not recognise your framework, open an issue describing how you start that server. If you include CLI output, redact private paths and project names.
 

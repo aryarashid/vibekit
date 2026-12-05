@@ -21,13 +21,13 @@ enum CLIArguments: Equatable {
 
     static let usage = """
     Usage: VibeKit [command]
-      --list [--all] [--cpu] [--json]     List servers. --cpu samples for 300 ms.
+      --list [--all] [--cpu] [--json]    List servers. --cpu samples for 300 ms.
       port <N> [--json]                  Check a port (exit 0 free, 1 taken). Alias: --port
       port --next <N> [--json]           Find a free port starting at N.
       stop|restart <target> [--json]     Match a port, PID, or project/title (exit 2 if ambiguous).
       logs <target> [--tail N]           Print the last N log lines (default 50).
       prompt [query] [--json]            List prompts, or print the best match's text.
-      --toggle [servers|prompts] [--query <text>]
+      --toggle [servers|prompts] [--query <text>]  Toggle or filter the running panel.
       --mcp [--allow-control]            Serve MCP on stdio. Control tools require the flag.
       --bench [seconds] [--open]         Benchmark the scanner.
       --snapshot <path> [options]        Render the panel to a PNG.

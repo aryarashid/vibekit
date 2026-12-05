@@ -37,7 +37,7 @@ def build(version: str, repo: str, notes: str) -> str:
         "Free and open source (MIT). Installed copies update themselves.",
         "",
         f"[Install guide]({base}#install-and-try-it) · [All features]({base}#what-it-does) · "
-        f"[Command line & MCP]({base}#command-line--mcp)",
+        f"[Command line & MCP]({base}#command-line--mcp) · [Troubleshooting]({base}#troubleshooting)",
     ]
     notes = notes.strip()
     if notes:
