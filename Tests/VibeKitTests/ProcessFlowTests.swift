@@ -114,4 +114,57 @@ extension ProcessFlowTests {
         XCTAssertNil(store.pending[original.id])
         XCTAssertFalse(store.recents.contains { $0.port == port })
     }
+
+    /// A server whose executable was deleted or moved off PATH (such as a deleted virtualenv or cleaned build output)
+    /// must stay running when Restart is clicked in the panel, both with a captured environment and when the shell
+    /// environment has to be loaded first.
+    func testRestartLeavesAServerRunningWhenItsExecutableIsGone() throws {
+        let site = directory.appendingPathComponent("site")
+        var port: UInt16 = 0
+        repeat { port = UInt16.random(in: 41_000...48_000) } while !Network.isPortFree(port)
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "/usr/bin/python3")
+        process.arguments = ["-m", "http.server", String(port), "--bind", "127.0.0.1"]
+        process.currentDirectoryURL = site
+        process.standardOutput = FileHandle.nullDevice
+        process.standardError = FileHandle.nullDevice
+        try process.run()
+        server = process
+
+        let suite = "VibeKitTests.\(UUID())"
+        let defaults = UserDefaults(suiteName: suite)!
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let store = ServerStore(settings: Settings(defaults: defaults), persistenceDirectory: directory.appendingPathComponent("support"),
+                                logsDirectory: directory.appendingPathComponent("logs"))
+        store.isPanelOpen = true
+        store.start()
+        func running() -> Server? { store.servers.first { $0.ports.contains { $0.port == port } } }
+        XCTAssertTrue(pump { running()?.launch != nil }, "The scan finds the server")
+        let original = try XCTUnwrap(running())
+
+        for env in [["PATH=/usr/bin:/bin"], nil] as [[String]?] {
+            let missingName = "vk-missing-runtime-\(UUID().uuidString.prefix(8))"
+            let missingPath = site.appendingPathComponent(missingName).path
+            let brokenLaunch = LaunchSpec(executable: missingPath, arguments: [missingPath, "serve"],
+                                          directory: site.path, viaShell: false, environment: env)
+            let serverWithMissingRuntime = Server(
+                id: original.id, pid: original.pid, rootPid: original.rootPid, listenerPids: original.listenerPids,
+                startDate: original.startDate, ports: original.ports, framework: original.framework,
+                project: original.project, processName: original.processName, executable: missingPath,
+                command: original.command, directory: original.directory, launch: brokenLaunch,
+                launcher: original.launcher
+            )
+
+            let previousToastID = store.toast?.id
+            store.restart(serverWithMissingRuntime)
+            XCTAssertTrue(pump { store.toast?.id != previousToastID && store.toast?.isError == true && store.pending[original.id] == nil },
+                          "Restart should report the missing executable and clear pending (env: \(env == nil ? "nil" : "captured"))")
+            XCTAssertTrue(store.toast?.message.contains("Could not find \(missingName)") ?? false,
+                          store.toast?.message ?? "")
+            XCTAssertTrue(ProcessControl.isAlive(original.rootPid),
+                          "The running server must stay alive (env: \(env == nil ? "nil" : "captured"))")
+            XCTAssertFalse(Network.isPortFree(port), "It still holds its port")
+            XCTAssertFalse(store.recents.contains { $0.port == port })
+        }
+    }
 }

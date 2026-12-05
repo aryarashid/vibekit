@@ -55,16 +55,16 @@ public enum LibProc {
 
     /// Process start time as a wall clock date.
     public static func startDate(_ pid: pid_t) -> Date? {
-        parentAndStart(pid)?.start
+        processInfo(pid)?.start
     }
 
-    /// The parent and the start time, read in one call so both describe the same process even if `pid` is reused.
-    static func parentAndStart(_ pid: pid_t) -> (ppid: pid_t, start: Date)? {
+    /// The parent, process group, and start time, read in one call so all describe the same process even if `pid` is reused.
+    static func processInfo(_ pid: pid_t) -> (ppid: pid_t, pgid: pid_t, start: Date)? {
         var info = proc_bsdinfo()
         let size = Int32(MemoryLayout<proc_bsdinfo>.size)
         guard proc_pidinfo(pid, PROC_PIDTBSDINFO, 0, &info, size) == size else { return nil }
         let start = Date(timeIntervalSince1970: TimeInterval(info.pbi_start_tvsec) + TimeInterval(info.pbi_start_tvusec) / 1_000_000)
-        return (pid_t(info.pbi_ppid), start)
+        return (pid_t(info.pbi_ppid), pid_t(info.pbi_pgid), start)
     }
 
     // MARK: Sockets
