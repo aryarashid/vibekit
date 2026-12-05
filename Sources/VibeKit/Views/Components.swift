@@ -156,29 +156,39 @@ struct SectionHeader: View {
     var collapsed: Bool?
     var trailing: AnyView?
 
+    /// "Recently Stopped, 3". The title is read as written, not in the capitals it is drawn in.
+    static func accessibilityLabel(title: String, count: Int) -> String {
+        "\(title), \(count)"
+    }
+
     var body: some View {
         HStack(spacing: 6) {
-            Text(title.uppercased())
-                .font(Theme.sectionFont)
-                .kerning(0.7)
-                .foregroundStyle(.secondary)
-            Text("\(count)")
-                .font(.system(size: 10.5, weight: .semibold, design: .monospaced))
-                .monospacedDigit()
-                .foregroundStyle(Theme.readout)
-            if let collapsed {
-                Image(systemName: "chevron.right")
-                    .font(.system(size: 8.5, weight: .bold))
+            // VoiceOver read the title and the count as two stops, the second a bare number.
+            HStack(spacing: 6) {
+                Text(title.uppercased())
+                    .font(Theme.sectionFont)
+                    .kerning(0.7)
+                    .foregroundStyle(.secondary)
+                Text("\(count)")
+                    .font(.system(size: 10.5, weight: .semibold, design: .monospaced))
+                    .monospacedDigit()
                     .foregroundStyle(Theme.readout)
-                    .rotationEffect(.degrees(collapsed ? 0 : 90))
+                if let collapsed {
+                    Image(systemName: "chevron.right")
+                        .font(.system(size: 8.5, weight: .bold))
+                        .foregroundStyle(Theme.readout)
+                        .rotationEffect(.degrees(collapsed ? 0 : 90))
+                }
             }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(Self.accessibilityLabel(title: title, count: count))
+            .accessibilityAddTraits(.isHeader)
             Spacer(minLength: 0)
             trailing
         }
         .padding(.horizontal, 14)
         .padding(.top, 12)
         .padding(.bottom, 4)
-        .accessibilityAddTraits(.isHeader)
     }
 }
 

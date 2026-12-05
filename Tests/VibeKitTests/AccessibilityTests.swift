@@ -81,6 +81,14 @@ final class AccessibilityTests: XCTestCase {
         XCTAssertEqual(PromptEditor.textPlaceholder, "Write or paste the prompt…")
     }
 
+    /// A section header is one heading that says its count, not "RECENTLY STOPPED" and then a bare "3".
+    /// The Other header, which is a button, reads the same way. The Clear button beside Recently Stopped says what it clears.
+    func testSectionHeadersReadTheirTitleWithTheCount() {
+        XCTAssertEqual(SectionHeader.accessibilityLabel(title: "Recently Stopped", count: 3), "Recently Stopped, 3")
+        XCTAssertEqual(SectionHeader.accessibilityLabel(title: "Other", count: 1), "Other, 1")
+        XCTAssertEqual(ServerListPage.clearRecentsLabel, "Clear recently stopped servers")
+    }
+
     func testStopAllWaitsLongerForASecondPressUnderVoiceOver() {
         XCTAssertEqual(ServerListPage.stopAllConfirmWindow(voiceOver: false), .seconds(3))
         XCTAssertGreaterThanOrEqual(ServerListPage.stopAllConfirmWindow(voiceOver: true), .seconds(8))
