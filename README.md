@@ -18,7 +18,7 @@ It is a free, open source (MIT) native Swift app. It runs on your Mac and sends 
 
 Requires macOS 14 or later. The signed, notarized download supports Apple silicon and Intel.
 
-1. Open `Vibe-Kit.dmg` and drag **Vibe Kit** into **Applications**.
+1. Open `Vibe-Kit.dmg` and drag **Vibe Kit** into **Applications** (running from Applications enables automatic updates, lid-sleep setup, and launch at login).
 2. Open **Vibe Kit** from Applications, then click the **V** in the menu bar or press **⌃⌥⌘V**.
 3. Type a project name or port to find a running server. Select it and press **Return** to open it. If no dev servers appear, start one as you normally would, then open the panel again. Still missing? See [Troubleshooting](#troubleshooting).
 
@@ -71,7 +71,7 @@ _The screenshots use demo data._
 - **Names them by project and launcher.** Each server shows its git repository, subfolder and branch. Linked worktrees get the main repository's name and a worktree tag (showing the worktree slug when several checkouts of the same repo are running). Expanded details show which app or coding agent started the server (such as Claude Code, Ghostty or launchd).
 - **Groups them.** Dev servers first, then databases (PostgreSQL, Redis, MySQL, MongoDB, MinIO and more), then services (Docker, OrbStack, Ollama, Mailpit, RabbitMQ, ngrok, Cloudflare Tunnel and more). Web UI ports come first for multi-port tools like Mailpit, MinIO and RabbitMQ, and every listening port is clickable in details.
 - **Acts in one click or one key.** Open in the browser (including HTTP services and admin UIs). Copy the URL, or the connection URL for a database. Re-check HTTP status or skip checks for non-HTTP dev servers. Restart. Stop, or force quit. Stop all dev servers. Open the folder in your editor or terminal, or reveal it in Finder.
-- **Restarts supported servers.** When Vibe Kit can recover the launch command, it can relaunch it in its working directory, preserving virtualenv executables and running in its own session so restarted servers stay up even if you quit or update Vibe Kit. It checks that the folder and executable still exist before stopping the server, cleans up orphaned workers in the stopped server's process group so reloaders do not leave a port held, reuses the original environment when available and falls back to a shell environment when needed. Restarted servers write to a log you can read live in the panel, with colors.
+- **Restarts supported servers.** When Vibe Kit can recover the launch command, it can relaunch it in its working directory, preserving virtualenv executables and running in its own session so restarted servers stay up even if you quit or update Vibe Kit. It checks that the folder and executable still exist before stopping the server, sends `SIGTERM` (escalating to `SIGKILL` after 4 seconds) and cleans up reparented orphaned workers in the stopped server's process group (leaving unrelated pipeline siblings alone) so reloaders do not leave a port held. It reuses the original environment when available; otherwise it loads your interactive login shell (`$SHELL -ilc`) so `PATH` changes from `.zshrc` or `.bash_profile` (`nvm`, `fnm`, `mise`, `asdf`) carry over, keeping the environment even if an rc file leaves a background job holding stdout open, and killing a hung shell after 6 seconds to fall back to common tool paths. Restarted servers write to a log you can read live in the panel, with colors.
 - **Notices crashes.** A server Vibe Kit started that exits with an error stays in the list as crashed, with its exit code and a clickable crash badge that jumps straight to its log. Crashes that happen while the panel is closed surface as a notice the next time you open it.
 - **Warns about shared ports.** When two servers hold the same port (for example IPv4 and IPv6), each row tags the conflict (`shared · IPv4`, `shared · IPv6` or `shared port`), opens directly to `127.0.0.1` or `[::1]`, and offers **Stop Other on :`<port>`** in the right-click menu when both rows are non-container processes.
 - **Shares to your phone.** Dev servers bound to all interfaces get a **LAN** tag, and expanded details show a network URL and a QR code.
@@ -120,8 +120,8 @@ Agents and builds stop when a MacBook sleeps, and it sleeps the moment the lid c
 - **Low-battery cutoff.** On battery at 15% or less, it stops holding the Mac awake (sleeping at once if the lid is closed). A wake later with the lid still closed does not start the timer again.
 - **Sleeps when idle with the lid open.** While the lid is open, Vibe Kit still lets macOS sleep on its own idle timer when nothing else keeps the Mac awake.
 - **Docked stays docked.** With an external display, the Mac works with the lid closed as before, and the timer never sends it to sleep.
-- **Optional hotspot reconnect.** Turn on **Reconnect to my iPhone's hotspot** while lid-sleep stay-awake is enabled so Vibe Kit can try to reconnect through your own iPhone's Personal Hotspot if Wi-Fi drops while the lid is closed. This is off by default, can use cellular data and relies on a private macOS interface that may change.
-- **Administrator setup.** Enabling lid-sleep control installs a privileged helper and asks for an administrator password. To uninstall the helper, switch the setting off and choose **Remove** before deleting the app.
+- **Optional hotspot reconnect.** Turn on **Reconnect to my iPhone's hotspot** while lid-sleep stay-awake is enabled so Vibe Kit can try to reconnect through your own iPhone's Personal Hotspot if Wi-Fi is on but disconnected with no wired network and at least 2 minutes left. While on that hotspot, the panel footer shows an indicator and Settings includes a **Wi-Fi Settings** shortcut to switch back. This is off by default, can use cellular data and relies on a private macOS interface that may change.
+- **Administrator setup.** Move Vibe Kit to Applications first, then turn the setting on to install the privileged helper (asks once for an administrator password). If an app update includes a newer helper, **Settings › Lid sleep** shows **Update** while the previous helper keeps working. To uninstall the helper, switch the setting off and choose **Remove** before deleting the app.
 
 ## Updates and source builds
 
@@ -139,7 +139,7 @@ cd vibekit
 
 The script builds a release binary, wraps it in `Vibe Kit.app`, signs it ad hoc, copies it to `/Applications` (or `~/Applications`) and starts it. To build without installing, run `./scripts/build-app.sh`. Set `UNIVERSAL=1` for a binary that runs on Apple silicon and Intel.
 
-Manage **Launch at login** in Settings or by right-clicking the menu bar icon.
+Vibe Kit turns **Launch at login** on the first time it opens from Applications. Change it anytime in Settings or by right-clicking the menu bar icon.
 
 To uninstall, remove the optional lid-sleep helper and `vibekit` command-line link in Settings first if you enabled them, then quit Vibe Kit and delete the app. It keeps a little state and your prompts in `~/Library/Application Support/VibeKit` and the logs of servers it started in `~/Library/Logs/VibeKit`.
 
@@ -165,16 +165,16 @@ To uninstall, remove the optional lid-sleep helper and `vibekit` command-line li
 
 `Esc` works from any focused control in the panel, including buttons and selectable detail text.
 
-In the Prompts tab, ↩ and ⌘1 to ⌘9 use a prompt, ⌘N makes a new one, ⌘E edits, ⌘P pins or unpins, ⇧⌘C copies without closing, ⌘⌫ deletes the selected prompt when search is empty, and ⌘Z undoes a delete for 5 seconds. In the prompt editor, ⌘↩ or Esc saves and returns to the list. Standard editing shortcuts (⌘C, ⌘V, ⌘X, ⌘A, ⌘Z, ⇧⌘Z) work in search fields, the prompt editor and the log viewer.
+In the Prompts tab, ↩ and ⌘1 to ⌘9 use a prompt, ⌘N makes a new one, ⌘E edits, ⌘P pins or unpins, ⇧⌘C copies without closing, ⌘⌫ deletes the selected prompt when search is empty, and ⌘Z undoes a delete for 5 seconds (10 seconds with VoiceOver). In the prompt editor, ⌘↩ or Esc saves and returns to the list. Standard editing shortcuts (⌘C, ⌘V, ⌘X, ⌘A, ⌘Z, ⇧⌘Z) work in search fields, the prompt editor and the log viewer.
 
 Right-click any server or prompt for every action in one menu. Right-click the menu bar icon for Open Vibe Kit, Check for Updates…, Stay Awake on Lid Close (on MacBooks), Launch at Login, Show Logs Folder and Quit Vibe Kit.
 
 ### VoiceOver and keyboard navigation
 
 - Arrow keys (`↑ ↓`) keep focus in the search field while announcing each highlighted row's label and position (for example, `storefront, Next.js, port 3000, 2 of 5`) in both Servers and Prompts, and `→` / `←` announce expanding or collapsing server details.
-- Section headers read as one heading with their count (for example, `Recently Stopped, 3`), the header mark announces overall dev-server status, footer summaries read as a single status readout, and the prompt editor names its text area (`Prompt text`) separately from the optional title field.
+- Section headers read as one heading with their count (for example, `Recently Stopped, 3`), the header mark announces overall dev-server status, footer summaries read as a single status readout, footer lid-sleep and hotspot indicators announce their status (including helper updates) with a hint that they open Settings, and the prompt editor names its text area (`Prompt text`) separately from the optional title field.
 - Rows act as buttons with a hint describing their primary action and expose VoiceOver custom actions without duplicating it: open, copy URL, show or hide details, logs, restart and stop on servers; start, logs and remove on stopped servers; use, copy, pin, edit and delete on prompts (with a hint saying whether activating copies or pastes).
-- Toasts and prompt delete/restore actions are announced while the panel is open, **Stop All** (3 seconds to 10 seconds) and prompt delete **Undo** (5 seconds to 10 seconds) extend their windows when VoiceOver is on, Reduce Motion turns off status-light and panel animations, and macOS Increase Contrast raises text and chip contrast to WCAG AAA (7:1) and strengthens status lights.
+- Toasts and prompt delete/restore actions are announced while the panel is open, **Stop All** (3 seconds to 10 seconds) and prompt delete **Undo** (5 seconds to 10 seconds) extend their windows when VoiceOver is on, Reduce Motion turns off status-light and panel animations, and macOS Increase Contrast raises text and chip contrast to WCAG AAA (7:1) and status lights to 4.5:1 with thicker stopped and crashed rings.
 
 ## Light on your Mac
 
@@ -195,7 +195,7 @@ Measure it on your own machine:
 
 ## Privacy
 
-The server list is built from local process and port data. HTTP probes check your dev servers for status and page titles. On release builds with automatic updates enabled, Vibe Kit fetches the update feed (`appcast.xml`) from GitHub, and downloads the update if there is one. The update check sends no system profile, analytics or identifiers, only what any download sends: your IP address and the app's version in the user agent. Turn the checks off under Settings › Updates. Builds from source never check. To restart a server, Vibe Kit reads that process's environment variables and keeps them in memory only. They are never written to disk, logged or shown.
+The server list is built from local process and port data. HTTP probes check your dev servers for status and page titles. On release builds with automatic updates enabled, Vibe Kit fetches the update feed (`appcast.xml`) from GitHub, and downloads the update if there is one. The update check sends no system profile, analytics or identifiers, only what any download sends: your IP address and the app's version in the user agent. Turn the checks off under Settings › Updates. Builds from source never check. To restart a server, Vibe Kit reads that process's environment variables (or loads your local login shell environment when the original is unavailable) and keeps them in memory only. They are never written to disk, logged or shown.
 
 ## Command line & MCP
 
@@ -272,6 +272,10 @@ Add `--allow-control` after `--mcp` only if you want the agent to stop and resta
 **Docker or OrbStack shows as one row instead of its containers.** Vibe Kit asks the Docker socket for containers while the panel is open or when running `--list`. It looks at `DOCKER_HOST` (when `unix://`), `~/.orbstack/run/docker.sock`, `/var/run/docker.sock` and `~/.docker/run/docker.sock`. If none answers, the runtime appears as a single listener. Check that Docker or OrbStack is running.
 
 **Restart is missing or refused for a server.** Vibe Kit restarts a server only when it can recover the command that started it. Containers are restarted by Docker or OrbStack, not by Vibe Kit. If the server's working folder no longer exists on disk (shown with a `deleted dir` tag, such as a removed git worktree) or its runtime binary is gone from its old path and `PATH`, Vibe Kit refuses to restart (in the panel, `vibekit restart`, and MCP `restart_server`) and leaves the running server alone instead of stopping it. Otherwise, stop the server and start it again from your terminal.
+
+**`Could not find <binary> on PATH` when restarting or starting a stopped server.** When a server's original environment is not in memory (for example starting a server from Recently Stopped after Vibe Kit relaunched), Vibe Kit reads your interactive login shell (`$SHELL -ilc`) with a 6-second timeout. Background jobs started by an rc file do not drop the environment, so a missing binary managed by `nvm`, `fnm`, `mise`, or `asdf` usually means your shell rc file hung past 6 seconds (for example waiting on an interactive prompt or slow network call) and Vibe Kit fell back to its default `PATH` (`/opt/homebrew/bin`, `/opt/homebrew/sbin`, `/usr/local/bin`, `~/.local/bin`, `~/.bun/bin`, `~/.cargo/bin`, `~/.deno/bin`, `~/go/bin`, `~/.volta/bin`). Make sure your rc file finishes non-interactively within 6 seconds and exports your tool paths, then relaunch Vibe Kit so the panel reloads the environment.
+
+**Updates are off, or lid sleep asks to move Vibe Kit to Applications.** Opening `Vibe Kit.app` straight from the mounted `.dmg` or leaving it in Downloads (where macOS runs it from a read-only translocated path) disables automatic updates, lid-sleep helper setup, first-run launch at login, and stale `vibekit` link auto-repair. Drag **Vibe Kit** into `/Applications` (or `~/Applications`) and open it from there. Local source builds also keep updates off; **Settings › Updates** shows why.
 
 **`vibekit restart` or `restart_server` fails with an exit code or "exited before it opened a port."** The replacement server exited before opening a listening port (for example because of a syntax or config error). The error includes the log file path and the last 5 lines of output. Run `vibekit logs <port>` (or MCP `read_server_logs`) to inspect the full recorded log.
 

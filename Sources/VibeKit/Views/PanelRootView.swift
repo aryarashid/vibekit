@@ -470,7 +470,7 @@ struct ServerListPage: View {
             }
             .padding(.horizontal, 16)
             .frame(height: Self.footerHeight - 1)
-            .animation(.easeOut(duration: 0.15), value: store.toast)
+            .animation(reduceMotion ? nil : .easeOut(duration: 0.15), value: store.toast)
         }
     }
 
@@ -535,7 +535,7 @@ struct ServerListPage: View {
         .buttonStyle(PanelButtonStyle(ink: confirmStopAll ? Theme.dangerChip : Theme.readout,
                                      hoverInk: Theme.dangerChip, tint: confirmStopAll ? Theme.dangerChip : .primary,
                                      restingFill: confirmStopAll ? Theme.Chip.stopAllConfirmFill : Theme.Chip.buttonRestingFill))
-        .animation(.easeOut(duration: 0.15), value: confirmStopAll)
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.15), value: confirmStopAll)
         .help("Stop every dev server")
         .accessibilityLabel(confirmStopAll ? Self.stopAllConfirmPrompt(count: count) : count == 1 ? "Stop 1 dev server" : "Stop all \(count) dev servers")
         .accessibilityHint(confirmStopAll ? "" : "Asks you to press again to confirm")

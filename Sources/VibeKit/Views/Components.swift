@@ -340,6 +340,7 @@ struct HotspotIndicator: View {
         .buttonStyle(PanelButtonStyle(ink: Theme.warningChip, hoverInk: Theme.warningChip, tint: Theme.warningChip))
         .help("On your iPhone's hotspot, joined by Vibe Kit while the lid was closed. Click to open Settings.")
         .accessibilityLabel("On your iPhone's hotspot")
+        .accessibilityHint("Opens Settings")
     }
 }
 
@@ -347,6 +348,12 @@ struct HotspotIndicator: View {
 struct LidSleepIndicator: View {
     let settings: Settings
     let openSettings: () -> Void
+
+    static func accessibilityLabel(paused: Bool, minutes: Int, outdated: Bool) -> String {
+        if paused { return "Lid sleep helper paused" }
+        let base = "Staying awake for \(minutes) minutes after lid close"
+        return outdated ? "\(base), helper update available" : base
+    }
 
     var body: some View {
         let paused = settings.lidHelperPaused && !settings.lidStayAwake
@@ -362,8 +369,9 @@ struct LidSleepIndicator: View {
                      : settings.lidHelperOutdatedActive
                      ? "Staying awake for \(settings.lidSleepMinutes)m after lid close (helper update available)"
                      : "Staying awake for \(settings.lidSleepMinutes)m after lid close")
-        .accessibilityLabel(paused ? "Lid sleep helper paused"
-                                   : "Staying awake for \(settings.lidSleepMinutes) minutes after lid close")
+        .accessibilityLabel(Self.accessibilityLabel(paused: paused, minutes: settings.lidSleepMinutes,
+                                                    outdated: settings.lidHelperOutdatedActive))
+        .accessibilityHint("Opens Settings")
     }
 }
 
