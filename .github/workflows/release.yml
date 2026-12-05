@@ -129,10 +129,14 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ needs.preflight.outputs.tag }}
+          VERSION: ${{ needs.preflight.outputs.version }}
         run: |
           mkdir -p build
           gh api "repos/$GITHUB_REPOSITORY/releases/generate-notes" -f tag_name="$TAG" -f target_commitish="$GITHUB_SHA" --jq .body > build/release-notes.md
           cat build/release-notes.md
+          # The release page also says what Vibe Kit is and links the download; the update window keeps the plain notes.
+          python3 scripts/make-release-page.py --version "$VERSION" --repo "$GITHUB_REPOSITORY" \
+            --notes build/release-notes.md --output build/release-page.md
 
       - name: Build, sign, notarize and sign the update
         env:
@@ -162,7 +166,7 @@ jobs:
           fi
           # A draft first, so releases/latest never points at a release without its appcast.
           gh release create "$TAG" --draft --target "$GITHUB_SHA" --title "Vibe Kit $VERSION" \
-            --notes-file build/release-notes.md \
+            --notes-file build/release-page.md \
             build/Vibe-Kit.dmg "build/Vibe-Kit-$VERSION.zip" build/appcast.xml
           gh release edit "$TAG" --draft=false --latest
           {

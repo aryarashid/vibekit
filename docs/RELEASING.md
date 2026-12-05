@@ -21,6 +21,8 @@ Bump `VERSION` (for example `1.3.0` to `1.4.0`) in a PR and merge it. The **Rele
 5. writes `appcast.xml` with GitHub's generated release notes,
 6. creates the `v1.4.0` release as a draft with the three files, then publishes it as latest.
 
+The release page opens with a short description of Vibe Kit and a download link for that version, written by `scripts/make-release-page.py`, so people who land on a release from a search or a shared link know what it is and how to get it. The generated notes follow. The in-app update window shows only the generated notes.
+
 Installed copies find the update on their next daily check, or straight away from **Check for Updates…**.
 
 Pushes to main that don't bump `VERSION` skip the release and stay green. Docs-only pushes don't start the workflow at all. Running the workflow from the Actions tab on `main` also releases, and fails loudly when secrets are missing. Non-`main` branches and tag pushes cannot trigger the release workflow, so signing secrets only ever run on trusted `main` commits.

@@ -216,11 +216,13 @@ With `--mcp`, coding agents (Claude Code, Codex, Cursor and others) can call `li
 swift build                    # debug build
 swift test                     # core tests plus native panel layout, focus and lifecycle tests
 swift run VibeKit              # run from the terminal
-./scripts/screenshots.sh       # render the README images from demo data
+./scripts/screenshots.sh       # render the README images and the social preview card from demo data
 swift scripts/make-icon.swift build   # redraw the app icon (copy build/icon-512.png to assets/icon.png)
 ```
 
 `VibeKitCore` holds the scanner, classifier and process control, with no UI. `VibeKit` is the AppKit and SwiftUI app. See the [design brief](docs/design/BRIEF.md) and [release guide](docs/RELEASING.md).
+
+`docs/images/social-preview.png` is the card shown when someone shares a link to this repository. After you regenerate it, upload it under the repository's **Settings › General › Social preview**, because GitHub has no API for that. `scripts/test-public-metadata.sh` checks its size along with the README's links and image alt text.
 
 Issues and pull requests are welcome. If Vibe Kit does not recognise your framework, open an issue describing how you start that server. If you include CLI output, redact private paths and project names.
 

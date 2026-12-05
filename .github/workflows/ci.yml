@@ -19,6 +19,8 @@ jobs:
         run: swift test
       - name: Release scripts
         run: scripts/test-release-scripts.sh
+      - name: Public metadata
+        run: scripts/test-public-metadata.sh
       - name: Bundle
         run: ./scripts/build-app.sh
       - name: Check the bundle
