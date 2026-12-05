@@ -614,3 +614,143 @@ extension CLIMCPTests {
         XCTAssertFalse(ProcessControl.isAlive(pid))
     }
 }
+
+extension CLIMCPTests {
+    /// Starts a recognized `http.server` fixture that reads `mode` on each start: "crash" exits with code 3 before it
+    /// binds, "slow" waits before it binds, "fork" binds in a forked child (its PID in `child.pid`) while the parent
+    /// exits 0, anything else binds at once. Returns the running server as a scan sees it.
+    private func startModalFixture(in dir: URL, mode: URL) async throws -> (Process, Server, UInt16, ListCommand) {
+        let script = dir.appendingPathComponent("http.server")
+        let body = """
+        import os, socket, sys, time
+        mode = open(sys.argv[2]).read().strip() if os.path.exists(sys.argv[2]) else ""
+        if mode == "crash":
+            print("boom: config error", file=sys.stderr, flush=True)
+            sys.exit(3)
+        if mode == "slow":
+            time.sleep(60)
+        if mode == "fork":
+            child = os.fork()
+            if child:
+                open(os.path.join(os.path.dirname(sys.argv[2]), "child.pid"), "w").write(str(child))
+                os._exit(0)
+        s = socket.socket()
+        s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        s.bind(('127.0.0.1', int(sys.argv[1])))
+        s.listen(1)
+        print('ready', flush=True)
+        sys.stdin.read()
+        """
+        try Data(body.utf8).write(to: script)
+        let port = try ListCommand().nextPort(from: UInt16.random(in: 40000...59000))
+        let process = Process(), input = Pipe()
+        process.executableURL = URL(fileURLWithPath: "/usr/bin/python3")
+        process.arguments = [script.path, String(port), mode.path]
+        process.currentDirectoryURL = dir
+        process.standardInput = input
+        process.standardOutput = FileHandle.nullDevice
+        process.standardError = FileHandle.nullDevice
+        try process.run()
+        let service = ListCommand(support: dir.appendingPathComponent("support"), logs: dir.appendingPathComponent("logs"))
+        let original = try await findServer(service, pid: process.processIdentifier, port: port)
+        return (process, original, port, service)
+    }
+
+    private func findServer(_ service: ListCommand, pid: Int32, port: UInt16) async throws -> Server {
+        for _ in 0..<120 {
+            if let found = service.scan(true, false).first(where: { $0.rootPid == pid && $0.primaryPort == port && $0.launch != nil }) {
+                return found
+            }
+            try await Task.sleep(for: .milliseconds(50))
+        }
+        throw CLIError("Fixture did not listen.")
+    }
+
+    /// A restart whose new server exits before it opens a port must fail, say why, and keep its log readable, like
+    /// the panel's "exited with code" toast. It used to print "Restarted" and exit 0 while nothing was running.
+    func testHeadlessRestartReportsAServerThatCrashesOnStartup() async throws {
+        let dir = try temporaryDirectory()
+        let mode = dir.appendingPathComponent("mode")
+        let (process, original, port, service) = try await startModalFixture(in: dir, mode: mode)
+        defer { if process.isRunning { process.terminate() } }
+
+        try Data("crash".utf8).write(to: mode)
+        var isolated = service
+        isolated.scan = { _, _ in [original] }
+        do {
+            let output = try await isolated.run(.restart(String(original.rootPid)), format: .json)
+            XCTFail("Restart should fail when the new server exits at once, got: \(output.text)")
+        } catch {
+            let message = error.localizedDescription
+            XCTAssertTrue(message.contains("exited with code 3"), message)
+            XCTAssertTrue(message.contains("boom: config error"), message)
+            XCTAssertTrue(message.contains(dir.appendingPathComponent("logs").path), message)
+            XCTAssertEqual((error as? CLIError)?.code, 1)
+        }
+        // The crash log stays findable by port after the server is gone.
+        var offline = service
+        offline.scan = { _, _ in [] }
+        let saved = try await offline.run(.logs(String(port), tail: 1), format: .text)
+        XCTAssertEqual(saved.text, "boom: config error\n")
+    }
+
+    /// A healthy restart returns as soon as the new server listens, not after the whole wait, and one that is slow to
+    /// bind still reports success once the wait runs out rather than failing a server that is only starting.
+    func testHeadlessRestartWaitsForAPortButNotForever() async throws {
+        let dir = try temporaryDirectory()
+        let mode = dir.appendingPathComponent("mode")
+        let (process, original, port, service) = try await startModalFixture(in: dir, mode: mode)
+        defer { if process.isRunning { process.terminate() } }
+
+        var patient = service
+        patient.scan = { _, _ in [original] }
+        patient.startupWait = .seconds(30)
+        let clock = ContinuousClock()
+        var started = clock.now
+        let first = try await patient.run(.restart(String(original.rootPid)), format: .json)
+        XCTAssertLessThan(clock.now - started, .seconds(10), "A restart that listens must not wait out startupWait")
+        XCTAssertFalse(Network.isPortFree(port), "It returned once the new server listened")
+        let firstPID = try XCTUnwrap((JSONSerialization.jsonObject(with: Data(first.text.utf8)) as? Object)?["pid"] as? Int32)
+        let firstRecord = try XCTUnwrap(try ManagedRegistry(directory: service.support).load().values.first { $0.pid == firstPID })
+        defer { ProcessControl.forceKill(root: firstPID, started: firstRecord.started) }
+        let replacement = try await findServer(service, pid: firstPID, port: port)
+
+        try Data("slow".utf8).write(to: mode)
+        var hasty = service
+        hasty.scan = { _, _ in [replacement] }
+        hasty.startupWait = .milliseconds(300)
+        started = clock.now
+        let second = try await hasty.run(.restart(String(replacement.rootPid)), format: .json)
+        XCTAssertLessThan(clock.now - started, .seconds(15), "It stops waiting after startupWait, long before the server binds")
+        let result = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(second.text.utf8)) as? Object)
+        XCTAssertEqual(result["status"] as? String, "restarted")
+        let pid = try XCTUnwrap(result["pid"] as? Int32)
+        let record = try XCTUnwrap(try ManagedRegistry(directory: service.support).load().values.first { $0.pid == pid })
+        defer { ProcessControl.forceKill(root: pid, started: record.started) }
+        XCTAssertTrue(ProcessControl.isAlive(pid), "The slow server is still starting")
+    }
+
+    /// A launcher that forks its server and exits 0 (`mongod --fork`, `memcached -d`) leaves the listener outside the
+    /// restarted process's tree. Once the port is held again the restart worked, so it must not be reported as failed.
+    func testHeadlessRestartAcceptsALauncherThatForksItsServer() async throws {
+        let dir = try temporaryDirectory()
+        let mode = dir.appendingPathComponent("mode")
+        let (process, original, port, service) = try await startModalFixture(in: dir, mode: mode)
+        defer { if process.isRunning { process.terminate() } }
+
+        try Data("fork".utf8).write(to: mode)
+        var isolated = service
+        isolated.scan = { _, _ in [original] }
+        let pidFile = dir.appendingPathComponent("child.pid")
+        defer {
+            if let text = try? String(contentsOf: pidFile, encoding: .utf8), let child = Int32(text),
+               let start = LibProc.startDate(child) {
+                ProcessControl.forceKill(root: child, started: start)
+            }
+        }
+        let output = try await isolated.run(.restart(String(original.rootPid)), format: .json)
+        let result = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(output.text.utf8)) as? Object)
+        XCTAssertEqual(result["status"] as? String, "restarted")
+        XCTAssertFalse(Network.isPortFree(port), "The forked server holds the port")
+    }
+}

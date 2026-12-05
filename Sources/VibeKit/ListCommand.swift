@@ -19,6 +19,8 @@ struct ListCommand {
     var scan: @Sendable (Bool, Bool) -> [Server] = Self.scanServers
     var isFree: @Sendable (UInt16) -> Bool = Network.isPortFree
     var clipboard: @Sendable () -> String? = { NSPasteboard.general.string(forType: .string) }
+    /// How long a restart waits for the new server to open a port before it reports success anyway.
+    var startupWait: Duration = .seconds(10)
 
     private static func scanServers(all: Bool, cpu: Bool) -> [Server] {
         let scanner = PortScanner()
@@ -93,7 +95,8 @@ struct ListCommand {
             let restart = action == .restart(target)
             if restart && server.launch == nil { throw CLIError("No launch command for \(server.title).") }
             if restart, let spec = server.launch {
-                let record = try await HeadlessLaunch.restart(spec, server: server, support: support, logs: logs)
+                let record = try await HeadlessLaunch.restart(spec, server: server, support: support, logs: logs,
+                                                              startupWait: startupWait)
                 if format != .text {
                     return try .json(["status": "restarted", "id": server.id, "pid": record.pid, "logPath": record.log.path])
                 }

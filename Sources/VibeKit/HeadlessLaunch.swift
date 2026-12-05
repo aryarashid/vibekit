@@ -6,7 +6,12 @@ enum HeadlessLaunch {
     /// Restarts `server` through `ProcessControl.spawn`, so headless CLI and MCP restarts preserve `argv[0]`
     /// (needed for Python virtualenvs and symlink-dispatched binaries), run in their own detached session, keep
     /// stdin open on a self-owned FIFO, and reap exited children in long-lived MCP processes.
-    static func restart(_ spec: LaunchSpec, server: Server, support: URL, logs: URL) async throws -> ManagedProcess {
+    ///
+    /// It returns once the new server listens on a port, or once `startupWait` passes with it still running, since
+    /// some servers take a while to bind. A server that exits first throws with its exit code and the end of its log,
+    /// as the panel does, rather than reporting a restart while nothing runs.
+    static func restart(_ spec: LaunchSpec, server: Server, support: URL, logs: URL,
+                        startupWait: Duration = .seconds(10)) async throws -> ManagedProcess {
         // Before anything is stopped: a server whose folder is gone keeps running rather than being stopped for good.
         do { try ProcessControl.checkFolder(spec) } catch {
             throw CLIError("Could not restart \(server.title). \(error.localizedDescription)")
@@ -32,11 +37,16 @@ enum HeadlessLaunch {
         var launched = false
         defer { if !launched { try? fm.removeItem(at: log) } }
         var pid: pid_t = 0
+        let exitStatus = ExitStatus()
+        var spawnedAt = Date()
         try await stop(server, support: support) {
-            pid = try ProcessControl.spawn(spec, environment: env, log: log).pid
+            spawnedAt = Date()
+            pid = try ProcessControl.spawn(spec, environment: env, log: log) { _, code in exitStatus.record(code) }.pid
             launched = true
         }
-        guard let started = LibProc.startDate(pid) else { throw CLIError("Restart exited before registration. Log: \(log.path)") }
+        let deadline = ContinuousClock.now + startupWait
+        // A server that exits at once may already be reaped. Register it anyway, so `vibekit logs` finds its log.
+        let started = LibProc.startDate(pid) ?? spawnedAt
         let owner = ManagedProcess.LogOwner(title: server.title, ports: server.ports.map(\.port),
                                            directory: server.project?.folder ?? spec.directory)
         let record = ManagedProcess(pid: pid, started: started, log: log, owner: owner)
@@ -46,7 +56,40 @@ enum HeadlessLaunch {
                 entries["\(pid)-\(Int(started.timeIntervalSince1970))"] = record
             }
         } catch { throw CLIError("Started PID \(pid), but could not save its log path: \(log.path). \(error.localizedDescription)") }
+        if let code = await exitBeforeListening(pid, ports: server.ports.map(\.port), exit: exitStatus, deadline: deadline) {
+            let what = code == 0 ? "exited before it opened a port" : "exited with code \(code)"
+            let tail = ((try? ListCommand.tail(log, lines: 5)) ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            throw CLIError("\(server.title) \(what) after restarting. Log: \(log.path)" + (tail.isEmpty ? "" : "\n" + tail))
+        }
         return record
+    }
+
+    /// The exit code if `pid` exits before it or a process under it listens on a port, nil once one listens or
+    /// `deadline` passes with it still running. A launcher that forks its server and exits 0 (`mongod --fork`,
+    /// `memcached -d`) leaves the listener outside this tree, so after a clean exit it waits for one of `ports`
+    /// to be held again, and fails only if none is by `deadline`.
+    private static func exitBeforeListening(_ pid: pid_t, ports: [UInt16], exit: ExitStatus,
+                                            deadline: ContinuousClock.Instant) async -> Int32? {
+        while true {
+            switch exit.code {
+            case nil:
+                if PortScanner.processTree(of: pid).contains(where: { !LibProc.listeningSockets($0).isEmpty }) { return nil }
+            case 0?:
+                if ports.contains(where: { !Network.isPortFree($0) }) { return nil }
+            case let code?:
+                return code
+            }
+            guard ContinuousClock.now < deadline else { return exit.code }
+            try? await Task.sleep(for: .milliseconds(100))
+        }
+    }
+
+    /// Set from the reaper's queue when the restarted server exits. Only the reaper sees the exit status.
+    private final class ExitStatus: @unchecked Sendable {
+        private let lock = NSLock()
+        private var value: Int32?
+        var code: Int32? { lock.withLock { value } }
+        func record(_ code: Int32) { lock.withLock { value = code } }
     }
 
     /// A second CLI that resolved the same old PID must not launch another copy after the first stopped it.
