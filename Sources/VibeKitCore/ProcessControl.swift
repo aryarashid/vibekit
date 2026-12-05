@@ -347,10 +347,9 @@ public enum ShellEnvironment {
     /// The login shell's environment, or nil when the shell timed out, failed or printed no PATH. Unlike `load`, a
     /// caller can tell the fallback apart from a real read, so it never keeps the fallback in place of the real one.
     public static func read(timeout: TimeInterval = 6) async -> [String]? {
+        // A thread of its own, not a shared pool's: the read blocks for up to `timeout`.
         await withCheckedContinuation { continuation in
-            DispatchQueue.global(qos: .userInitiated).async {
-                continuation.resume(returning: read(shell: nil, timeout: timeout))
-            }
+            Thread { continuation.resume(returning: read(shell: nil, timeout: timeout)) }.start()
         }
     }
 
@@ -384,7 +383,10 @@ public enum ShellEnvironment {
             let group = DispatchGroup()
             group.enter()
             let box = DataBox()
-            DispatchQueue.global().async {
+            // The reader blocks until the end marker or end of file, so it gets a thread of its own. On Dispatch's
+            // shared pool it waited behind other blocked work while the environment sat unread in the pipe, and the
+            // read timed out and fell back even though the shell had answered at once.
+            Thread {
                 let descriptor = output.fileHandleForReading.fileDescriptor
                 var data = Data()
                 var finished = false
@@ -407,7 +409,7 @@ public enum ShellEnvironment {
                     if data.range(of: end, in: searchFrom..<data.count) != nil { finish() }
                 }
                 finish()
-            }
+            }.start()
             if group.wait(timeout: deadline) == .timedOut {
                 // An interactive zsh ignores SIGTERM, and whatever its rc file is stuck on is a child of it. Kill the
                 // whole tree so neither outlives the timeout, and the pipe closes so the reader thread ends too.

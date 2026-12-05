@@ -21,8 +21,10 @@ struct ShellEnvironmentTests {
         defer { try? FileManager.default.removeItem(at: shell.deletingLastPathComponent()) }
 
         let env = ShellEnvironment.load(shell: shell.path, timeout: 5)
-        #expect(env.contains("PATH=/stand/in/bin"))
-        #expect(env.contains("VIBEKIT_TEST=yes"))
+        // Bools, so a failure does not print the whole environment of the machine running the tests.
+        let path = env.contains("PATH=/stand/in/bin"), variable = env.contains("VIBEKIT_TEST=yes")
+        #expect(path)
+        #expect(variable)
     }
 
     /// A shell that prints no PATH (or times out) is a failed read. `read` says so, so the app does not keep the
@@ -33,8 +35,9 @@ struct ShellEnvironmentTests {
 
         #expect(ShellEnvironment.read(shell: shell.path, timeout: 5) == nil)
         let env = ShellEnvironment.load(shell: shell.path, timeout: 5)
-        #expect(env.contains { $0.hasPrefix("PATH=") })
-        #expect(!env.contains("VIBEKIT_TEST=yes"))
+        let hasPath = env.contains { $0.hasPrefix("PATH=") }, kept = env.contains("VIBEKIT_TEST=yes")
+        #expect(hasPath)
+        #expect(!kept)
     }
 
     /// An rc file that starts something in the background (`(daemon &)`, `cmd &`) hands it the shell's stdout. The shell
@@ -61,6 +64,25 @@ struct ShellEnvironmentTests {
         let kept = env.contains("VIBEKIT_TEST=from-rc")
         #expect(kept, "The environment the shell printed was thrown away")
         #expect(Date().timeIntervalSince(started) < 3, "Reading waited for the background job instead of the shell")
+    }
+
+    /// The reader waited for a thread from Dispatch's shared pool. When other work held that pool (a busy app, or
+    /// tests running side by side on a small CI machine), the shell's output sat unread in the pipe until the timeout,
+    /// and the read fell back as if the shell had hung.
+    @Test func aBusyDispatchPoolDoesNotDelayTheRead() async throws {
+        let shell = try Self.makeShell(#"printf '\n__VIBEKIT_ENV__\n'; printf 'PATH=/stand/in/bin\0__VIBEKIT_ENV_END__\n'"#)
+        defer { try? FileManager.default.removeItem(at: shell.deletingLastPathComponent()) }
+
+        let release = DispatchSemaphore(value: 0)
+        let blockers = 128
+        for _ in 0..<blockers { DispatchQueue.global().async { release.wait() } }
+        defer { for _ in 0..<blockers { release.signal() } }
+
+        let started = Date()
+        let env = ShellEnvironment.read(shell: shell.path, timeout: 3)
+        let elapsed = Date().timeIntervalSince(started)
+        #expect(env != nil, "The read fell back after \(elapsed) seconds")
+        #expect(elapsed < 2, "The read waited \(elapsed) seconds for a free thread")
     }
 
     /// An interactive zsh ignores SIGTERM, so a login shell stuck in its rc file (a network call, a prompt waiting for
