@@ -1,5 +1,6 @@
 import Darwin
 import Foundation
+import VibeKitCore
 
 /// GUI and headless launches share one registry. Lock a separate inode because atomic JSON writes rename the file.
 struct ManagedRegistry {
@@ -20,6 +21,14 @@ struct ManagedRegistry {
             NSLog("Vibe Kit: managed.json could not be read as a registry, so it starts empty")
             return [:]
         }
+    }
+
+    /// Whether an entry still points at something: a headless run's log, kept for a day so `vibekit logs` can read a
+    /// crash, or a process that is still running.
+    static func isCurrent(_ process: ManagedProcess, now: Date = Date()) -> Bool {
+        (process.owner != nil && process.started > now.addingTimeInterval(-86_400)
+            && FileManager.default.fileExists(atPath: process.log.path))
+            || (LibProc.startDate(process.pid).map { abs($0.timeIntervalSince(process.started)) < 1 } ?? false)
     }
 
     private struct Lossy: Decodable {
