@@ -20,7 +20,7 @@ Requires macOS 14 or later. The signed, notarized download supports Apple silico
 
 1. Open `Vibe-Kit.dmg` and drag **Vibe Kit** into **Applications**.
 2. Open **Vibe Kit** from Applications, then click the **V** in the menu bar or press **⌃⌥⌘V**.
-3. Type a project name or port to find a running server. Select it and press **Return** to open it. If no dev servers appear, start one as you normally would, then open the panel again.
+3. Type a project name or port to find a running server. Select it and press **Return** to open it. If no dev servers appear, start one as you normally would, then open the panel again. Still missing? See [Troubleshooting](#troubleshooting).
 
 ### Try it from the terminal
 
@@ -231,6 +231,31 @@ Other clients, such as Cursor, take the same command in their MCP config file:
 Add `--allow-control` after `--mcp` only if you want the agent to stop and restart servers. If you installed the app in `~/Applications`, change the path to match.
 
 `--snapshot out.png --demo` renders sample servers and prompts instead of yours, which is how the screenshots above are made.
+
+## Troubleshooting
+
+**A server I started is not in the list.**
+
+- Type its port number in the panel. Vibe Kit says whether the port is free and, if not, which process holds it.
+- Vibe Kit lists only processes your macOS user owns. A server started with `sudo`, or by another user or a system service, does not appear. Typing its port offers a `sudo lsof` command you can copy to find it.
+- Listeners Vibe Kit does not recognise go under **Other Listeners**, which is folded away by default. Searching shows them, or turn on **Show other listeners (apps and system services)** in Settings. In the terminal, `vibekit --list --all` includes them.
+- If your framework lands in Other Listeners, [open an issue](https://github.com/aryarashid/vibekit/issues) that says how you start it.
+
+**⌃⌥⌘V or ⌃⌥⌘P does nothing.** Another app already uses that shortcut, and Settings says so under the shortcut toggles. Click the **V** in the menu bar instead, or free the shortcut in the other app and relaunch Vibe Kit.
+
+**Docker or OrbStack shows as one row instead of its containers.** Vibe Kit asks the Docker socket for containers while the panel is open. It looks at `DOCKER_HOST`, `~/.orbstack/run/docker.sock`, `/var/run/docker.sock` and `~/.docker/run/docker.sock`. If none answers, the runtime appears as a single listener. Check that Docker or OrbStack is running.
+
+**Restart is missing for a server.** Vibe Kit restarts a server only when it can recover the command that started it. Containers are restarted by Docker or OrbStack, not by Vibe Kit. Otherwise, stop the server and start it again from your terminal.
+
+**`vibekit: command not found`.** The link from **Settings › Command line** usually goes in `~/.local/bin`, which a new Mac does not have on its `PATH`. Add it, then open a new terminal:
+
+```sh
+echo 'export PATH="$HOME/.local/bin:$PATH"' >> ~/.zshrc
+```
+
+Or call the app binary by its full path, as in [Try it from the terminal](#try-it-from-the-terminal).
+
+**My agent cannot see Vibe Kit's tools.** Check that the path in the agent's MCP config matches where the app is (`/Applications` or `~/Applications`), then restart the agent. Run the same command yourself to see any error. It should wait silently for input; press ⌃C to quit.
 
 ## Development
 
