@@ -14,6 +14,8 @@ final class PromptStore {
     private(set) var problem: String?
 
     private struct FileStamp: Equatable {
+        let device: UInt64?
+        let inode: UInt64?
         let modified: Date?
         let size: UInt64?
     }
@@ -266,12 +268,16 @@ final class PromptStore {
     }
 
     /// Read fresh every time. `URL.resourceValues` caches on the URL, which hid edits made outside Vibe Kit
-    /// and then let the next save write over them. Include size so same-second edits are caught too.
+    /// and then let the next save write over them. Include file identity because an atomic
+    /// replacement can preserve both the modification date and size.
     private func currentStamp() -> FileStamp? {
         guard let attributes = try? FileManager.default.attributesOfItem(atPath: PromptLibrary.destination(of: file).path) else {
             return nil
         }
-        return FileStamp(modified: attributes[.modificationDate] as? Date, size: attributes[.size] as? UInt64)
+        return FileStamp(device: attributes[.systemNumber] as? UInt64,
+                         inode: attributes[.systemFileNumber] as? UInt64,
+                         modified: attributes[.modificationDate] as? Date,
+                         size: attributes[.size] as? UInt64)
     }
 
     /// Sample prompts for `--snapshot --demo`. Nothing is saved.
