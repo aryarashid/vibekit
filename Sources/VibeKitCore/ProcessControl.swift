@@ -351,10 +351,16 @@ public enum ShellEnvironment {
     static func load(shell: String?, timeout: TimeInterval) -> [String] {
         let shell = shell ?? ProcessInfo.processInfo.environment["SHELL"].flatMap { $0.isEmpty ? nil : $0 } ?? "/bin/zsh"
         let marker = "__VIBEKIT_ENV__"
+        let endMarker = "__VIBEKIT_ENV_END__"
+        // `env -0` ends its last entry with a NUL, so the end marker is matched together with it.
+        let end = Data([0] + Array((endMarker + "\n").utf8))
         let process = Process()
         process.executableURL = URL(fileURLWithPath: shell)
-        // Interactive login shell, so PATH changes in .zshrc (nvm, fnm, mise, asdf) are included.
-        process.arguments = ["-ilc", "printf '\\n\(marker)\\n'; /usr/bin/env -0"]
+        // Interactive login shell, so PATH changes in .zshrc (nvm, fnm, mise, asdf) are included. The end marker says
+        // the environment is all here: something the rc file started in the background can hold stdout open long
+        // after the shell exits, so end of file may not come. The last command replaces the shell, so a login zsh
+        // never runs `.zlogout` or exit hooks, which could hang or stop something the rc file just started.
+        process.arguments = ["-ilc", "printf '\\n\(marker)\\n'; /usr/bin/env -0; exec /usr/bin/printf '\(endMarker)\\n'"]
         process.standardInput = FileHandle.nullDevice
         let output = Pipe()
         process.standardOutput = output
@@ -368,8 +374,28 @@ public enum ShellEnvironment {
             group.enter()
             let box = DataBox()
             DispatchQueue.global().async {
-                box.data = output.fileHandleForReading.readDataToEndOfFile()
-                group.leave()
+                let descriptor = output.fileHandleForReading.fileDescriptor
+                var data = Data()
+                var finished = false
+                func finish() {
+                    guard !finished else { return }
+                    finished = true
+                    box.data = data
+                    group.leave()
+                }
+                var buffer = [UInt8](repeating: 0, count: 65_536)
+                while true {
+                    let count = read(descriptor, &buffer, buffer.count)
+                    if count < 0, errno == EINTR { continue }
+                    guard count > 0 else { break }
+                    // Keep reading after the end marker and discard it, so a background job that writes to stdout
+                    // later is not killed by SIGPIPE.
+                    guard !finished else { continue }
+                    let searchFrom = max(0, data.count - end.count + 1)
+                    data.append(contentsOf: buffer[..<count])
+                    if data.range(of: end, in: searchFrom..<data.count) != nil { finish() }
+                }
+                finish()
             }
             if group.wait(timeout: deadline) == .timedOut {
                 // An interactive zsh ignores SIGTERM, and whatever its rc file is stuck on is a child of it. Kill the
@@ -379,7 +405,8 @@ public enum ShellEnvironment {
             }
             let data = box.data
             if let range = data.range(of: Data((marker + "\n").utf8)) {
-                let body = data[range.upperBound...]
+                var body = data[range.upperBound...]
+                if let stop = body.range(of: end) { body = body[..<stop.lowerBound] }
                 let entries = body.split(separator: 0).map { String(decoding: $0, as: UTF8.self) }
                     .filter { $0.contains("=") && !$0.hasPrefix("\n") }
                 if entries.contains(where: { $0.hasPrefix("PATH=") }) { env = entries }
