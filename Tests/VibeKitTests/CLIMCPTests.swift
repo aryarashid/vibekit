@@ -889,3 +889,101 @@ extension CLIMCPTests {
         }
     }
 }
+
+extension CLIMCPTests {
+    /// Only the panel dropped finished registry entries and old logs, and only its scan or launch did it. Each CLI or
+    /// MCP restart writes a new log, so with the panel closed both piled up, and an entry kept past its day for
+    /// another project on the same port left `vibekit logs <port>` ambiguous for good. A restart now tidies both,
+    /// keeping whatever a running server or Recently Stopped still points at.
+    func testHeadlessRestartDropsExpiredEntriesAndOldLogs() async throws {
+        let dir = try temporaryDirectory()
+        let mode = dir.appendingPathComponent("mode")
+        let (process, original, port, service) = try await startModalFixture(in: dir, mode: mode)
+        defer { if process.isRunning { process.terminate() } }
+        let logs = service.logs, now = Date()
+        try FileManager.default.createDirectory(at: logs, withIntermediateDirectories: true)
+        func log(_ name: String, days: Double) throws -> URL {
+            let url = logs.appendingPathComponent(name)
+            try Data("\(name)\n".utf8).write(to: url)
+            try FileManager.default.setAttributes([.modificationDate: now.addingTimeInterval(-days * 86_400)], ofItemAtPath: url.path)
+            return url
+        }
+        // Another project that ran on this port two months ago, long dead.
+        let expired = try log("server-\(port)-old.log", days: 60)
+        // A running server's log, quiet for as long, and a stopped one the panel still lists.
+        let running = try log("running.log", days: 60)
+        let listed = try log("listed.log", days: 60)
+        let unreferenced = try log("unreferenced.log", days: 60)
+        let panelExited = try log("panel-exited.log", days: 60)
+        let replaced = try log("replaced.log", days: 60)
+        let me = getpid(), myStart = try XCTUnwrap(LibProc.startDate(me))
+        try ManagedRegistry(directory: service.support).update {
+            $0["9-1"] = ManagedProcess(pid: 999_999, started: now.addingTimeInterval(-60 * 86_400), log: expired,
+                                       owner: .init(title: "Old", ports: [port], directory: "/tmp/old-project"))
+            $0["\(me)-1"] = ManagedProcess(pid: me, started: myStart, log: running)
+            // A panel launch that has just exited. The panel copies its log to Recently Stopped before it drops the
+            // entry, so a restart from elsewhere leaves both alone.
+            $0["8-1"] = ManagedProcess(pid: 999_998, started: now.addingTimeInterval(-60 * 86_400), log: panelExited)
+            // The server being restarted, started by an earlier CLI restart over a day ago. Once stopped, its entry looks
+            // expired, but an open panel still holds it and saves its log to Recently Stopped.
+            $0[original.id] = ManagedProcess(pid: original.rootPid, started: now.addingTimeInterval(-2 * 86_400), log: replaced,
+                                             owner: .init(title: original.title, ports: [port], directory: "/tmp/restarted"))
+        }
+        let recent = RecentServer(title: "Listed", frameworkName: "Vite", frameworkColor: nil, port: 1, branch: nil,
+                                  launch: LaunchSpec(executable: "vite", arguments: ["vite"], directory: "/tmp/listed", viaShell: false,
+                                                     environment: nil), stoppedAt: now, log: listed)
+        try JSONEncoder().encode([recent]).write(to: service.support.appendingPathComponent("recents.json"))
+
+        try Data("crash".utf8).write(to: mode)
+        var isolated = service
+        isolated.scan = { _, _ in [original] }
+        do {
+            _ = try await isolated.run(.restart(String(original.rootPid)), format: .json)
+            XCTFail("The fixture crashes on restart")
+        } catch {
+            XCTAssertTrue(error.localizedDescription.contains("exited with code 3"), error.localizedDescription)
+        }
+
+        let entries = try ManagedRegistry(directory: service.support).load()
+        XCTAssertNil(entries["9-1"], "An entry past its day with nothing running is dropped")
+        XCTAssertNotNil(entries["\(me)-1"], "A running server's entry stays")
+        XCTAssertNotNil(entries["8-1"], "The panel's own entries are the panel's to drop")
+        XCTAssertEqual(entries.count, 3, "The crashed restart's own entry stays for `vibekit logs`")
+        let fm = FileManager.default
+        // An open panel may still hold the dropped entry and save its log to Recently Stopped, so it stays this time.
+        // Nothing points at it now, so the next prune removes it, as it did `unreferenced`.
+        XCTAssertTrue(fm.fileExists(atPath: expired.path))
+        XCTAssertFalse(fm.fileExists(atPath: unreferenced.path))
+        XCTAssertTrue(fm.fileExists(atPath: running.path))
+        XCTAssertTrue(fm.fileExists(atPath: listed.path))
+        XCTAssertTrue(fm.fileExists(atPath: panelExited.path))
+        XCTAssertTrue(fm.fileExists(atPath: replaced.path), "The panel still saves the restarted server's log to Recently Stopped")
+
+        var offline = service
+        offline.scan = { _, _ in [] }
+        let saved = try await offline.run(.logs(String(port), tail: 1), format: .text)
+        XCTAssertEqual(saved.text, "boom: config error\n", "The other project's old run no longer makes the port ambiguous")
+    }
+
+    /// A Recently Stopped list that cannot be read could name any log, so nothing is pruned then.
+    func testHeadlessRestartKeepsLogsWhenRecentlyStoppedCannotBeRead() async throws {
+        let dir = try temporaryDirectory()
+        let mode = dir.appendingPathComponent("mode")
+        let (process, original, _, service) = try await startModalFixture(in: dir, mode: mode)
+        defer { if process.isRunning { process.terminate() } }
+        let logs = service.logs
+        try FileManager.default.createDirectory(at: logs, withIntermediateDirectories: true)
+        let old = logs.appendingPathComponent("old.log")
+        try Data("old\n".utf8).write(to: old)
+        try FileManager.default.setAttributes([.modificationDate: Date().addingTimeInterval(-60 * 86_400)], ofItemAtPath: old.path)
+        try FileManager.default.createDirectory(at: service.support, withIntermediateDirectories: true)
+        // A folder where the file should be cannot be read as one.
+        try FileManager.default.createDirectory(at: service.support.appendingPathComponent("recents.json"), withIntermediateDirectories: true)
+
+        try Data("crash".utf8).write(to: mode)
+        var isolated = service
+        isolated.scan = { _, _ in [original] }
+        _ = try? await isolated.run(.restart(String(original.rootPid)), format: .json)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: old.path))
+    }
+}

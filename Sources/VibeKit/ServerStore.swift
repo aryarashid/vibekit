@@ -210,11 +210,8 @@ final class ServerStore {
         self.persistenceDirectory = persistenceDirectory
         self.logsDirectory = logsDirectory
         recents = (try? RecentServer.loadList(from: persistenceDirectory.appendingPathComponent("recents.json"))) ?? []
-        let cutoff = Date().addingTimeInterval(-86_400)
-        managed = (Self.load([String: ManagedProcess].self, from: persistenceDirectory.appendingPathComponent("managed.json")) ?? [:]).filter { _, process in
-            (process.owner != nil && process.started > cutoff && FileManager.default.fileExists(atPath: process.log.path))
-                || (LibProc.startDate(process.pid).map { abs($0.timeIntervalSince(process.started)) < 1 } ?? false)
-        }
+        managed = (Self.load([String: ManagedProcess].self, from: persistenceDirectory.appendingPathComponent("managed.json")) ?? [:])
+            .filter { ManagedRegistry.isCurrent($0.value) }
     }
 
     // MARK: Lists

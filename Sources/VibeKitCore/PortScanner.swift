@@ -206,7 +206,12 @@ public final class PortScanner: @unchecked Sendable {
             // A lone argument with spaces is usually a title, but it is also how a binary in a folder with a space
             // in its name starts with no arguments: `/Users/dev/My App/.build/debug/server`.
             if facts.argv.count == 1 { return !first.contains(" ") || (first.hasPrefix("/") && first == facts.executable) }
-            return !(first.contains(" ") && facts.argv.dropFirst().allSatisfy(\.isEmpty))
+            guard facts.argv.dropFirst().allSatisfy(\.isEmpty) else { return true }
+            // A title blanks the arguments after it, with or without a space in it: `process.title = "api"` reads as
+            // `["api", ""]`, and replaying that would run the runtime with no script. A program given an empty argument
+            // on purpose still names itself first.
+            let named = (first as NSString).lastPathComponent == (facts.executable as NSString).lastPathComponent
+            return first == facts.executable || (named && !first.contains(" "))
         }
 
         var title: String { facts.argv.filter { !$0.isEmpty }.joined(separator: " ") }
