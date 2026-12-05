@@ -25,6 +25,7 @@ struct ServerDetail: View {
                         .font(.system(size: 12, weight: .medium))
                         .foregroundStyle(page.title == nil ? .secondary : .primary)
                         .lineLimit(1)
+                        .help(page.title ?? "The page has no <title>")
                     Spacer(minLength: 4)
                     StatusChip(status: page.status, onRecheck: { store.reprobe(server) })
                 }
@@ -122,6 +123,7 @@ struct ServerDetail: View {
                 .font(.system(size: 10, weight: .medium))
                 .foregroundStyle(Theme.readout)
                 .frame(width: 14)
+                .accessibilityHidden(true)
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 5) {
                     ForEach(bindings, id: \.port) { binding in
@@ -167,6 +169,9 @@ struct ServerDetail: View {
         }
         .buttonStyle(PanelButtonStyle(ink: .primary, hoverInk: .primary, tint: server.framework.tint, restingFill: 0.08))
         .help(helpText)
+        // Otherwise VoiceOver reads ":3000" and gives no hint that it opens or copies.
+        .accessibilityLabel(Text(verbatim: "Port \(binding.port)"))
+        .accessibilityHint(helpText)
     }
 
     private var processSummary: String {
@@ -183,6 +188,7 @@ struct ServerDetail: View {
                 .font(.system(size: 10, weight: .medium))
                 .foregroundStyle(Theme.readout)
                 .frame(width: 14)
+                .accessibilityHidden(true)
             Text(text)
                 .font(mono ? Theme.monoSmall : Theme.metaFont)
                 .foregroundStyle(.secondary)
@@ -228,6 +234,7 @@ struct StatusChip: View {
         } else {
             chip
                 .help(HTTPURLResponse.localizedString(forStatusCode: status).capitalized)
+                .accessibilityLabel(Text(verbatim: "HTTP \(status)"))
         }
     }
 }

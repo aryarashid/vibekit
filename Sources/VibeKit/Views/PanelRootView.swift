@@ -126,8 +126,10 @@ struct PageHeader<Trailing: View>: View {
                 .keyboardShortcut(.cancelAction)
             VStack(alignment: .leading, spacing: 0) {
                 Text(title).font(.system(size: 13, weight: .semibold))
+                    .accessibilityAddTraits(.isHeader)
                 if let subtitle {
-                    Text(subtitle).font(Theme.metaFont).foregroundStyle(.secondary).lineLimit(1)
+                    Text(subtitle).font(Theme.metaFont).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
+                        .help(subtitle)
                 }
             }
             Spacer()
@@ -329,6 +331,10 @@ struct ServerListPage: View {
             .buttonStyle(.plain)
             .disabled(!query.isEmpty)
             .help(section.items.isEmpty ? "Show apps and system services that listen on a port" : "Hide")
+            // VoiceOver read only "OTHER 4", with no sign it opens or whether it is open.
+            .accessibilityLabel("\(section.title), \(count)")
+            .accessibilityValue(section.items.isEmpty ? "Collapsed" : "Expanded")
+            .accessibilityHint(section.items.isEmpty ? "Shows apps and system services that listen on a port" : "Hides them")
         } else if section.id == "recents" {
             SectionHeader(title: section.title, count: section.items.count, trailing: AnyView(
                 Button { store.clearRecents() } label: {
@@ -407,6 +413,10 @@ struct ServerListPage: View {
             } else {
                 Text("No matches for “\(query)”")
                     .font(.system(size: 13, weight: .semibold))
+                    .lineLimit(2)
+                    .truncationMode(.middle)
+                    .multilineTextAlignment(.center)
+                    .padding(.horizontal, 16)
                 Text("Search by project, port, framework, branch, launcher or command.")
                     .font(Theme.metaFont)
                     .foregroundStyle(.secondary)
@@ -432,14 +442,7 @@ struct ServerListPage: View {
             Divider().opacity(0.6)
             HStack(spacing: 8) {
                 if let toast = store.toast {
-                    Image(systemName: toast.isError ? "exclamationmark.triangle.fill" : "checkmark.circle.fill")
-                        .foregroundStyle(toast.isError ? Theme.warning : Theme.live)
-                        .font(.system(size: 11.5))
-                    Text(toast.message)
-                        .font(Theme.metaFont)
-                        .lineLimit(1)
-                        .truncationMode(.middle)
-                        .transition(.opacity)
+                    ToastLabel(toast: toast).transition(.opacity)
                 } else {
                     summary(dev)
                 }
@@ -503,8 +506,10 @@ struct ServerListPage: View {
                 confirmStopAll = false
             } else {
                 confirmStopAll = true
+                let voiceOver = NSWorkspace.shared.isVoiceOverEnabled
+                if voiceOver { AccessibilityNotification.Announcement(Self.stopAllConfirmPrompt(count: count)).post() }
                 stopAllResetTask = Task {
-                    try? await Task.sleep(for: .seconds(3))
+                    try? await Task.sleep(for: Self.stopAllConfirmWindow(voiceOver: voiceOver))
                     if !Task.isCancelled { confirmStopAll = false }
                 }
             }
@@ -520,7 +525,16 @@ struct ServerListPage: View {
                                      restingFill: confirmStopAll ? 0.14 : 0.06))
         .animation(.easeOut(duration: 0.15), value: confirmStopAll)
         .help("Stop every dev server")
+        .accessibilityLabel(confirmStopAll ? Self.stopAllConfirmPrompt(count: count) : "Stop all \(count == 1 ? "1 dev server" : "\(count) dev servers")")
+        .accessibilityHint(confirmStopAll ? "" : "Asks you to press again to confirm")
     }
+
+    static func stopAllConfirmPrompt(count: Int) -> String {
+        "Press again to stop \(count == 1 ? "1 dev server" : "all \(count) dev servers")"
+    }
+
+    /// How long Stop All waits for the second press. Longer with VoiceOver, which first reads the new label out.
+    static func stopAllConfirmWindow(voiceOver: Bool) -> Duration { .seconds(voiceOver ? 10 : 3) }
 
     // MARK: Keyboard
 
