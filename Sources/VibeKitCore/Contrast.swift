@@ -7,8 +7,26 @@ public enum Contrast {
     /// What shapes and icons need, such as status lights.
     public static let graphics = 3.0
     /// The glass behind the text: about #EBEBEB in light mode and #262626 in dark mode.
-    static let lightPanel = luminance(0xEBEBEB)
-    static let darkPanel = luminance(0x262626)
+    static let lightPanelHex: UInt32 = 0xEBEBEB
+    static let darkPanelHex: UInt32 = 0x262626
+    static let lightPanel = luminance(lightPanelHex)
+    static let darkPanel = luminance(darkPanelHex)
+
+    /// What sits between the glass and a chip's text. The views draw with these same numbers.
+    public struct Backdrop: Sendable {
+        /// The primary color laid over the glass by a selected or open row: black in light mode, white in dark.
+        public var shade: Double
+        /// The text's own color laid over that, as the chip's tinted fill.
+        public var fill: Double
+
+        public init(shade: Double = 0, fill: Double = 0) {
+            self.shade = shade
+            self.fill = fill
+        }
+
+        /// The bare panel.
+        public static let panel = Backdrop()
+    }
 
     /// Relative luminance of an sRGB color, from 0 (black) to 1 (white).
     public static func luminance(_ hex: UInt32) -> Double {
@@ -27,20 +45,25 @@ public enum Contrast {
         (max(a, b) + 0.05) / (min(a, b) + 0.05)
     }
 
-    /// Contrast of `hex` against the panel.
-    public static func onPanel(_ hex: UInt32, dark: Bool) -> Double {
-        ratio(luminances: luminance(hex), dark ? darkPanel : lightPanel)
+    /// Contrast of `hex` against the panel, or against a chip on it whose fill is `hex` itself at `backdrop.fill`.
+    public static func onPanel(_ hex: UInt32, dark: Bool, backdrop: Backdrop = .panel) -> Double {
+        guard backdrop.shade > 0 || backdrop.fill > 0 else {
+            return ratio(luminances: luminance(hex), dark ? darkPanel : lightPanel)
+        }
+        let shaded = mix(dark ? darkPanelHex : lightPanelHex, dark ? 0xFFFFFF : 0x000000, backdrop.shade)
+        return ratio(hex, mix(shaded, hex, backdrop.fill))
     }
 
     /// The color itself when it already reads well on the panel. Otherwise it is mixed toward black in light mode,
     /// or white in dark mode, only as far as it takes to reach `needed`, so the hue stays recognisable.
-    public static func readable(_ hex: UInt32, dark: Bool, needed: Double = minimum) -> UInt32 {
-        guard onPanel(hex, dark: dark) < needed else { return hex }
+    /// A chip's fill moves with its text, so each step is checked against the fill that step would draw.
+    public static func readable(_ hex: UInt32, dark: Bool, needed: Double = minimum, backdrop: Backdrop = .panel) -> UInt32 {
+        guard onPanel(hex, dark: dark, backdrop: backdrop) < needed else { return hex }
         let target: UInt32 = dark ? 0xFFFFFF : 0x000000
         var low = 0.0, high = 1.0
         for _ in 0..<16 {
             let mid = (low + high) / 2
-            if onPanel(mix(hex, target, mid), dark: dark) >= needed { high = mid } else { low = mid }
+            if onPanel(mix(hex, target, mid), dark: dark, backdrop: backdrop) >= needed { high = mid } else { low = mid }
         }
         return mix(hex, target, high)
     }
