@@ -54,6 +54,12 @@ for link in links:
         continue
     path = urllib.parse.unquote(link.split("#")[0])
     check(f"README link {path}", os.path.exists(path), "file is missing")
+    if os.path.exists(path) and path.endswith(".png"):
+        img_data = open(path, "rb").read()
+        valid_png = img_data[:8] == b"\x89PNG\r\n\x1a\n" and img_data[12:16] == b"IHDR"
+        img_w, img_h = struct.unpack(">II", img_data[16:24]) if valid_png else (0, 0)
+        check(f"README image {path} is a valid PNG", valid_png and img_w > 0 and img_h > 0, f"{img_w}x{img_h}")
+        check(f"README image {path} is under 5 MB", len(img_data) < 5_000_000, f"{len(img_data)} bytes")
 
 for tag in re.findall(r"<img\b[^>]*>", prose):
     alt = re.search(r'alt="([^"]*)"', tag)
@@ -115,10 +121,25 @@ check("RELEASING.md heading hierarchy does not skip levels", not releasing_skips
 
 brief = open("docs/design/BRIEF.md", encoding="utf-8").read()
 check("docs/design/BRIEF.md has no em dashes", "\u2014" not in brief, "found em dash in docs/design/BRIEF.md")
+brief_headings = [(len(m.group(1)), m.group(2).strip())
+                  for m in re.finditer(r"^\s{0,3}(#{1,6})\s+(.+?)\s*#*\s*$", brief, flags=re.M)]
+brief_h1s = [t for lvl, t in brief_headings if lvl == 1]
+check("docs/design/BRIEF.md has a single H1 heading", len(brief_h1s) == 1, f"found {brief_h1s}")
+brief_skips = [
+    f"H{p} '{pt}' -> H{l} '{t}'"
+    for (p, pt), (l, t) in zip(brief_headings, brief_headings[1:])
+    if l > p + 1
+]
+check("docs/design/BRIEF.md heading hierarchy does not skip levels", not brief_skips, ", ".join(brief_skips))
 
-for view_path in sorted(glob.glob("Sources/VibeKit/Views/*.swift")):
-    view_src = open(view_path, encoding="utf-8").read()
-    check(f"{view_path} has no em dashes", "\u2014" not in view_src, f"found em dash in {view_path}")
+for copy_path in sorted(glob.glob("Sources/VibeKit/Views/*.swift")) + [
+    "Sources/VibeKit/CLIArguments.swift",
+    "Sources/VibeKit/MCPServer.swift",
+    "Sources/VibeKit/Settings.swift",
+    "Sources/VibeKit/Updater.swift",
+]:
+    copy_src = open(copy_path, encoding="utf-8").read()
+    check(f"{copy_path} has no em dashes", "\u2014" not in copy_src, f"found em dash in {copy_path}")
 
 # Public metadata consistency: VERSION, Resources/Info.plist, Package.swift, and README.md.
 version = open("VERSION", encoding="utf-8").read().strip()
@@ -134,6 +155,14 @@ check("Info.plist LSApplicationCategoryType is developer-tools",
 check("Info.plist NSHumanReadableCopyright matches MIT license",
       "MIT" in str(plist.get("NSHumanReadableCopyright", "")) and "MIT" in readme,
       str(plist.get("NSHumanReadableCopyright")))
+check("Info.plist CFBundleDisplayName is Vibe Kit",
+      plist.get("CFBundleDisplayName") == "Vibe Kit", str(plist.get("CFBundleDisplayName")))
+check("Info.plist disables Sparkle system profile (matches Privacy docs)",
+      plist.get("SUEnableSystemProfile") is False and "sends no system profile" in readme,
+      str(plist.get("SUEnableSystemProfile")))
+check("Info.plist checks for updates daily (86400s, matches Updates docs)",
+      plist.get("SUScheduledCheckInterval") == 86400 and "once a day" in readme,
+      str(plist.get("SUScheduledCheckInterval")))
 pkg_src = open("Package.swift", encoding="utf-8").read()
 check(f"Package.swift matches Info.plist macOS {min_os_major}",
       f".macOS(.v{min_os_major})" in pkg_src, f"expected .macOS(.v{min_os_major}) in Package.swift")
@@ -142,6 +171,10 @@ check(f"README documents macOS {min_os_major} requirement",
 appcast_src = open("scripts/make-appcast.py", encoding="utf-8").read()
 check(f"make-appcast.py default --min-os matches Info.plist ({min_os})",
       f'default="{min_os}"' in appcast_src, f'expected default="{min_os}" in scripts/make-appcast.py')
+check("make-appcast.py default --title matches Info.plist display name",
+      f'default="{plist.get("CFBundleDisplayName")}"' in appcast_src, "title mismatch in scripts/make-appcast.py")
+check("make-appcast.py default --link points to repo",
+      'default="https://github.com/aryarashid/vibekit"' in appcast_src, "link mismatch in scripts/make-appcast.py")
 readme_art_src = open("scripts/make-readme-art.swift", encoding="utf-8").read()
 check(f"make-readme-art.swift social card matches Info.plist (macOS {min_os_major}+)",
       f"macOS {min_os_major}+" in readme_art_src, f"expected 'macOS {min_os_major}+' in scripts/make-readme-art.swift")
@@ -284,10 +317,59 @@ check("PromptStore extends Undo window under VoiceOver",
       "static func undoDeleteWindow(voiceOver: Bool)" in prompt_store_src)
 check("ServerListPage and PromptListPage guard withAnimation with reduceMotion",
       "withAnimation(reduceMotion ? nil :" in panel_root_src and "withAnimation(reduceMotion ? nil :" in prompt_views_src)
+unguarded_animations = []
+for view_path in sorted(glob.glob("Sources/VibeKit/Views/*.swift")):
+    for lineno, line in enumerate(open(view_path, encoding="utf-8"), 1):
+        stripped = line.strip()
+        if stripped.startswith("//"):
+            continue
+        if re.search(r"\bwithAnimation\s*[({]|\.\s*animation\(", stripped):
+            if "reduceMotion ? nil :" not in stripped and ".animation(nil" not in stripped:
+                unguarded_animations.append(f"{view_path}:{lineno}")
+check("Every SwiftUI animation in Views guards against reduceMotion",
+      not unguarded_animations, ", ".join(unguarded_animations))
+check("LidSleepIndicator exposes outdated helper state and Opens Settings hint to VoiceOver",
+      "static func accessibilityLabel(paused: Bool, minutes: Int, outdated: Bool)" in components_src
+      and ".accessibilityLabel(Self.accessibilityLabel(paused: paused, minutes: settings.lidSleepMinutes," in components_src
+      and components_src.count('.accessibilityHint("Opens Settings")') >= 2)
 check("README documents Increase Contrast and Reduce Motion",
       "Increase Contrast" in readme and "Reduce Motion" in readme)
 check("MCPServer restart_server and README document missing executables refusal",
       "missing executables" in mcp_src and "missing executables" in readme)
+
+# Keep menu bar right-click items, login-shell env handling (PR #53), process-group stop cleanup (PR #51),
+# and Applications-folder gating in sync with README.md.
+app_delegate_src = open("Sources/VibeKit/AppDelegate.swift", encoding="utf-8").read()
+menu_titles = [
+    re.sub(r"\s*\(.*\)$", "", m.group(1)).strip()
+    for m in re.finditer(r'NSMenuItem\(title:\s*"([^"]+)"', app_delegate_src)
+]
+check("AppDelegate defines status bar menu items", len(menu_titles) >= 6, str(menu_titles))
+for item in menu_titles:
+    check(f"README documents menu bar item '{item}'", item in readme, f"'{item}' missing from README.md")
+
+process_control_src = open("Sources/VibeKitCore/ProcessControl.swift", encoding="utf-8").read()
+check("ProcessControl uses login-shell end marker for background-job stdout handling",
+      "__VIBEKIT_ENV_END__" in process_control_src and "timeout: TimeInterval = 6" in process_control_src)
+check("README documents login shell environment, background-job stdout handling, and 6-second timeout fallback",
+      "$SHELL -ilc" in readme and "background job" in readme and "6 seconds" in readme
+      and "Could not find" in readme,
+      "missing login shell environment or PATH troubleshooting docs in README.md")
+fallback_block = re.search(r"public static func fallback\(\).*?\n    \}", process_control_src, flags=re.S)
+check("ShellEnvironment.fallback found", bool(fallback_block), "could not parse ShellEnvironment.fallback")
+if fallback_block:
+    fallback_paths = [
+        p.replace("\\(home)", "~")
+        for p in re.findall(r'"((?:/|\\\(home\)/)[^"]+)"', fallback_block.group(0))
+        if p not in ("/usr/bin", "/bin", "/usr/sbin", "/sbin")
+    ]
+    check("ShellEnvironment.fallback lists extra tool directories", len(fallback_paths) >= 8, str(fallback_paths))
+    for path_entry in fallback_paths:
+        check(f"README documents fallback PATH entry {path_entry}", f"`{path_entry}`" in readme,
+              f"`{path_entry}` missing from README.md")
+check("README documents Applications-folder requirement for updates and lid sleep",
+      "Applications" in readme and "Updates are off, or lid sleep asks to move Vibe Kit to Applications" in readme,
+      "missing Applications-folder troubleshooting entry in README.md")
 
 # The release page: what Vibe Kit is, a download link for that exact version, then the generated notes.
 notes = os.path.join(tmp, "notes.md")

@@ -264,7 +264,7 @@ struct PromptListPage: View {
             }
             .padding(.horizontal, 16)
             .frame(height: Self.footerHeight - 1)
-            .animation(.easeOut(duration: 0.15), value: store.toast)
+            .animation(reduceMotion ? nil : .easeOut(duration: 0.15), value: store.toast)
         }
     }
 
@@ -417,6 +417,7 @@ struct PromptRow: View {
     let onPin: () -> Void
     let onDelete: () -> Void
     @Environment(\.colorSchemeContrast) private var contrast
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     static func accessibilityHint(willPaste: Bool) -> String {
         willPaste ? "Pastes into the front app" : "Copies to the clipboard"
@@ -454,7 +455,7 @@ struct PromptRow: View {
                 .fill(wasUsed ? Theme.violetChip.opacity(Theme.Chip.fill(Theme.Chip.promptCopiedRowFill, highContrast: contrast == .increased))
                               : Color.primary.opacity(isSelected ? Theme.selectedRowShade : 0))
         )
-        .animation(.easeOut(duration: 0.12), value: wasUsed)
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.12), value: wasUsed)
         .padding(.horizontal, 6)
         .onHover { if $0 { onHover() } }
         .help(usageHelp)
