@@ -214,9 +214,12 @@ struct ListCommand {
             return [entry.title, entry.projectFolder, entry.launch.directory].compactMap { $0 }
                 .contains { $0.localizedCaseInsensitiveContains(target) }
         }
-        var candidates: [URL: String] = [:]
+        var candidates: [URL: LogCandidate] = [:]
         for entry in matches {
-            if let log = entry.log { candidates[log] = "\(entry.title) (port \(entry.port))" }
+            if let log = entry.log {
+                candidates[log] = LogCandidate(label: "\(entry.title) (port \(entry.port))",
+                                               folder: entry.projectFolder ?? entry.launch.directory, ports: [entry.port])
+            }
         }
         if live.isEmpty {
             for entry in managed.values {
@@ -227,14 +230,35 @@ struct ListCommand {
                 } else {
                     matches = [owner?.title, owner?.directory].compactMap { $0 }.contains { $0.localizedCaseInsensitiveContains(target) }
                 }
-                if matches { candidates[entry.log] = "\(owner?.title ?? "Server") (PID \(entry.pid))" }
+                if matches {
+                    candidates[entry.log] = LogCandidate(label: "\(owner?.title ?? "Server") (PID \(entry.pid))",
+                                                         folder: owner?.directory, ports: Set(owner?.ports ?? []))
+                }
             }
         }
-        guard let log = candidates.keys.first else { throw CLIError("No recorded log for '\(target)'.") }
-        guard candidates.count == 1 else {
-            throw CLIError("Ambiguous log target '\(target)':\n" + candidates.values.sorted().joined(separator: "\n"), code: 2)
+        // Earlier runs of one server, such as a restart that was stopped and a later one that crashed, all match its port
+        // and title. They are one server, so read its newest log. Different servers stay the user's choice.
+        func modified(_ url: URL) -> Date { (try? url.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate ?? .distantPast }
+        guard let newest = candidates.max(by: { modified($0.key) < modified($1.key) }) else {
+            throw CLIError("No recorded log for '\(target)'.")
         }
-        return try Self.tail(log, lines: lines)
+        guard candidates.allSatisfy({ $0.key == newest.key || $0.value.isRun(of: newest.value) }) else {
+            throw CLIError("Ambiguous log target '\(target)':\n" + candidates.values.map(\.label).sorted().joined(separator: "\n"), code: 2)
+        }
+        return try Self.tail(newest.key, lines: lines)
+    }
+
+    /// A recorded log that `vibekit logs` might mean, with what identifies the server that wrote it.
+    private struct LogCandidate {
+        let label: String
+        let folder: String?
+        let ports: Set<UInt16>
+
+        /// Same project folder and a port in common: another run of the same server.
+        func isRun(of other: LogCandidate) -> Bool {
+            guard let folder, folder == other.folder else { return false }
+            return !ports.isDisjoint(with: other.ports)
+        }
     }
 
     /// Work backwards in blocks until the requested suffix is complete, even for a very large log. It reads at most
