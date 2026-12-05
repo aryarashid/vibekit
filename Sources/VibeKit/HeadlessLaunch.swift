@@ -3,8 +3,9 @@ import Foundation
 import VibeKitCore
 
 enum HeadlessLaunch {
-    /// Unlike the GUI, the launching CLI can exit immediately. Give the server a private read/write FIFO for
-    /// stdin so it can keep waiting for input without a parent process kept alive just to hold a pipe writer.
+    /// Restarts `server` through `ProcessControl.spawn`, so headless CLI and MCP restarts preserve `argv[0]`
+    /// (needed for Python virtualenvs and symlink-dispatched binaries), run in their own detached session, keep
+    /// stdin open on a self-owned FIFO, and reap exited children in long-lived MCP processes.
     static func restart(_ spec: LaunchSpec, server: Server, support: URL, logs: URL) async throws -> ManagedProcess {
         // Before anything is stopped: a server whose folder is gone keeps running rather than being stopped for good.
         do { try ProcessControl.checkFolder(spec) } catch {
@@ -17,52 +18,24 @@ enum HeadlessLaunch {
         var environment = spec.environment
         if environment == nil { environment = await ShellEnvironment.load() }
         let entries = environment ?? ShellEnvironment.fallback()
-        let process = Process()
-        if spec.viaShell {
-            process.executableURL = URL(fileURLWithPath: "/bin/sh")
-            process.arguments = ["-c", "exec " + spec.arguments.joined(separator: " ")]
-        } else {
-            let name = ((spec.arguments.first ?? spec.executable) as NSString).lastPathComponent
-            let executable = fm.isExecutableFile(atPath: spec.executable) ? spec.executable : ProcessControl.which(name, environment: entries)
-            guard let executable else { throw ProcessControl.SpawnError.executableNotFound(name) }
-            process.executableURL = URL(fileURLWithPath: executable)
-            process.arguments = Array(spec.arguments.dropFirst())
-        }
-        var env: [String: String] = [:]
-        for entry in entries {
-            if let equals = entry.firstIndex(of: "=") { env[String(entry[..<equals])] = String(entry[entry.index(after: equals)...]) }
-        }
-        env["PWD"] = spec.directory
-        env["VIBEKIT_MANAGED"] = "1"
-        env["XPC_SERVICE_NAME"] = "0"
-        if env["FORCE_COLOR"] == nil { env["FORCE_COLOR"] = "1" }
-        process.environment = env
-        process.currentDirectoryURL = URL(fileURLWithPath: spec.directory, isDirectory: true)
-        let fifo = logs.appendingPathComponent(".stdin-\(UUID())")
-        guard mkfifo(fifo.path, 0o600) == 0 else { throw POSIXError(.init(rawValue: errno) ?? .EIO) }
-        let inputFD = open(fifo.path, O_RDWR | O_CLOEXEC)
-        let inputError = errno
-        unlink(fifo.path)
-        guard inputFD >= 0 else { throw POSIXError(.init(rawValue: inputError) ?? .EIO) }
-        let input = FileHandle(fileDescriptor: inputFD, closeOnDealloc: true)
-        defer { try? input.close() }
-        process.standardInput = input
+        var env = entries.filter { $0.contains("=") && !$0.hasPrefix("VIBEKIT_MANAGED=") && !$0.hasPrefix("XPC_SERVICE_NAME=") }
+        env.append("VIBEKIT_MANAGED=1")
+        env.append("XPC_SERVICE_NAME=0")
+        // Verify the runtime can still be resolved before stopping the running server.
+        _ = try ProcessControl.resolveCommand(spec, environment: env)
 
         let log = logs.appendingPathComponent("server-\(server.primaryPort)-\(UUID()).log")
         let fd = open(log.path, O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, 0o600)
         guard fd >= 0 else { throw POSIXError(.init(rawValue: errno) ?? .EIO) }
-        let output = FileHandle(fileDescriptor: fd, closeOnDealloc: true)
-        defer { try? output.close() }
-        process.standardOutput = output
-        process.standardError = output
+        close(fd)
 
         var launched = false
         defer { if !launched { try? fm.removeItem(at: log) } }
+        var pid: pid_t = 0
         try await stop(server, support: support) {
-            try process.run()
+            pid = try ProcessControl.spawn(spec, environment: env, log: log).pid
             launched = true
         }
-        let pid = process.processIdentifier
         guard let started = LibProc.startDate(pid) else { throw CLIError("Restart exited before registration. Log: \(log.path)") }
         let owner = ManagedProcess.LogOwner(title: server.title, ports: server.ports.map(\.port),
                                            directory: server.project?.folder ?? spec.directory)

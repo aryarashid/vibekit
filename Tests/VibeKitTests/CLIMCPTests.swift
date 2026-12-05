@@ -515,4 +515,102 @@ extension CLIMCPTests {
         XCTAssertTrue(ProcessControl.isAlive(original.rootPid), "The running server is left alone")
         XCTAssertFalse(Network.isPortFree(port), "It still holds its port")
     }
+
+    /// `vibekit restart` and MCP `restart_server` must preserve `argv[0]` (so Python virtualenvs such as uv, pyenv
+    /// and conda keep their `pyvenv.cfg` and site-packages) and detach the replacement server into its own session,
+    /// matching GUI restarts.
+    func testHeadlessRestartPreservesVirtualenvArgv0AndDetachesSession() async throws {
+        let dir = try temporaryDirectory()
+        // Resolve the real macOS Python binary behind `/usr/bin/python3` and its `major.minor` version so a direct
+        // symlink inside `.venv/bin/python3` behaves like uv/pyenv/conda (discovering `.venv` solely from `argv[0]`).
+        let probe = Process()
+        probe.executableURL = URL(fileURLWithPath: "/usr/bin/python3")
+        probe.arguments = ["-c", """
+            import os, sys
+            framework = os.path.join(sys.base_prefix, "Resources/Python.app/Contents/MacOS/Python")
+            print(framework if os.path.exists(framework) else os.path.realpath(sys.executable))
+            print(f"{sys.version_info.major}.{sys.version_info.minor}")
+            """]
+        let probeOut = Pipe()
+        probe.standardOutput = probeOut
+        probe.standardError = FileHandle.nullDevice
+        try probe.run()
+        let probeLines = String(decoding: probeOut.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
+            .split(separator: "\n").map(String.init)
+        probe.waitUntilExit()
+        try XCTSkipIf(probe.terminationStatus != 0 || probeLines.count < 2, "python3 unavailable")
+        let realPython = probeLines[0]
+        let pyVersion = probeLines[1]
+
+        let venv = dir.appendingPathComponent(".venv", isDirectory: true)
+        let venvBin = venv.appendingPathComponent("bin", isDirectory: true)
+        let sitePackages = venv.appendingPathComponent("lib/python\(pyVersion)/site-packages", isDirectory: true)
+        try FileManager.default.createDirectory(at: venvBin, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: sitePackages, withIntermediateDirectories: true)
+        try Data("home = /usr/bin\ninclude-system-site-packages = false\n".utf8)
+            .write(to: venv.appendingPathComponent("pyvenv.cfg"))
+        try Data("MARKER = 'venv-ok'\n".utf8)
+            .write(to: sitePackages.appendingPathComponent("vk_venv_only.py"))
+        let venvPython = venvBin.appendingPathComponent("python3")
+        try FileManager.default.createSymbolicLink(atPath: venvPython.path, withDestinationPath: realPython)
+
+        let script = dir.appendingPathComponent("http.server")
+        let body = """
+        import os, socket, sys
+        import vk_venv_only
+        s = socket.socket()
+        s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        s.bind(('127.0.0.1', int(sys.argv[1])))
+        s.listen(1)
+        print(f"{vk_venv_only.MARKER} prefix={sys.prefix} sid={os.getsid(0)} pgid={os.getpgrp()}", flush=True)
+        sys.stdin.read()
+        """
+        try Data(body.utf8).write(to: script)
+
+        let port = try ListCommand().nextPort(from: UInt16.random(in: 40000...59000))
+        let process = Process(), input = Pipe()
+        process.executableURL = venvPython
+        process.arguments = [script.path, String(port)]
+        process.currentDirectoryURL = dir
+        process.standardInput = input
+        process.standardOutput = FileHandle.nullDevice
+        process.standardError = FileHandle.nullDevice
+        try process.run()
+        defer { if process.isRunning { process.terminate() } }
+
+        let service = ListCommand(support: dir.appendingPathComponent("support"), logs: dir.appendingPathComponent("logs"))
+        func findServer(pid: Int32) async throws -> Server {
+            for _ in 0..<80 {
+                if let found = service.scan(true, false).first(where: { $0.rootPid == pid && $0.primaryPort == port }) { return found }
+                try await Task.sleep(for: .milliseconds(50))
+            }
+            throw CLIError("Fixture did not listen.")
+        }
+        let original = try await findServer(pid: process.processIdentifier)
+        XCTAssertEqual(original.launch?.arguments.first, venvPython.path)
+
+        let isolated = ListCommand(support: dir.appendingPathComponent("support"), logs: dir.appendingPathComponent("logs"),
+                                   scan: { _, _ in [original] })
+        let changed = try await isolated.run(.restart(String(original.rootPid)), format: .json)
+        let result = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(changed.text.utf8)) as? Object)
+        let pid = try XCTUnwrap(result["pid"] as? Int32)
+        let records = try ManagedRegistry(directory: dir.appendingPathComponent("support")).load()
+        let record = try XCTUnwrap(records.values.first { $0.pid == pid })
+        defer { ProcessControl.forceKill(root: pid, started: record.started) }
+
+        let replacement = try await findServer(pid: pid)
+        XCTAssertEqual(replacement.launcher, "Vibe Kit")
+        let running = ListCommand(support: dir.appendingPathComponent("support"), logs: dir.appendingPathComponent("logs"),
+                                  scan: { _, _ in [replacement] })
+        let log = try await running.run(.logs(String(pid), tail: 5), format: .text)
+        XCTAssertTrue(log.text.contains("venv-ok"), "Replacement should import packages from .venv, got: \(log.text)")
+        XCTAssertTrue(log.text.contains("prefix=\(venv.standardizedFileURL.resolvingSymlinksInPath().path)")
+                      || log.text.contains("prefix=\(venv.path)"),
+                      "Replacement should keep the virtualenv sys.prefix, got: \(log.text)")
+        XCTAssertEqual(getsid(pid), pid, "Replacement should run in its own session so terminal or MCP teardown cannot kill it")
+        XCTAssertEqual(getpgid(pid), pid, "Replacement should lead its own process group")
+
+        _ = try await running.run(.stop(String(pid)), format: .json)
+        XCTAssertFalse(ProcessControl.isAlive(pid))
+    }
 }

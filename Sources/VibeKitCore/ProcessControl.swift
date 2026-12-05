@@ -142,6 +142,22 @@ public enum ProcessControl {
         }
     }
 
+    /// Resolves the binary and exact `argv` to execute for `spec`, preserving `argv[0]` so symlink-dispatched
+    /// executables (such as Python virtualenvs) keep their identity. Called before stopping on restart so a missing
+    /// runtime is reported without stopping the running server first.
+    public static func resolveCommand(_ spec: LaunchSpec, environment: [String]) throws -> (executable: String, argv: [String]) {
+        if spec.viaShell {
+            return ("/bin/sh", ["/bin/sh", "-c", "exec " + spec.arguments.joined(separator: " ")])
+        } else if FileManager.default.isExecutableFile(atPath: spec.executable) {
+            return (spec.executable, spec.arguments.isEmpty ? [spec.executable] : spec.arguments)
+        } else {
+            // The runtime moved (a Homebrew upgrade, a new nvm version): find it on PATH again.
+            let name = (spec.arguments.first.map { ($0 as NSString).lastPathComponent }) ?? (spec.executable as NSString).lastPathComponent
+            guard let found = which(name, environment: environment) else { throw SpawnError.executableNotFound(name) }
+            return (found, spec.arguments.isEmpty ? [found] : spec.arguments)
+        }
+    }
+
     /// Starts `spec` in its own session with output going to `log`.
     /// `onExit` gets the PID and exit code when the process ends (128 + signal number when a signal ended it).
     public static func spawn(_ spec: LaunchSpec, environment: [String], log: URL,
@@ -154,21 +170,7 @@ public enum ProcessControl {
         env.removeAll { $0.hasPrefix("PWD=") }
         env.append("PWD=\(spec.directory)")
 
-        let executable: String
-        let argv: [String]
-        if spec.viaShell {
-            executable = "/bin/sh"
-            argv = ["/bin/sh", "-c", "exec " + spec.arguments.joined(separator: " ")]
-        } else if FileManager.default.isExecutableFile(atPath: spec.executable) {
-            executable = spec.executable
-            argv = spec.arguments
-        } else {
-            // The runtime moved (a Homebrew upgrade, a new nvm version): find it on PATH again.
-            let name = (spec.arguments.first.map { ($0 as NSString).lastPathComponent }) ?? (spec.executable as NSString).lastPathComponent
-            guard let found = which(name, environment: env) else { throw SpawnError.executableNotFound(name) }
-            executable = found
-            argv = spec.arguments
-        }
+        let (executable, argv) = try resolveCommand(spec, environment: env)
 
         let input = try openStdin(in: log.deletingLastPathComponent())
         defer { close(input) }
