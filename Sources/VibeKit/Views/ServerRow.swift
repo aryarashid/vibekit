@@ -36,7 +36,7 @@ struct ServerRow: View {
             .accessibilityElement(children: .combine)
             .accessibilityLabel(Self.accessibilityLabel(for: server))
             .accessibilityValue(accessibilityState)
-            .accessibilityAddTraits(.isButton)
+            .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
             .accessibilityAction(named: primaryActionTitle, onActivate)
             .modifier(ServerAccessibilityActions(server: server, store: store, isExpanded: isExpanded,
                                                  onToggleDetails: onToggleDetails, onShowLogs: { onShowLogs(server) }))

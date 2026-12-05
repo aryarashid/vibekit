@@ -372,3 +372,12 @@ struct ToastLabel: View {
         }
     }
 }
+
+/// The arrow keys move a highlight through a list while focus stays in the search field. VoiceOver follows focus,
+/// so it hears nothing about the move unless the list says where the highlight went.
+enum ListSelection {
+    /// "storefront, Next.js, port 3000, 2 of 5".
+    static func announcement(_ label: String, position: Int, count: Int) -> String {
+        "\(label), \(position) of \(count)"
+    }
+}

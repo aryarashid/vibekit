@@ -326,11 +326,17 @@ struct PromptListPage: View {
         guard !list.isEmpty else { return }
         keyboardMoved = true
         hoverLock = NSEvent.mouseLocation
-        guard let current = active(in: list)?.id, let index = list.firstIndex(where: { $0.id == current }) else {
-            selection = delta > 0 ? list.first?.id : list.last?.id
-            return
+        let index: Int
+        if let current = active(in: list)?.id, let at = list.firstIndex(where: { $0.id == current }) {
+            index = (at + delta + list.count) % list.count
+        } else {
+            index = delta > 0 ? 0 : list.count - 1
         }
-        selection = list[(index + delta + list.count) % list.count].id
+        selection = list[index].id
+        // Focus stays in the search field, so VoiceOver would otherwise say nothing as the highlight moves.
+        AccessibilityNotification.Announcement(
+            ListSelection.announcement(list[index].displayTitle, position: index + 1, count: list.count)
+        ).post()
     }
 
     /// The prompt keys act on: the one you picked, or while you type, the top match.
@@ -434,6 +440,7 @@ struct PromptRow: View {
         }
         .accessibilityElement(children: .combine)
         .accessibilityLabel(prompt.displayTitle)
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
         .accessibilityValue(prompt.pinned ? "Pinned, \(usageHelp)" : usageHelp)
         .accessibilityAction(named: "Use", onUse)
         .accessibilityAction(named: "Copy", onCopy)
