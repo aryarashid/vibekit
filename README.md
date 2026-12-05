@@ -4,6 +4,14 @@
 
 For developers juggling several projects, terminals or coding agents, Vibe Kit shows what’s listening, which project and branch it belongs to, and whether it’s responding. Open a server in your browser, restart it or stop it from the same panel.
 
+It also includes:
+
+- A **Prompts** tab for the prompts you reuse with coding agents.
+- A `vibekit` command line and an MCP server, so scripts and agents can list servers, check ports and read logs.
+- An optional setting that keeps a MacBook awake for a set time after you close the lid.
+
+It is a free, open source (MIT) native Swift app. It runs on your Mac and sends no analytics.
+
 ## Install and try it
 
 **[Download Vibe Kit for macOS (.dmg)](https://github.com/aryarashid/vibekit/releases/latest/download/Vibe-Kit.dmg)** · [Release notes](https://github.com/aryarashid/vibekit/releases/latest)
@@ -13,6 +21,32 @@ Requires macOS 14 or later. The signed, notarized download supports Apple silico
 1. Open `Vibe-Kit.dmg` and drag **Vibe Kit** into **Applications**.
 2. Open **Vibe Kit** from Applications, then click the **V** in the menu bar or press **⌃⌥⌘V**.
 3. Type a project name or port to find a running server. Select it and press **Return** to open it. If no dev servers appear, start one as you normally would, then open the panel again.
+
+### Try it from the terminal
+
+The app binary doubles as the command line. With the current release installed, these work right away:
+
+```sh
+VK="/Applications/Vibe Kit.app/Contents/MacOS/VibeKit"
+"$VK" --list             # what is listening, with project and branch
+"$VK" port 3000          # is port 3000 free? (exit 0 free, 1 taken)
+"$VK" port --next 3000   # first free port from 3000
+"$VK" --help             # every command
+```
+
+To type `vibekit` instead, install the link from **Settings › Command line**. See [Command line & MCP](#command-line--mcp).
+
+### Or build it from source
+
+Needs macOS 14 or later and Swift 6. See [Build from source](#build-from-source) for toolchain notes.
+
+```sh
+git clone https://github.com/aryarashid/vibekit.git
+cd vibekit
+./scripts/install.sh
+```
+
+This builds the app, signs it ad hoc, installs it in `/Applications` (or `~/Applications`) and starts it. Source builds never check for updates.
 
 <p align="center">
   <picture>
@@ -72,7 +106,7 @@ The **V** in the panel header shows the worst light across all dev servers, and 
 
 The panel's second tab keeps the prompts you send to coding agents again and again. Press **Tab** in the panel to switch to it, or **⌃⌥⌘P** from anywhere.
 
-- **Use one in a keystroke.** Press ↩, or ⌘1 to ⌘9, to copy a prompt. Turn on **Paste into the app in front** in Settings and Vibe Kit pastes it for you when the panel closes, then puts your previous clipboard back. Pasting needs Accessibility access, which macOS asks for the first time.
+- **Use one in a keystroke.** Press ↩, or ⌘1 to ⌘9, to copy a prompt. Turn on **Paste into the front app when picking a prompt** in Settings and Vibe Kit pastes it for you when the panel closes. By default it then puts your previous clipboard back (**Restore clipboard after pasting**). Pasting needs Accessibility access, which macOS asks for the first time.
 - **Context variables.** Prompts can include `{{url}}`, `{{port}}`, `{{branch}}`, `{{project}}` and `{{clipboard}}`. Vibe Kit fills them from your active dev server (preferring a failing one) and your clipboard right when you use the prompt.
 - **Your best ones float up.** Pin the ones you always want on top. The rest are ordered by how often and how recently you used them, and the bar on the left of each row shows it.
 - **Save from anywhere.** Select text in any app, then right-click and choose **Services → Add to Vibe Kit**. Or press **New**, or save what is on the clipboard.
@@ -93,7 +127,7 @@ Releases after 1.3.0 keep themselves up to date: Vibe Kit checks GitHub once a d
 
 ### Build from source
 
-You need macOS 14 or later and Swift 6 (Xcode 16 or later, or the Command Line Tools).
+You need macOS 14 or later and Swift 6 (Xcode 16 or later, or the Command Line Tools). On macOS 27 the build script uses Xcode, because the Command Line Tools alone lack the SwiftUI macros the app needs.
 
 ```sh
 git clone https://github.com/aryarashid/vibekit.git
@@ -103,7 +137,7 @@ cd vibekit
 
 The script builds a release binary, wraps it in `Vibe Kit.app`, signs it ad hoc, copies it to `/Applications` (or `~/Applications`) and starts it. To build without installing, run `./scripts/build-app.sh`. Set `UNIVERSAL=1` for a binary that runs on Apple silicon and Intel.
 
-Manage **Launch at Login** in Settings or by right-clicking the menu bar icon.
+Manage **Launch at login** in Settings or by right-clicking the menu bar icon.
 
 To uninstall, remove the optional lid-sleep helper first if you enabled it, then quit Vibe Kit and delete the app. It keeps a little state and your prompts in `~/Library/Application Support/VibeKit` and the logs of servers it started in `~/Library/Logs/VibeKit`.
 
@@ -168,11 +202,13 @@ vibekit --toggle [servers|prompts] [--query <text>]  # open or filter the runnin
 vibekit --mcp [--allow-control]                      # stdio MCP server for coding agents
 vibekit --bench [sec] [--open]                       # measure scan cost
 vibekit --snapshot out.png [options]                 # render the panel to a PNG without opening it
+vibekit --version                                    # print the version
+vibekit --help                                       # print every command
 ```
 
 With `--mcp`, coding agents (Claude Code, Codex, Cursor and others) can call `list_servers`, `check_port`, `probe_server`, `read_server_logs` and `list_prompts` over stdio. Pass `--allow-control` to also expose `stop_server` and `restart_server`.
 
-`--demo` renders sample servers and prompts instead of yours, which is how the screenshots above are made.
+`--snapshot out.png --demo` renders sample servers and prompts instead of yours, which is how the screenshots above are made.
 
 ## Development
 
