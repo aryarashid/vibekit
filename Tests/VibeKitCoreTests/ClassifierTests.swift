@@ -484,10 +484,9 @@ struct ProcessControlTests {
                               viaShell: false, environment: nil)
         let code: Int32 = try await withCheckedThrowingContinuation { continuation in
             do {
-                let spawned = try ProcessControl.spawn(spec, environment: ["PATH=/usr/bin:/bin"], log: log) { _, code in
+                _ = try ProcessControl.spawn(spec, environment: ["PATH=/usr/bin:/bin"], log: log) { _, code in
                     continuation.resume(returning: code)
                 }
-                close(spawned.stdinWriter)
             } catch {
                 continuation.resume(throwing: error)
             }

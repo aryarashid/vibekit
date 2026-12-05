@@ -175,7 +175,6 @@ final class ServerStore {
     /// Exit codes of servers Vibe Kit started, by PID, kept until the scan notices they are gone.
     @ObservationIgnored private var exitCodes: [Int32: Int32] = [:]
     @ObservationIgnored private var managed: [String: ManagedProcess] = [:]
-    @ObservationIgnored private var stdinWriters: [Int32: Int32] = [:]
     /// Environments of servers stopped this session. Memory only, never written to disk.
     @ObservationIgnored private var recentEnvironments: [String: [String]] = [:]
     @ObservationIgnored private var shellEnvironment: [String]?
@@ -365,10 +364,6 @@ final class ServerStore {
         // Ports where `localhost` could reach more than one server. Other listeners count: AirPlay holds 5000 and 7000.
         let shared = Server.sharedPorts(in: sorted)
         if shared != sharedPorts { sharedPorts = shared }
-        for (pid, fd) in stdinWriters where !sorted.contains(where: { $0.rootPid == pid }) && !ProcessControl.isAlive(pid) {
-            close(fd)
-            stdinWriters[pid] = nil
-        }
         // Drop finished managed entries now that `remember` has copied any log onto Recently Stopped.
         // Keep headless CLI entries (which have `owner != nil`) for 24h while their log exists so
         // `vibekit logs` can still read a server that crashed before a GUI scan saw it listening.
@@ -656,7 +651,6 @@ final class ServerStore {
                     Task { @MainActor in self.processExited(pid: pid, code: code) }
                 }
                 launches[spawned.pid] = Launch(pendingID: pendingID, entry: entry, log: log, started: started)
-                stdinWriters[spawned.pid] = spawned.stdinWriter
                 if let started = LibProc.startDate(spawned.pid) {
                     let key = "\(spawned.pid)-\(Int(started.timeIntervalSince1970))"
                     let record = ManagedProcess(pid: spawned.pid, started: started, log: log)
@@ -755,7 +749,6 @@ final class ServerStore {
 
     /// A server Vibe Kit started has ended. Mark it crashed if it failed, now or once the scan notices it is gone.
     private func processExited(pid: Int32, code: Int32) {
-        if let fd = stdinWriters.removeValue(forKey: pid) { close(fd) }
         let launch = launches.removeValue(forKey: pid)
         let recentID = recentPids.removeValue(forKey: pid)
         // It ended before its server came up, such as a syntax error on restart. Say so now, not after a timeout,
