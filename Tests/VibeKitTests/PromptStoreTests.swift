@@ -60,6 +60,32 @@ final class PromptStoreTests: XCTestCase {
         XCTAssertEqual(store.prompt(prompt.id)?.text, "Much longer external edit")
     }
 
+    func testSameSizeReplacementWithPreservedTimestampSurvivesLocalEdit() throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("vk-store-\(UUID())")
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let file = dir.appendingPathComponent("prompts.json")
+        let stamp = Date(timeIntervalSince1970: 1_700_000_000)
+        let prompt = Prompt(title: "Review", text: "Before")
+        try PromptLibrary.save([prompt], to: file)
+        try FileManager.default.setAttributes([.modificationDate: stamp], ofItemAtPath: file.path)
+        let original = try FileManager.default.attributesOfItem(atPath: file.path)
+        let store = PromptStore(file: file)
+
+        var external = prompt
+        external.text = "Synced"
+        try PromptLibrary.save([external], to: file)
+        try FileManager.default.setAttributes([.modificationDate: stamp], ofItemAtPath: file.path)
+        let replacement = try FileManager.default.attributesOfItem(atPath: file.path)
+        XCTAssertEqual(original[.size] as? UInt64, replacement[.size] as? UInt64)
+        XCTAssertEqual(original[.modificationDate] as? Date, replacement[.modificationDate] as? Date)
+        XCTAssertNotEqual(original[.systemFileNumber] as? UInt64, replacement[.systemFileNumber] as? UInt64)
+
+        store.togglePin(prompt)
+        let saved = try XCTUnwrap(PromptLibrary.load(from: file).first)
+        XCTAssertTrue(saved.pinned)
+        XCTAssertEqual(saved.text, "Synced")
+    }
+
     func testAPromptAddedWhileTheFileIsBrokenIsSavedOnceItIsFixed() throws {
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent("vk-store-\(UUID())")
         defer { try? FileManager.default.removeItem(at: dir) }
