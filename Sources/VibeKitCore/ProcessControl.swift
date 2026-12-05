@@ -117,8 +117,6 @@ public enum ProcessControl {
 
     public struct Spawned: Sendable {
         public let pid: pid_t
-        /// Keeps the child's stdin open. Some servers (Create React App) exit when stdin closes.
-        public let stdinWriter: Int32
     }
 
     public enum SpawnError: Error, LocalizedError {
@@ -160,13 +158,13 @@ public enum ProcessControl {
             argv = spec.arguments
         }
 
-        var fds: [Int32] = [0, 0]
-        guard pipe(&fds) == 0 else { throw SpawnError.failed(errno) }
+        let input = try openStdin(in: log.deletingLastPathComponent())
+        defer { close(input) }
 
         var actions: posix_spawn_file_actions_t?
         posix_spawn_file_actions_init(&actions)
         defer { posix_spawn_file_actions_destroy(&actions) }
-        posix_spawn_file_actions_adddup2(&actions, fds[0], 0)
+        posix_spawn_file_actions_adddup2(&actions, input, 0)
         posix_spawn_file_actions_addopen(&actions, 1, log.path, O_WRONLY | O_CREAT | O_TRUNC, 0o644)
         posix_spawn_file_actions_adddup2(&actions, 1, 2)
         posix_spawn_file_actions_addchdir_np(&actions, spec.directory)
@@ -188,14 +186,23 @@ public enum ProcessControl {
                 posix_spawn(&pid, executable, &actions, &attributes, argvPointer, envPointer)
             }
         }
-        close(fds[0])
-        guard status == 0 else {
-            close(fds[1])
-            throw SpawnError.failed(status)
-        }
-        _ = fcntl(fds[1], F_SETFD, FD_CLOEXEC)
+        guard status == 0 else { throw SpawnError.failed(status) }
         reapWhenDone(pid, onExit: onExit)
-        return Spawned(pid: pid, stdinWriter: fds[1])
+        return Spawned(pid: pid)
+    }
+
+    /// A stdin that never reaches end of file. Some servers (Create React App) exit when stdin closes, and a pipe whose
+    /// writer Vibe Kit holds closes when Vibe Kit quits, crashes or relaunches for an update. A FIFO opened for reading
+    /// and writing is its own writer, so the server keeps it open itself. The name is removed at once; only the open
+    /// descriptor remains.
+    static func openStdin(in directory: URL) throws -> Int32 {
+        let fifo = directory.appendingPathComponent(".stdin-\(UUID().uuidString)")
+        guard mkfifo(fifo.path, 0o600) == 0 else { throw SpawnError.failed(errno) }
+        let fd = open(fifo.path, O_RDWR | O_CLOEXEC)
+        let openError = errno
+        unlink(fifo.path)
+        guard fd >= 0 else { throw SpawnError.failed(openError) }
+        return fd
     }
 
     /// We are the parent of spawned servers, so we must reap them or they linger as zombies.
