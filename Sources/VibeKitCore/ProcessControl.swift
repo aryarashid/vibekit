@@ -14,22 +14,60 @@ public enum ProcessControl {
     public static func stop(root: pid_t, started: Date, grace: TimeInterval = 4) async -> StopResult {
         let tree = identities(of: root, started: started)
         guard !tree.isEmpty else { return .stopped }
-        for process in tree where process.isAlive { kill(process.pid, SIGTERM) }
+        for process in tree where process.isAlive { Darwin.kill(process.pid, SIGTERM) }
 
         let deadline = Date().addingTimeInterval(grace)
         while Date() < deadline {
             if !tree.contains(where: \.isAlive) { return .stopped }
             try? await Task.sleep(for: .milliseconds(100))
         }
-        // `isAlive` checks the start time again, so a PID reused during the grace period is left alone.
-        for process in tree where process.isAlive { kill(process.pid, SIGKILL) }
+        // A watcher that survives SIGTERM may have started a new worker since the tree was read, so `killTree` reads it again.
+        let killed = killTree(tree)
         try? await Task.sleep(for: .milliseconds(200))
-        return tree.contains(where: \.isAlive) ? .failed : .forced
+        return killed.contains(where: \.isAlive) ? .failed : .forced
     }
 
     /// SIGKILL the whole tree immediately.
     public static func forceKill(root: pid_t, started: Date) {
-        for process in identities(of: root, started: started) where process.isAlive { kill(process.pid, SIGKILL) }
+        _ = killTree(identities(of: root, started: started))
+    }
+
+    /// SIGKILLs `known` and every descendant they have now, and returns everything it signalled.
+    /// A live parent can fork between reading the tree and killing it, and its new child would be reparented to launchd
+    /// and keep the port. So freeze the tree first: a stopped process cannot fork. Then read it again until a pass finds
+    /// no one new, and kill it all. `isAlive` checks the start time, so a PID reused meanwhile is left alone.
+    /// A child whose parent had already exited is no longer under this tree, so it cannot be found here.
+    static func killTree(_ known: [Identity], rounds: Int = 8) -> [Identity] {
+        var tree = known
+        for _ in 0..<rounds {
+            for process in tree where process.isAlive { Darwin.kill(process.pid, SIGSTOP) }
+            let grown = grow(tree, table: table())
+            if grown.count == tree.count { break }
+            tree = grown
+        }
+        for process in tree where process.isAlive { Darwin.kill(process.pid, SIGKILL) }
+        // Never leave something we could not kill frozen.
+        for process in tree where process.isAlive { Darwin.kill(process.pid, SIGCONT) }
+        return tree
+    }
+
+    /// `known` plus every descendant in `table` of a known process that is still the one we knew.
+    static func grow(_ known: [Identity], table: [pid_t: (ppid: pid_t, start: Date)]) -> [Identity] {
+        var result = known
+        var seen = Set(known.map(\.pid))
+        for process in known where table[process.pid]?.start == process.start {
+            for member in tree(of: process.pid, table: table) where seen.insert(member.pid).inserted {
+                result.append(member)
+            }
+        }
+        return result
+    }
+
+    /// Parent and start time of every process we can see, from one read per process.
+    private static func table() -> [pid_t: (ppid: pid_t, start: Date)] {
+        var table: [pid_t: (ppid: pid_t, start: Date)] = [:]
+        for pid in LibProc.userPids() { table[pid] = LibProc.parentAndStart(pid) }
+        return table
     }
 
     /// A PID and its start time. PIDs get reused, the pair does not.
@@ -45,9 +83,7 @@ public enum ProcessControl {
         guard isRoot() else { return [] }
         // Parent and start time come from one read per process. Reading the tree first and start times after would
         // let a child that exits in between hand its PID, and its place in the tree, to an unrelated new process.
-        var table: [pid_t: (ppid: pid_t, start: Date)] = [:]
-        for pid in LibProc.userPids() { table[pid] = LibProc.parentAndStart(pid) }
-        let tree = tree(of: root, table: table)
+        let tree = tree(of: root, table: table())
         // Check again: if the root was replaced while the table was read, the tree belongs to someone else.
         return isRoot() ? tree : []
     }
@@ -72,7 +108,7 @@ public enum ProcessControl {
 
     /// True for a live process. Zombies count as dead.
     public static func isAlive(_ pid: pid_t) -> Bool {
-        guard kill(pid, 0) == 0 || errno == EPERM else { return false }
+        guard Darwin.kill(pid, 0) == 0 || errno == EPERM else { return false }
         var info = proc_bsdinfo()
         let size = Int32(MemoryLayout<proc_bsdinfo>.size)
         guard proc_pidinfo(pid, PROC_PIDTBSDINFO, 0, &info, size) == size else { return false }
