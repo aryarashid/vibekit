@@ -65,6 +65,56 @@ for alt, src in re.findall(r"!\[([^\]]*)\]\(([^)]+)\)", prose):
 first = [line for line in readme.splitlines() if line.strip()][:2]
 check("README opens with the product name", first and first[0].strip() == "# Vibe Kit", first[:1])
 check("README second line says what it does", len(first) > 1 and "dev servers" in first[1] and "macOS" in first[1], first[1:2])
+check("README prose has no em dashes", "\u2014" not in prose, "found em dash in README prose")
+
+# Keep CLI commands, MCP tools/arguments and prompt variables in sync with the source code.
+cli_src = open("Sources/VibeKit/CLIArguments.swift", encoding="utf-8").read()
+usage_match = re.search(r'static let usage = """(.*?)"""', cli_src, flags=re.S)
+check("CLIArguments.usage found", bool(usage_match), "could not parse CLIArguments.usage")
+if usage_match:
+    usage = usage_match.group(1)
+    cli_tokens = sorted(set(re.findall(r"(?:--[a-z][a-z-]*|(?<![A-Za-z0-9-])-[a-z]\b|\b(?:port|stop|restart|logs|prompt)\b)", usage)))
+    for token in cli_tokens:
+        found = bool(re.search(r"(?<![A-Za-z0-9_-])" + re.escape(token) + r"(?![A-Za-z0-9_-])", readme))
+        check(f"README documents CLI token {token}", found, f"{token} missing from README.md")
+
+mcp_src = open("Sources/VibeKit/MCPServer.swift", encoding="utf-8").read()
+tool_block = re.search(r"private enum Tool:.*?var control:", mcp_src, flags=re.S)
+check("MCPServer Tool enum found", bool(tool_block), "could not parse MCPServer Tool enum")
+if tool_block:
+    mcp_tools = re.findall(r'=\s*"([a-z_]+)"', tool_block.group(0))
+    check("MCPServer defines tools", len(mcp_tools) >= 7, f"found {mcp_tools}")
+    for tool in mcp_tools:
+        check(f"README documents MCP tool {tool}", f"`{tool}`" in readme, f"`{tool}` missing from README.md")
+
+field_block = re.search(r"enum Field: String \{(.*?)var type:", mcp_src, flags=re.S)
+check("MCPServer Field enum found", bool(field_block), "could not parse MCPServer Field enum")
+if field_block:
+    mcp_fields = []
+    for line in field_block.group(1).splitlines():
+        line = line.strip()
+        if not line.startswith("case "):
+            continue
+        for item in line[len("case "):].split(","):
+            item = item.strip()
+            if not item:
+                continue
+            if "=" in item:
+                mcp_fields.append(item.split("=", 1)[1].strip().strip('"'))
+            else:
+                mcp_fields.append(item)
+    check("MCPServer defines tool parameters", len(mcp_fields) >= 8, f"found {mcp_fields}")
+    for field in mcp_fields:
+        check(f"README documents MCP parameter {field}", f"`{field}`" in readme, f"`{field}` missing from README.md")
+
+prompts_src = open("Sources/VibeKitCore/Prompts.swift", encoding="utf-8").read()
+vars_match = re.search(r"public static let supported: \[String\] = \[([^\]]+)\]", prompts_src)
+check("PromptVariables.supported found", bool(vars_match), "could not parse PromptVariables.supported")
+if vars_match:
+    prompt_vars = re.findall(r'"([a-z]+)"', vars_match.group(1))
+    for var in prompt_vars:
+        token = "{{" + var + "}}"
+        check(f"README documents prompt variable {token}", token in readme, f"{token} missing from README.md")
 
 # The release page: what Vibe Kit is, a download link for that exact version, then the generated notes.
 notes = os.path.join(tmp, "notes.md")
