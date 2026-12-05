@@ -49,4 +49,20 @@ final class RecentsTests: XCTestCase {
         XCTAssertEqual(label(.stopped, 20), "stopped just now")
         XCTAssertEqual(label(nil, 3 * 86_400), "3d ago")
     }
+
+    /// One entry the app cannot read must not wipe Recently Stopped, which the next save would make permanent.
+    func testOneUnreadableEntryKeepsTheRestOfRecentlyStopped() throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent("vk-recents-\(UUID())")
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let spec = LaunchSpec(executable: "vite", arguments: ["vite"], directory: "/tmp/kept", viaShell: false, environment: nil)
+        let kept = RecentServer(title: "Kept", frameworkName: "Vite", frameworkColor: nil, port: 5173, branch: nil,
+                                launch: spec, stoppedAt: Date(timeIntervalSince1970: 1_000), reason: .stopped)
+        var entries = try XCTUnwrap(JSONSerialization.jsonObject(with: JSONEncoder().encode([kept, kept])) as? [[String: Any]])
+        entries[0]["reason"] = ["timedOut": [:] as [String: Any]]
+        try JSONSerialization.data(withJSONObject: entries).write(to: directory.appendingPathComponent("recents.json"))
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: "VibeKitTests.\(UUID().uuidString)"))
+        let store = ServerStore(settings: Settings(defaults: defaults), persistenceDirectory: directory)
+        XCTAssertEqual(store.recents, [kept])
+    }
 }
