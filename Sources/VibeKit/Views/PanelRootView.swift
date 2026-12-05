@@ -155,6 +155,8 @@ private enum Item: Identifiable {
 }
 
 struct ServerListPage: View {
+    static let clearRecentsLabel = "Clear recently stopped servers"
+
     let store: ServerStore
     @Binding var tab: PanelTab
     @Binding var route: Route
@@ -332,7 +334,7 @@ struct ServerListPage: View {
             .disabled(!query.isEmpty)
             .help(section.items.isEmpty ? "Show apps and system services that listen on a port" : "Hide")
             // VoiceOver read only "OTHER 4", with no sign it opens or whether it is open.
-            .accessibilityLabel("\(section.title), \(count)")
+            .accessibilityLabel(SectionHeader.accessibilityLabel(title: section.title, count: count))
             .accessibilityValue(section.items.isEmpty ? "Collapsed" : "Expanded")
             .accessibilityHint(section.items.isEmpty ? "Shows apps and system services that listen on a port" : "Hides them")
         } else if section.id == "recents" {
@@ -344,7 +346,9 @@ struct ServerListPage: View {
                         .frame(height: 20)
                 }
                 .buttonStyle(PanelButtonStyle(hoverInk: Theme.danger, tint: Theme.danger))
-                .help("Clear recently stopped servers")
+                .help(Self.clearRecentsLabel)
+                // Without this VoiceOver said only "Clear".
+                .accessibilityLabel(Self.clearRecentsLabel)
             ))
         } else {
             SectionHeader(title: section.title, count: section.items.count)
