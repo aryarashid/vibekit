@@ -321,6 +321,70 @@ final class CLIMCPTests: XCTestCase {
         XCTAssertEqual(try installer.uninstall(), .conflict(link))
     }
 
+    /// The app was moved (out of Downloads, off the disk image, out of a translocated copy) after the link was made.
+    /// The link now points at nothing, and Install must point it at this copy instead of calling it another tool's.
+    func testInstallerRepairsItsLinkAfterTheAppMoves() throws {
+        let dir = try temporaryDirectory()
+        let macOS = dir.appendingPathComponent("Applications/Vibe Kit.app/Contents/MacOS", isDirectory: true)
+        try FileManager.default.createDirectory(at: macOS, withIntermediateDirectories: true)
+        let binary = macOS.appendingPathComponent("VibeKit")
+        try Data("binary".utf8).write(to: binary)
+        let bin = dir.appendingPathComponent("bin", isDirectory: true), link = bin.appendingPathComponent("vibekit")
+        try FileManager.default.createDirectory(at: bin, withIntermediateDirectories: true)
+        let moved = dir.appendingPathComponent("Downloads/Vibe Kit.app/Contents/MacOS/VibeKit")
+        try FileManager.default.createSymbolicLink(atPath: link.path, withDestinationPath: moved.path)
+
+        let installer = CLIInstaller(executable: binary, directory: bin)
+        XCTAssertEqual(try installer.install(), .installed(link))
+        XCTAssertEqual(try FileManager.default.destinationOfSymbolicLink(atPath: link.path), binary.resolvingSymlinksInPath().path)
+        XCTAssertEqual(installer.status(), .installed(link))
+    }
+
+    func testInstallerTellsAStaleLinkFromAnotherToolsLink() throws {
+        let dir = try temporaryDirectory()
+        let macOS = dir.appendingPathComponent("Applications/Vibe Kit.app/Contents/MacOS", isDirectory: true)
+        try FileManager.default.createDirectory(at: macOS, withIntermediateDirectories: true)
+        let binary = macOS.appendingPathComponent("VibeKit")
+        try Data("binary".utf8).write(to: binary)
+        let bin = dir.appendingPathComponent("bin", isDirectory: true), link = bin.appendingPathComponent("vibekit")
+        try FileManager.default.createDirectory(at: bin, withIntermediateDirectories: true)
+        let installer = CLIInstaller(executable: binary, directory: bin)
+        func point(at target: String) throws {
+            try? FileManager.default.removeItem(at: link)
+            try FileManager.default.createSymbolicLink(atPath: link.path, withDestinationPath: target)
+        }
+
+        // A relative link to a copy that is gone is stale too. Remove takes it away; nothing else is touched.
+        try point(at: "../Volumes/Vibe Kit/Vibe Kit.app/Contents/MacOS/VibeKit")
+        XCTAssertEqual(installer.status(), .stale(link))
+        XCTAssertEqual(try installer.uninstall(), .notInstalled)
+        XCTAssertNil(try? FileManager.default.destinationOfSymbolicLink(atPath: link.path))
+
+        // At launch, only a copy running from where it is installed repairs the link.
+        try point(at: dir.appendingPathComponent("Old/Vibe Kit.app/Contents/MacOS/VibeKit").path)
+        XCTAssertNil(installer.repairIfStale(bundlePath: "/Volumes/Vibe Kit/Vibe Kit.app"))
+        XCTAssertNil(installer.repairIfStale(bundlePath: "/private/var/folders/x/AppTranslocation/1/d/Vibe Kit.app"))
+        XCTAssertEqual(installer.status(), .stale(link))
+        XCTAssertEqual(installer.repairIfStale(bundlePath: "/Applications/Vibe Kit.app"), .installed(link))
+        XCTAssertNil(installer.repairIfStale(bundlePath: "/Applications/Vibe Kit.app"))
+
+        // Still another tool's: a dangling link to some other program, and a link to another copy that exists.
+        for target in ["../missing", dir.appendingPathComponent("Old/Other.app/Contents/MacOS/Other").path,
+                       dir.appendingPathComponent("Old/VibeKit").path] {
+            try point(at: target)
+            XCTAssertEqual(installer.status(), .conflict(link), target)
+            XCTAssertEqual(try installer.install(), .conflict(link), target)
+            XCTAssertNil(installer.repairIfStale(bundlePath: "/Applications/Vibe Kit.app"), target)
+            XCTAssertEqual(try FileManager.default.destinationOfSymbolicLink(atPath: link.path), target)
+        }
+        let other = dir.appendingPathComponent("Dev/Vibe Kit.app/Contents/MacOS", isDirectory: true)
+        try FileManager.default.createDirectory(at: other, withIntermediateDirectories: true)
+        try Data("dev build".utf8).write(to: other.appendingPathComponent("VibeKit"))
+        try point(at: other.appendingPathComponent("VibeKit").path)
+        XCTAssertEqual(installer.status(), .conflict(link))
+        XCTAssertEqual(try installer.install(), .conflict(link))
+    }
+
     func testSymlinkVersionResolvesEnclosingAppBundle() throws {
         let dir = try temporaryDirectory()
         let app = dir.appendingPathComponent("Vibe Kit.app", isDirectory: true)

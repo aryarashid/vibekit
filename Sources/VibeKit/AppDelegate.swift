@@ -31,6 +31,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         store.start()
         settings.enableLaunchAtLoginOnFirstRun()
+        // A `vibekit` link made before the app was moved points at nothing. Point it here again.
+        CLIInstaller().repairIfStale()
         settings.refreshLidStayAwakeLazily()
         applyHotKey()
         observeSettings()
