@@ -217,7 +217,7 @@ vibekit --version                                    # print the version
 vibekit --help, -h                                   # print every command
 ```
 
-`--toggle` requires Vibe Kit to already be running. `logs` reads output from servers Vibe Kit started or restarted (including stopped or crashed ones) and strips terminal escape sequences. `prompt <query>` expands `{{url}}`, `{{port}}`, `{{branch}}`, `{{project}}` and `{{clipboard}}` using the most recently started dev server and your clipboard.
+`--toggle` requires Vibe Kit to already be running. `restart` (and MCP `restart_server`) waits up to 10 seconds for the new server to open a port. If it exits first, the command fails with its exit code and the last lines of its log. `logs` reads output from servers Vibe Kit started or restarted (including stopped or crashed ones) and strips terminal escape sequences. `prompt <query>` expands `{{url}}`, `{{port}}`, `{{branch}}`, `{{project}}` and `{{clipboard}}` using the most recently started dev server and your clipboard.
 
 ### MCP tools
 
