@@ -228,6 +228,46 @@ func pair(_ left: (String, Mood), _ right: (String, Mood), file: String, mood: M
     save(canvas.image, file)
 }
 
+/// The social preview card: GitHub, Slack, X and others show it when someone shares the repository link.
+/// Exactly 1280x640 pixels and opaque, with the name and tagline well inside the edges, since some sites crop it.
+/// Upload it in the repository's Settings › General › Social preview; GitHub has no API for that.
+func socialCard(panel name: String, file: String) {
+    let image = snapshot(name)
+    let size = CGSize(width: 640, height: 320)
+    let canvas = Canvas(size: size)
+    let background = wallpaper(size, .dark)
+    canvas.draw(background, in: CGRect(origin: .zero, size: size))
+
+    // The panel at 70% on the right, hanging from the top and cut off by the bottom edge.
+    let shrink: CGFloat = 0.7
+    let panelSize = CGSize(width: CGFloat(image.width) / scale * shrink, height: CGFloat(image.height) / scale * shrink)
+    let origin = CGPoint(x: size.width - panelSize.width - 28, y: 34)
+    canvas.context.saveGState()
+    canvas.context.translateBy(x: origin.x, y: origin.y)
+    canvas.context.scaleBy(x: shrink, y: shrink)
+    drawPanel(canvas, Placed(image: image, origin: .zero, mood: .dark), background: background)
+    canvas.context.restoreGState()
+
+    let left: CGFloat = 36
+    drawGlyph(canvas, at: CGPoint(x: left, y: 64), color: color(0xFFFFFF))
+    canvas.text("Vibe Kit", at: CGPoint(x: left + 28, y: 54), font: .systemFont(ofSize: 34, weight: .bold), color: .white)
+    let tagline = NSFont.systemFont(ofSize: 19, weight: .semibold)
+    for (i, line) in ["Every dev server on", "your Mac, one click", "away in the menu bar."].enumerated() {
+        canvas.text(line, at: CGPoint(x: left, y: 118 + CGFloat(i) * 25), font: tagline, color: NSColor(white: 0.92, alpha: 1))
+    }
+    let small = NSFont.systemFont(ofSize: 12.5, weight: .medium)
+    canvas.text("Free and open source · macOS 14+", at: CGPoint(x: left, y: 232), font: small, color: NSColor(white: 0.72, alpha: 1))
+    canvas.text("github.com/aryarashid/vibekit", at: CGPoint(x: left, y: 252), font: small, color: NSColor(white: 0.72, alpha: 1))
+
+    // Flatten onto opaque pixels: some sites show transparency as black or white.
+    let flat = CGContext(data: nil, width: Int(size.width * scale), height: Int(size.height * scale), bitsPerComponent: 8,
+                         bytesPerRow: 0, space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                         bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)!
+    flat.draw(canvas.image, in: CGRect(x: 0, y: 0, width: flat.width, height: flat.height))
+    save(flat.makeImage()!, file)
+}
+
+socialCard(panel: "list-dark.png", file: "social-preview.png")
 hero(.dark, panel: "list-dark.png", file: "hero-dark.png")
 hero(.light, panel: "list-light.png", file: "hero-light.png")
 pair(("details-dark.png", .dark), ("settings-dark.png", .dark), file: "details-dark.png", mood: .dark)
