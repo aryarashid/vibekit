@@ -28,9 +28,14 @@ enum Theme {
     static let amberLightNS = dynamic(.amber, needed: Contrast.graphics)
     static let redLightNS = dynamic(.red, needed: Contrast.graphics)
 
-    /// How much of the primary color a selected row, or an open one, lays over the glass.
+    /// How much of the primary color a selected row, open row, or grouped card lays over the glass.
     static let selectedRowShade = 0.075
     static let openRowShade = 0.06
+    static let cardShade = 0.035
+
+    /// Backdrops used by shaded rows and cards, where text needs a touch more contrast than on bare glass.
+    static let selectedRowBackdrop = Contrast.Backdrop(shade: selectedRowShade)
+    static let cardBackdrop = Contrast.Backdrop(shade: cardShade)
 
     /// Colored text on a capsule filled with that same color: tags, the HTTP status chip, the crash pill and
     /// destructive buttons. The views draw with these fills, and the chip colors below are made readable on them.
@@ -38,15 +43,19 @@ enum Theme {
         static let tagFill = 0.08
         static let crashFill = 0.07
         static let statusFill = 0.13
+        static let stopAllConfirmFill = 0.14
+        static let promptCopiedRowFill = 0.16
+        static let promptCopiedBadgeFill = 0.09
         static let buttonRestingFill = 0.06
         static let buttonHoverFill = 0.12
         static let buttonPressedFill = 0.18
 
         /// Every backdrop colored chip text is drawn on. Tags and crash pills sit in rows that may be selected;
-        /// the status chip and buttons sit in an open row.
+        /// the status chip and buttons sit in an open row or on the panel footer.
         static let backdrops: [Contrast.Backdrop] =
             [tagFill, crashFill].map { Contrast.Backdrop(shade: selectedRowShade, fill: $0) }
             + [statusFill, buttonRestingFill, buttonHoverFill, buttonPressedFill].map { Contrast.Backdrop(shade: openRowShade, fill: $0) }
+            + [Contrast.Backdrop(shade: 0, fill: stopAllConfirmFill), cardBackdrop]
         /// More shade or more fill only lowers contrast, so text that reads on this reads on all of them.
         static let worst = Contrast.Backdrop(shade: backdrops.map(\.shade).max()!, fill: backdrops.map(\.fill).max()!)
     }
@@ -65,11 +74,16 @@ enum Theme {
     static let violet = Color(nsColor: violetNS)
     static let cyan = Color(nsColor: cyanNS)
     // The same hues for text on their own tinted chip, a little deeper (or lighter) so they still pass AA there.
-    static let liveChip = Color(nsColor: dynamic(.mint, backdrop: Chip.worst))
-    static let warningChip = Color(nsColor: dynamic(.amber, backdrop: Chip.worst))
-    static let dangerChip = Color(nsColor: dynamic(.red, backdrop: Chip.worst))
-    static let violetChip = Color(nsColor: dynamic(.violet, backdrop: Chip.worst))
-    static let cyanChip = Color(nsColor: dynamic(.cyan, backdrop: Chip.worst))
+    static let liveChipNS = dynamic(.mint, backdrop: Chip.worst)
+    static let warningChipNS = dynamic(.amber, backdrop: Chip.worst)
+    static let dangerChipNS = dynamic(.red, backdrop: Chip.worst)
+    static let violetChipNS = dynamic(.violet, backdrop: Chip.worst)
+    static let cyanChipNS = dynamic(.cyan, backdrop: Chip.worst)
+    static let liveChip = Color(nsColor: liveChipNS)
+    static let warningChip = Color(nsColor: warningChipNS)
+    static let dangerChip = Color(nsColor: dangerChipNS)
+    static let violetChip = Color(nsColor: violetChipNS)
+    static let cyanChip = Color(nsColor: cyanChipNS)
 
     static let rowRadius: CGFloat = 10
     // Room for a 7-point light, its gap and all five SF Mono digits.
@@ -114,16 +128,21 @@ enum Theme {
                 blue: CGFloat(hex & 0xFF) / 255, alpha: 1)
     }
 
-    /// Brand colors, darker in light mode and lighter in dark mode only when they would be hard to read.
-    @MainActor static func tint(_ hex: UInt32?) -> Color {
-        guard let hex else { return .primary }
-        if let cached = tints[hex] { return cached }
-        let color = Color(nsColor: dynamic(dark: hex, light: hex))
-        tints[hex] = color
+    /// Brand color NSColor, checked against a selected row so framework labels stay WCAG AA on bare, open, and selected rows.
+    @MainActor static func tintNS(_ hex: UInt32) -> NSColor {
+        if let cached = tintNSColors[hex] { return cached }
+        let color = dynamic(dark: hex, light: hex, backdrop: selectedRowBackdrop)
+        tintNSColors[hex] = color
         return color
     }
 
-    @MainActor private static var tints: [UInt32: Color] = [:]
+    /// Brand colors, darker in light mode and lighter in dark mode only when they would be hard to read.
+    @MainActor static func tint(_ hex: UInt32?) -> Color {
+        guard let hex else { return .primary }
+        return Color(nsColor: tintNS(hex))
+    }
+
+    @MainActor private static var tintNSColors: [UInt32: NSColor] = [:]
 }
 
 extension Framework {

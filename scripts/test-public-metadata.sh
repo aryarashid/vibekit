@@ -67,7 +67,29 @@ check("README opens with the product name", first and first[0].strip() == "# Vib
 check("README second line says what it does", len(first) > 1 and "dev servers" in first[1] and "macOS" in first[1], first[1:2])
 check("README prose has no em dashes", "\u2014" not in prose, "found em dash in README prose")
 
-# Check docs/RELEASING.md links, anchors and prose style too.
+# Heading hierarchy: one H1 and no skipped heading levels (for example H2 straight to H4).
+# Parses both ATX headings (up to 3 leading spaces) and Setext H1/H2 underlines.
+headings = []
+prose_lines = prose.splitlines()
+for idx, line in enumerate(prose_lines):
+    atx = re.match(r"^\s{0,3}(#{1,6})\s+(.+?)\s*#*\s*$", line)
+    if atx:
+        headings.append((len(atx.group(1)), atx.group(2).strip()))
+    elif idx > 0 and re.match(r"^\s{0,3}(=+|-+)\s*$", line) and prose_lines[idx - 1].strip():
+        # Skip horizontal rules or table separator lines; Setext underlines sit immediately under plain heading text.
+        prev = prose_lines[idx - 1].strip()
+        if not prev.startswith(("|", "-", "*", ">", "#")):
+            headings.append((1 if line.lstrip().startswith("=") else 2, prev))
+h1s = [text for level, text in headings if level == 1]
+check("README has a single H1 heading", len(h1s) == 1, f"found {h1s}")
+skipped_headings = [
+    f"H{prev_lvl} '{prev_text}' -> H{lvl} '{text}'"
+    for (prev_lvl, prev_text), (lvl, text) in zip(headings, headings[1:])
+    if lvl > prev_lvl + 1
+]
+check("README heading hierarchy does not skip levels", not skipped_headings, ", ".join(skipped_headings))
+
+# Check docs/RELEASING.md and docs/design/BRIEF.md links, anchors and prose style too.
 releasing = open("docs/RELEASING.md", encoding="utf-8").read()
 releasing_prose = re.sub(r"```.*?```", "", releasing, flags=re.S)
 releasing_anchors = {slug(h) for h in re.findall(r"^#{1,6}\s+(.+?)\s*$", releasing_prose, flags=re.M)}
@@ -80,6 +102,9 @@ for link in re.findall(r"\]\(([^)\s]+)\)", releasing_prose):
     path = os.path.normpath(os.path.join("docs", urllib.parse.unquote(link.split("#")[0])))
     check(f"RELEASING.md link {link}", os.path.exists(path), f"{path} is missing")
 check("RELEASING.md prose has no em dashes", "\u2014" not in releasing_prose, "found em dash in docs/RELEASING.md")
+
+brief = open("docs/design/BRIEF.md", encoding="utf-8").read()
+check("docs/design/BRIEF.md has no em dashes", "\u2014" not in brief, "found em dash in docs/design/BRIEF.md")
 
 for view_path in sorted(glob.glob("Sources/VibeKit/Views/*.swift")):
     view_src = open(view_path, encoding="utf-8").read()
@@ -98,6 +123,20 @@ check(f"Package.swift matches Info.plist macOS {min_os_major}",
       f".macOS(.v{min_os_major})" in pkg_src, f"expected .macOS(.v{min_os_major}) in Package.swift")
 check(f"README documents macOS {min_os_major} requirement",
       f"macOS {min_os_major} or later" in readme, f"missing 'macOS {min_os_major} or later' in README.md")
+appcast_src = open("scripts/make-appcast.py", encoding="utf-8").read()
+check(f"make-appcast.py default --min-os matches Info.plist ({min_os})",
+      f'default="{min_os}"' in appcast_src, f'expected default="{min_os}" in scripts/make-appcast.py')
+readme_art_src = open("scripts/make-readme-art.swift", encoding="utf-8").read()
+check(f"make-readme-art.swift social card matches Info.plist (macOS {min_os_major}+)",
+      f"macOS {min_os_major}+" in readme_art_src, f"expected 'macOS {min_os_major}+' in scripts/make-readme-art.swift")
+release_sh_src = open("scripts/release.sh", encoding="utf-8").read()
+dmg_match = re.search(r'DMG="build/([^"]+)"', release_sh_src)
+check("release.sh defines DMG filename", bool(dmg_match), "could not parse DMG= in scripts/release.sh")
+if dmg_match:
+    dmg_name = dmg_match.group(1)
+    check(f"README latest download link uses {dmg_name}",
+          f"https://github.com/aryarashid/vibekit/releases/latest/download/{dmg_name}" in readme,
+          f"missing latest download URL for {dmg_name} in README.md")
 service_items = [item.get("NSMenuItem", {}).get("default", "") for item in plist.get("NSServices", [])]
 check("Info.plist defines Services menu item", bool(service_items and all(service_items)), str(service_items))
 for item in service_items:
@@ -187,17 +226,37 @@ check("CLIInstaller supports stale symlink repair", "case " in cli_installer_src
 check("SettingsPage exposes Repair button for stale CLI link", 'Button("Repair")' in settings_src)
 check("README documents Settings Repair for stale vibekit link",
       "**Repair**" in readme and "Settings › Command line" in readme, "missing Repair docs in README.md")
-for setting_label in [
-    "Launch at login",
-    "Show other listeners (apps and system services)",
-    "Open Servers from anywhere",
-    "Open Prompts from anywhere",
-    "Stay awake after closing the lid",
-    "Paste into the front app when picking a prompt",
-    "Restore clipboard after pasting",
-]:
-    check(f"SettingsPage defines toggle '{setting_label}'", f'toggle("{setting_label}"' in settings_src)
-    check(f"README documents toggle '{setting_label}'", f"**{setting_label}**" in readme)
+lid_engine_src = open("Sources/VibeKitLidCore/LidSleepEngine.swift", encoding="utf-8").read()
+low_batt_match = re.search(r"public static let lowBatteryPercent\s*=\s*(\d+)", lid_engine_src)
+check("LidSleepEngine.lowBatteryPercent found", bool(low_batt_match), "could not parse lowBatteryPercent")
+if low_batt_match:
+    pct = f"{low_batt_match.group(1)}%"
+    check(f"README documents LidSleepEngine low-battery threshold ({pct})", pct in readme, f"missing {pct} in README.md")
+    check(f"SettingsPage lid-sleep low-battery notice matches LidSleepEngine ({pct}, lid-open and docked)",
+          pct in settings_src and "stops holding the Mac awake" in settings_src
+          and "While not docked" in settings_src and "(open or closed)" not in settings_src,
+          "SettingsPage low-battery text should match LidSleepEngine lid-open and docked behavior")
+setting_toggles = re.findall(r'toggle\("([^"]+)"', settings_src)
+check("SettingsPage defines toggles", len(setting_toggles) >= 10, f"found {setting_toggles}")
+for setting_label in setting_toggles:
+    check(f"README documents toggle '{setting_label}'", f"**{setting_label}**" in readme,
+          f"'**{setting_label}**' missing from README.md")
+
+# Accessibility & contrast view wiring guards (SwiftUI omits AccessibilityNodes when no AX client is attached in tests).
+prompt_views_src = open("Sources/VibeKit/Views/PromptViews.swift", encoding="utf-8").read()
+components_src = open("Sources/VibeKit/Views/Components.swift", encoding="utf-8").read()
+panel_root_src = open("Sources/VibeKit/Views/PanelRootView.swift", encoding="utf-8").read()
+check("PromptRow exposes .isButton trait", ".accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)" in prompt_views_src)
+check("PromptRow exposes paste/copy accessibility hint", ".accessibilityHint(Self.accessibilityHint(willPaste: willPaste))" in prompt_views_src)
+check("PromptRow Copied badge uses Theme.violetChip",
+      ".foregroundStyle(Theme.violetChip)" in prompt_views_src and "Theme.Chip.promptCopiedBadgeFill" in prompt_views_src)
+check("BrandMark exposes overall status label to VoiceOver",
+      ".accessibilityElement(children: .ignore)" in components_src and ".accessibilityLabel(help ?? \"\")" in components_src)
+check("ServerListPage and PromptListPage pass overallLightHelp to BrandMark",
+      "BrandMark(state: store.overallLight, help: store.overallLightHelp)" in panel_root_src
+      and "BrandMark(state: store.overallLight, help: store.overallLightHelp)" in prompt_views_src)
+check("Stop All confirm button uses Theme.dangerChip",
+      "ink: confirmStopAll ? Theme.dangerChip : Theme.readout" in panel_root_src)
 
 # The release page: what Vibe Kit is, a download link for that exact version, then the generated notes.
 notes = os.path.join(tmp, "notes.md")

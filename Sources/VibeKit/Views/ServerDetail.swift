@@ -100,19 +100,26 @@ struct ServerDetail: View {
 
     private var forceQuit: some View {
         PillButton(title: "Force Quit", role: .destructive) { store.forceQuit(server) }
+            .accessibilityLabel("Force quit \(server.title)")
     }
 
     @ViewBuilder private var projectActions: some View {
         if folder != nil {
             if let editor {
                 PillButton(title: editor.name, image: editor.icon) { store.openInEditor(server); onClose() }
+                    .help("Open in \(editor.name)")
+                    .accessibilityLabel("Open in \(editor.name)")
             }
             if let terminal {
                 PillButton(title: terminal.name, image: terminal.icon) { store.openInTerminal(server); onClose() }
+                    .help("Open in \(terminal.name)")
+                    .accessibilityLabel("Open in \(terminal.name)")
             }
         }
         if store.logURL(for: server) != nil {
             PillButton(title: "Logs", symbol: "text.alignleft", action: onShowLogs)
+                .help("Show logs")
+                .accessibilityLabel("Show logs")
         }
     }
 
@@ -204,6 +211,7 @@ struct ServerDetail: View {
                     .lineLimit(1)
                     .truncationMode(.middle)
                     .help("Git branch: \(branch)")
+                    .accessibilityLabel("Branch \(branch)")
             }
             Spacer(minLength: 4)
             HStack(spacing: 0, content: trailing)

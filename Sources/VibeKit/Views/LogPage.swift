@@ -40,7 +40,7 @@ struct LogPage: View {
             }
             Divider().opacity(0.6)
             LogTextView(text: text)
-                .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Color.primary.opacity(0.035)))
+                .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Color.primary.opacity(Theme.cardShade)))
                 .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
                 .padding(6)
         }
@@ -110,20 +110,29 @@ struct LogPage: View {
 /// Turns terminal output into styled text: SGR colors and bold, carriage-return progress lines collapsed,
 /// and every other escape sequence dropped.
 enum ANSI {
-    enum Tone: Equatable, Sendable {
+    enum Tone: Equatable, Sendable, CaseIterable {
         case muted, red, green, yellow, blue, purple, teal
 
-        private static let blueInk = Theme.dynamic(dark: 0x70ADFF, light: 0x215EB5)
+        static let blueHue = Theme.Hue(dark: 0x70ADFF, light: 0x215EB5)
+
+        // Log text sits inside the shaded card, so each ink (including muted/dim gray) is checked against `Theme.cardBackdrop`.
+        static let mutedInk = Theme.dynamic(.readout, backdrop: Theme.cardBackdrop)
+        private static let redInk = Theme.dynamic(.red, backdrop: Theme.cardBackdrop)
+        private static let greenInk = Theme.dynamic(.mint, backdrop: Theme.cardBackdrop)
+        private static let yellowInk = Theme.dynamic(.amber, backdrop: Theme.cardBackdrop)
+        private static let blueInk = Theme.dynamic(blueHue, backdrop: Theme.cardBackdrop)
+        private static let purpleInk = Theme.dynamic(.violet, backdrop: Theme.cardBackdrop)
+        private static let tealInk = Theme.dynamic(.cyan, backdrop: Theme.cardBackdrop)
 
         @MainActor var color: NSColor {
             switch self {
-            case .muted: .secondaryLabelColor
-            case .red: Theme.redNS
-            case .green: Theme.mintNS
-            case .yellow: Theme.amberNS
+            case .muted: Self.mutedInk
+            case .red: Self.redInk
+            case .green: Self.greenInk
+            case .yellow: Self.yellowInk
             case .blue: Self.blueInk
-            case .purple: Theme.violetNS
-            case .teal: Theme.cyanNS
+            case .purple: Self.purpleInk
+            case .teal: Self.tealInk
             }
         }
     }
@@ -150,7 +159,7 @@ enum ANSI {
     @MainActor static func attributed(_ runs: [Run]) -> NSAttributedString {
         let result = NSMutableAttributedString()
         for run in runs {
-            let color = run.tone?.color ?? (run.dim ? .secondaryLabelColor : .labelColor)
+            let color = run.tone?.color ?? (run.dim ? Tone.mutedInk : .labelColor)
             result.append(NSAttributedString(string: run.text, attributes: [
                 .font: run.bold ? boldFont : font,
                 .paragraphStyle: paragraph,

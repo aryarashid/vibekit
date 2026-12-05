@@ -29,7 +29,9 @@ struct SettingsPage: View {
                         if !settings.takenShortcuts.isEmpty {
                             let keys = settings.takenShortcuts.sorted().reversed().joined(separator: " and ")
                             HStack(alignment: .firstTextBaseline, spacing: 6) {
-                                Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(Theme.warning)
+                                Image(systemName: "exclamationmark.triangle.fill")
+                                    .foregroundStyle(Theme.warningChip)
+                                    .accessibilityHidden(true)
                                 Text("Another app already uses \(keys), so it does nothing here. The menu bar icon still works.")
                                     .foregroundStyle(.secondary)
                                     .fixedSize(horizontal: false, vertical: true)
@@ -52,7 +54,9 @@ struct SettingsPage: View {
                             }))
                         if settings.pasteOnUse && !pasteAccess {
                             HStack(alignment: .firstTextBaseline, spacing: 6) {
-                                Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(Theme.warning)
+                                Image(systemName: "exclamationmark.triangle.fill")
+                                    .foregroundStyle(Theme.warningChip)
+                                    .accessibilityHidden(true)
                                 Text("Allow Vibe Kit under Privacy & Security › Accessibility. Until then, picking a prompt copies it.")
                                     .foregroundStyle(.secondary)
                                     .fixedSize(horizontal: false, vertical: true)
@@ -60,7 +64,7 @@ struct SettingsPage: View {
                                 Button("Open") { openAccessibilitySettings() }
                                     .accessibilityLabel("Open Accessibility settings")
                                     .buttonStyle(.plain)
-                                    .foregroundStyle(Theme.violet)
+                                    .foregroundStyle(Theme.violetChip)
                                     .fontWeight(.semibold)
                             }
                             .font(Theme.metaFont)
@@ -77,6 +81,7 @@ struct SettingsPage: View {
                             Button("Show in Finder") { prompts.revealFile() }
                                 .controlSize(.small)
                                 .help("A readable JSON file. Edit it by hand or keep it in your dotfiles; Vibe Kit picks up changes.")
+                                .accessibilityLabel("Show prompts.json in Finder")
                         }
                         .padding(.horizontal, 10)
                         .frame(minHeight: 32)
@@ -140,7 +145,9 @@ struct SettingsPage: View {
             set: { on in Task { await settings.setLidStayAwake(on) } }))
             .disabled(settings.lidHelperBusy)
         HStack {
-            Text("Then sleep after").font(.system(size: 12.5))
+            Text("Then sleep after")
+                .font(.system(size: 12.5))
+                .accessibilityHidden(true)
             Spacer()
             Picker("Then sleep after", selection: Binding(get: { settings.lidSleepMinutes }, set: { settings.setLidSleepMinutes($0) })) {
                 ForEach(LidSleep.choices, id: \.self) { minutes in
@@ -177,13 +184,13 @@ struct SettingsPage: View {
                     Button("Update") { Task { await settings.updateLidHelper() } }
                         .accessibilityLabel("Update lid sleep helper")
                         .buttonStyle(.plain)
-                        .foregroundStyle(Theme.violet)
+                        .foregroundStyle(Theme.violetChip)
                         .fontWeight(.semibold)
                         .disabled(settings.lidHelperBusy)
                 }
             } else if settings.lidStayAwake {
-                lidNotice("The screen turns off when the lid closes, and work keeps running until the time is up. It sleeps right away at 15% battery or less (open or closed), and stays awake while docked to a display."
-                    + (settings.hotspotRescue ? " If no Wi-Fi network is joined while the lid is closed, Vibe Kit turns on your own iPhone's hotspot and joins it, using its cellular data." : ""))
+                lidNotice("The screen turns off when the lid closes, and work keeps running until the time is up. While not docked, on battery at 15% or less it stops holding the Mac awake (sleeping at once if the lid is closed); while docked to a display it stays awake."
+                    + (settings.hotspotRescue ? " If Wi-Fi is on but disconnected with no wired network and at least 2 minutes left, Vibe Kit tries to join your own iPhone's hotspot, using its cellular data." : ""))
             } else if settings.lidHelperInstalled {
                 HStack(alignment: .firstTextBaseline, spacing: 6) {
                     Text("Off. The helper is installed but does nothing.")
@@ -205,7 +212,7 @@ struct SettingsPage: View {
                 Spacer(minLength: 0)
                 Button("Wi-Fi Settings") { openWiFiSettings() }
                     .buttonStyle(.plain)
-                    .foregroundStyle(Theme.violet)
+                    .foregroundStyle(Theme.violetChip)
                     .fontWeight(.semibold)
                     .help("Opens Wi-Fi in System Settings, where you can pick your usual network")
             }
@@ -232,7 +239,7 @@ struct SettingsPage: View {
                 if let cliError {
                     Text(cliError)
                         .font(Theme.metaFont)
-                        .foregroundStyle(Theme.warning)
+                        .foregroundStyle(Theme.warningChip)
                         .fixedSize(horizontal: false, vertical: true)
                 } else {
                     switch cliStatus {
@@ -249,12 +256,12 @@ struct SettingsPage: View {
                     case .conflict(let url):
                         Text("\(Format.path(url.path)) already exists and belongs to another tool or another copy of Vibe Kit.")
                             .font(Theme.metaFont)
-                            .foregroundStyle(Theme.warning)
+                            .foregroundStyle(Theme.warningChip)
                             .fixedSize(horizontal: false, vertical: true)
                     case .stale:
                         Text("Points to a copy of Vibe Kit that is no longer there, so vibekit does not run.")
                             .font(Theme.metaFont)
-                            .foregroundStyle(Theme.warning)
+                            .foregroundStyle(Theme.warningChip)
                             .fixedSize(horizontal: false, vertical: true)
                     }
                 }
@@ -317,6 +324,7 @@ struct SettingsPage: View {
             Button("Check Now") { updater.checkForUpdates() }
                 .controlSize(.small)
                 .disabled(!updater.canCheckForUpdates)
+                .accessibilityLabel("Check for updates now")
         }
         .padding(.horizontal, 10)
         .padding(.vertical, 6)
@@ -332,7 +340,7 @@ struct SettingsPage: View {
         Button("Remove") { Task { await settings.removeLidHelper() } }
             .accessibilityLabel("Remove lid sleep helper")
             .buttonStyle(.plain)
-            .foregroundStyle(Theme.violet)
+            .foregroundStyle(Theme.violetChip)
             .fontWeight(.semibold)
             .disabled(settings.lidHelperBusy)
     }
@@ -340,7 +348,9 @@ struct SettingsPage: View {
     private func lidNotice(_ text: String, warning: Bool = false) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 6) {
             if warning {
-                Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(Theme.warning)
+                Image(systemName: "exclamationmark.triangle.fill")
+                    .foregroundStyle(Theme.warningChip)
+                    .accessibilityHidden(true)
             }
             Text(text)
                 .foregroundStyle(.secondary)
@@ -374,7 +384,7 @@ struct SettingsPage: View {
             VStack(alignment: .leading, spacing: 0, content: content)
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 3)
-                .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Color.primary.opacity(0.035)))
+                .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Color.primary.opacity(Theme.cardShade)))
                 .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous)
                     .strokeBorder(Color.primary.opacity(0.12), lineWidth: 0.5).allowsHitTesting(false))
         }
@@ -386,7 +396,9 @@ struct SettingsPage: View {
 
     private func picker(_ title: String, selection: Binding<String?>, apps: [ExternalApp]) -> some View {
         HStack {
-            Text(title).font(.system(size: 12.5))
+            Text(title)
+                .font(.system(size: 12.5))
+                .accessibilityHidden(!apps.isEmpty)
             Spacer()
             if apps.isEmpty {
                 Text("None found").font(Theme.metaFont).foregroundStyle(.secondary)
