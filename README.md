@@ -208,6 +208,28 @@ vibekit --help                                       # print every command
 
 With `--mcp`, coding agents (Claude Code, Codex, Cursor and others) can call `list_servers`, `check_port`, `probe_server`, `read_server_logs` and `list_prompts` over stdio. Pass `--allow-control` to also expose `stop_server` and `restart_server`.
 
+To connect an agent, register the app binary as a stdio server. The full path works even without the `vibekit` link:
+
+```sh
+claude mcp add vibekit -- "/Applications/Vibe Kit.app/Contents/MacOS/VibeKit" --mcp   # Claude Code
+codex mcp add vibekit -- "/Applications/Vibe Kit.app/Contents/MacOS/VibeKit" --mcp    # Codex
+```
+
+Other clients, such as Cursor, take the same command in their MCP config file:
+
+```json
+{
+  "mcpServers": {
+    "vibekit": {
+      "command": "/Applications/Vibe Kit.app/Contents/MacOS/VibeKit",
+      "args": ["--mcp"]
+    }
+  }
+}
+```
+
+Add `--allow-control` after `--mcp` only if you want the agent to stop and restart servers. If you installed the app in `~/Applications`, change the path to match.
+
 `--snapshot out.png --demo` renders sample servers and prompts instead of yours, which is how the screenshots above are made.
 
 ## Development
