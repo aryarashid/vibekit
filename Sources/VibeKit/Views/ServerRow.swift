@@ -36,9 +36,11 @@ struct ServerRow: View {
             .accessibilityElement(children: .combine)
             .accessibilityLabel(Self.accessibilityLabel(for: server))
             .accessibilityValue(accessibilityState)
+            .accessibilityHint(Self.accessibilityHint(for: server, isExpanded: isExpanded))
             .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
             .accessibilityAction(named: primaryActionTitle, onActivate)
             .modifier(ServerAccessibilityActions(server: server, store: store, isExpanded: isExpanded,
+                                                 primaryAction: primaryActionTitle,
                                                  onToggleDetails: onToggleDetails, onShowLogs: { onShowLogs(server) }))
 
             if isExpanded {
@@ -71,9 +73,35 @@ struct ServerRow: View {
     }
 
     private var primaryActionTitle: String {
+        Self.primaryActionTitle(for: server, isExpanded: isExpanded)
+    }
+
+    static func primaryActionTitle(for server: Server, isExpanded: Bool) -> String {
         if server.opensInBrowser { return "Open in browser" }
-        if server.framework.urlScheme != nil || (server.category == .database && server.localURL != nil) { return "Copy URL" }
+        if server.framework.urlScheme != nil { return "Copy connection URL" }
+        if server.category == .database && server.localURL != nil { return "Copy URL" }
         return isExpanded ? "Hide details" : "Show details"
+    }
+
+    static func accessibilityHint(for server: Server, isExpanded: Bool) -> String {
+        if server.opensInBrowser { return "Opens in the browser" }
+        if server.framework.urlScheme != nil { return "Copies the connection URL" }
+        if server.category == .database && server.localURL != nil { return "Copies the URL" }
+        return isExpanded ? "Hides server details" : "Shows server details"
+    }
+
+    /// Names of custom VoiceOver actions attached in addition to `primaryActionTitle`, never duplicating it.
+    static func secondaryActionNames(for server: Server, isExpanded: Bool, hasLog: Bool) -> [String] {
+        let primary = primaryActionTitle(for: server, isExpanded: isExpanded)
+        let toggleName = isExpanded ? "Hide details" : "Show details"
+        let copyName = server.framework.urlScheme == nil ? "Copy URL" : "Copy connection URL"
+        var names: [String] = []
+        if primary != toggleName { names.append(toggleName) }
+        if hasLog { names.append("Show Logs") }
+        if !server.isContainerControlled { names.append("Stop") }
+        if server.localURL != nil && primary != copyName { names.append(copyName) }
+        if server.launch != nil && !server.isContainerControlled { names.append("Restart") }
+        return names
     }
 
     private var isDirectoryDeleted: Bool {
@@ -297,18 +325,20 @@ private struct ServerAccessibilityActions: ViewModifier {
     let server: Server
     let store: ServerStore
     let isExpanded: Bool
+    let primaryAction: String
     let onToggleDetails: () -> Void
     let onShowLogs: () -> Void
 
     func body(content: Content) -> some View {
+        let toggleName = isExpanded ? "Hide details" : "Show details"
+        let copyName = server.framework.urlScheme == nil ? "Copy URL" : "Copy connection URL"
         content
-            .accessibilityAction(named: isExpanded ? "Hide details" : "Show details", onToggleDetails)
+            .modifier(OptionalAction(enabled: primaryAction != toggleName, name: toggleName, action: onToggleDetails))
             .modifier(OptionalAction(enabled: store.logURL(for: server) != nil, name: "Show Logs", action: onShowLogs))
             .modifier(OptionalAction(enabled: !server.isContainerControlled, name: "Stop") {
                 store.stop(server)
             })
-            .modifier(OptionalAction(enabled: server.localURL != nil,
-                                     name: server.framework.urlScheme == nil ? "Copy URL" : "Copy connection URL") {
+            .modifier(OptionalAction(enabled: server.localURL != nil && primaryAction != copyName, name: copyName) {
                 store.copyURL(server)
             })
             .modifier(OptionalAction(enabled: server.launch != nil && !server.isContainerControlled, name: "Restart") {
@@ -336,8 +366,10 @@ struct Tag: View {
     var help: String?
     var tint: Color = .secondary
     var symbol: String?
+    @Environment(\.colorSchemeContrast) private var contrast
 
     var body: some View {
+        let highContrast = contrast == .increased
         Group {
             if let symbol { Image(systemName: symbol).accessibilityLabel(text) }
             else { Text(text) }
@@ -347,8 +379,8 @@ struct Tag: View {
             .foregroundStyle(tint)
             .padding(.horizontal, 5)
             .padding(.vertical, 1.5)
-            .background(Capsule().fill(tint.opacity(Theme.Chip.tagFill)))
-            .overlay(Capsule().strokeBorder(tint.opacity(0.4), lineWidth: 0.75))
+            .background(Capsule().fill(tint.opacity(Theme.Chip.fill(Theme.Chip.tagFill, highContrast: highContrast))))
+            .overlay(Capsule().strokeBorder(tint.opacity(highContrast ? 0.65 : 0.4), lineWidth: 0.75))
             .help(help ?? text)
             .fixedSize()
     }

@@ -77,6 +77,12 @@ struct PanelRootView: View {
         // straight onto another page while a search was showing.
         .onChange(of: route) { _, route in if route != .list { store.searchShowsOther = false } }
         .onChange(of: tab) { _, tab in if tab != .servers { store.searchShowsOther = false } }
+        // Announce prompt deletion once at the panel root, so tab switches or Settings round-trips never repeat it.
+        .onChange(of: prompts.deleted) { _, deleted in
+            if let deleted {
+                AccessibilityNotification.Announcement(PromptListPage.deleteAnnouncement(for: deleted)).post()
+            }
+        }
         .onAppear { if route != .list || tab != .servers { store.searchShowsOther = false } }
     }
 }
@@ -164,6 +170,7 @@ struct ServerListPage: View {
     let close: () -> Void
     var initial = PanelRootView.InitialState()
 
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var query = ""
     @State private var selection: String?
     @State private var expanded: String?
@@ -195,7 +202,7 @@ struct ServerListPage: View {
                 .onChange(of: selection) { _, id in
                     guard let id, keyboardMoved else { return }
                     keyboardMoved = false
-                    withAnimation(.easeOut(duration: 0.12)) { proxy.scrollTo(id, anchor: nil) }
+                    withAnimation(reduceMotion ? nil : .easeOut(duration: 0.12)) { proxy.scrollTo(id, anchor: nil) }
                 }
             }
             if store.hasScanned { footer }
@@ -237,7 +244,7 @@ struct ServerListPage: View {
                 .onKeyPress(.leftArrow) {
                     guard query.isEmpty, expanded != nil else { return .ignored }
                     hoverLock = NSEvent.mouseLocation
-                    withAnimation(.snappy(duration: 0.22)) { expanded = nil }
+                    collapseDetails()
                     return .handled
                 }
                 .onKeyPress(.tab) { tab = .prompts; return .handled }
@@ -318,20 +325,23 @@ struct ServerListPage: View {
     private func sectionView(_ section: Section, active: String?) -> some View {
         if section.collapsible {
             let count = store.servers(in: .other).filter(matches).count
+            let searching = !query.isEmpty
+            let hint = Self.otherSectionHint(collapsed: section.items.isEmpty, searching: searching)
             Button {
-                guard query.isEmpty else { return }
-                withAnimation(.easeOut(duration: 0.18)) { store.settings.showOtherListeners.toggle() }
+                guard !searching else { return }
+                withAnimation(reduceMotion ? nil : .easeOut(duration: 0.18)) { store.settings.showOtherListeners.toggle() }
             } label: {
                 SectionHeader(title: section.title, count: count, collapsed: section.items.isEmpty)
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .disabled(!query.isEmpty)
-            .help(section.items.isEmpty ? "Show apps and system services that listen on a port" : "Hide")
+            .disabled(searching)
+            .help(searching ? hint : (section.items.isEmpty ? "Show apps and system services that listen on a port" : "Hide"))
             // VoiceOver read only "OTHER 4", with no sign it opens or whether it is open.
             .accessibilityLabel(SectionHeader.accessibilityLabel(title: section.title, count: count))
             .accessibilityValue(section.items.isEmpty ? "Collapsed" : "Expanded")
-            .accessibilityHint(section.items.isEmpty ? "Shows apps and system services that listen on a port" : "Hides them")
+            .accessibilityHint(hint)
+            .accessibilityAddTraits(.isHeader)
         } else if section.id == "recents" {
             SectionHeader(title: section.title, count: section.items.count, trailing: AnyView(
                 Button { store.clearRecents() } label: {
@@ -556,7 +566,7 @@ struct ServerListPage: View {
             // Page-wide rather than on the search field, so Esc still clears, collapses details,
             // or closes the panel after focus moves to a button or selectable detail text.
             Button("") {
-                if !query.isEmpty { query = "" } else if expanded != nil { expanded = nil } else { close() }
+                if !query.isEmpty { query = "" } else if expanded != nil { collapseDetails() } else { close() }
             }.keyboardShortcut(.cancelAction)
             Button("") { if let server = shortcutServer() { store.restart(server) } }.keyboardShortcut("r", modifiers: .command)
             // While you type, ⌘⌫ deletes to the start of the line, as in any text field. It stops only a row you
@@ -657,7 +667,28 @@ struct ServerListPage: View {
 
     private func toggleDetails(_ id: String) {
         hoverLock = NSEvent.mouseLocation
-        withAnimation(.snappy(duration: 0.22)) { expanded = expanded == id ? nil : id }
+        let opening = expanded != id
+        withAnimation(reduceMotion ? nil : .snappy(duration: 0.22)) { expanded = opening ? id : nil }
+        let title = store.servers.first { $0.id == id }?.title
+        AccessibilityNotification.Announcement(Self.detailsAnnouncement(expanded: opening, title: title)).post()
+    }
+
+    private func collapseDetails() {
+        guard let current = expanded else { return }
+        withAnimation(reduceMotion ? nil : .snappy(duration: 0.22)) { expanded = nil }
+        let title = store.servers.first { $0.id == current }?.title
+        AccessibilityNotification.Announcement(Self.detailsAnnouncement(expanded: false, title: title)).post()
+    }
+
+    static func detailsAnnouncement(expanded: Bool, title: String?) -> String {
+        let verb = expanded ? "Expanded" : "Collapsed"
+        guard let title, !title.isEmpty else { return "\(verb) details" }
+        return "\(verb) details for \(title)"
+    }
+
+    static func otherSectionHint(collapsed: Bool, searching: Bool) -> String {
+        if searching { return "Shown while searching" }
+        return collapsed ? "Shows apps and system services that listen on a port" : "Hides them"
     }
 
     // MARK: Search

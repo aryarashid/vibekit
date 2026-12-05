@@ -4,8 +4,12 @@ import Foundation
 public enum Contrast {
     /// What body text needs (WCAG AA).
     public static let minimum = 4.5
+    /// What body text needs when macOS Increase Contrast is on (WCAG AAA).
+    public static let enhanced = 7.0
     /// What shapes and icons need, such as status lights.
     public static let graphics = 3.0
+    /// What shapes and icons need when macOS Increase Contrast is on.
+    public static let enhancedGraphics = 4.5
     /// The glass behind the text: about #EBEBEB in light mode and #262626 in dark mode.
     static let lightPanelHex: UInt32 = 0xEBEBEB
     static let darkPanelHex: UInt32 = 0x262626

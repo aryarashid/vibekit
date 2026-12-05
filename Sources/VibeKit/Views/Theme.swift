@@ -1,4 +1,5 @@
 import AppKit
+import os
 import SwiftUI
 import VibeKitCore
 
@@ -49,6 +50,13 @@ enum Theme {
         static let buttonRestingFill = 0.06
         static let buttonHoverFill = 0.12
         static let buttonPressedFill = 0.18
+        /// Under macOS Increase Contrast, tinted chip fills lighten by half so dark-mode chips keep distinct
+        /// hues while hitting WCAG AAA (7:1) instead of washing out to pure white.
+        static let highContrastFillScale = 0.5
+
+        static func fill(_ base: Double, highContrast: Bool) -> Double {
+            highContrast ? base * highContrastFillScale : base
+        }
 
         /// Every backdrop colored chip text is drawn on. Tags and crash pills sit in rows that may be selected;
         /// the status chip and buttons sit in an open row or on the panel footer.
@@ -58,11 +66,17 @@ enum Theme {
             + [Contrast.Backdrop(shade: 0, fill: stopAllConfirmFill), cardBackdrop]
         /// More shade or more fill only lowers contrast, so text that reads on this reads on all of them.
         static let worst = Contrast.Backdrop(shade: backdrops.map(\.shade).max()!, fill: backdrops.map(\.fill).max()!)
+        static let highContrastWorst = Contrast.Backdrop(shade: worst.shade, fill: fill(worst.fill, highContrast: true))
     }
 
     /// The hex a hue draws for text in one appearance, over `backdrop`.
-    static func hex(_ hue: Hue, dark: Bool, needed: Double = Contrast.minimum, backdrop: Contrast.Backdrop = .panel) -> UInt32 {
-        Contrast.readable(dark ? hue.dark : hue.light, dark: dark, needed: needed, backdrop: backdrop)
+    static func hex(_ hue: Hue, dark: Bool, highContrast: Bool = false, needed: Double = Contrast.minimum, backdrop: Contrast.Backdrop = .panel) -> UInt32 {
+        let target = highContrast ? enhancedTarget(for: needed) : needed
+        return Contrast.readable(dark ? hue.dark : hue.light, dark: dark, needed: target, backdrop: backdrop)
+    }
+
+    private static func enhancedTarget(for needed: Double) -> Double {
+        needed <= Contrast.graphics ? max(needed, Contrast.enhancedGraphics) : max(needed, Contrast.enhanced)
     }
 
     /// Up and healthy.
@@ -73,12 +87,13 @@ enum Theme {
     static let danger = Color(nsColor: redNS)
     static let violet = Color(nsColor: violetNS)
     static let cyan = Color(nsColor: cyanNS)
-    // The same hues for text on their own tinted chip, a little deeper (or lighter) so they still pass AA there.
-    static let liveChipNS = dynamic(.mint, backdrop: Chip.worst)
-    static let warningChipNS = dynamic(.amber, backdrop: Chip.worst)
-    static let dangerChipNS = dynamic(.red, backdrop: Chip.worst)
-    static let violetChipNS = dynamic(.violet, backdrop: Chip.worst)
-    static let cyanChipNS = dynamic(.cyan, backdrop: Chip.worst)
+    // The same hues for text on their own tinted chip, a little deeper (or lighter) so they still pass AA there,
+    // and AAA with distinct hues under Increase Contrast.
+    static let liveChipNS = dynamic(.mint, backdrop: Chip.worst, highContrastBackdrop: Chip.highContrastWorst)
+    static let warningChipNS = dynamic(.amber, backdrop: Chip.worst, highContrastBackdrop: Chip.highContrastWorst)
+    static let dangerChipNS = dynamic(.red, backdrop: Chip.worst, highContrastBackdrop: Chip.highContrastWorst)
+    static let violetChipNS = dynamic(.violet, backdrop: Chip.worst, highContrastBackdrop: Chip.highContrastWorst)
+    static let cyanChipNS = dynamic(.cyan, backdrop: Chip.worst, highContrastBackdrop: Chip.highContrastWorst)
     static let liveChip = Color(nsColor: liveChipNS)
     static let warningChip = Color(nsColor: warningChipNS)
     static let dangerChip = Color(nsColor: dangerChipNS)
@@ -91,7 +106,8 @@ enum Theme {
     static let rowGap: CGFloat = 8
     /// The least space between a row's text and the readout or buttons at its trailing edge.
     static let readoutGap: CGFloat = 12
-    static let readout = Color(nsColor: dynamic(.readout))
+    static let readoutNS = dynamic(.readout, backdrop: selectedRowBackdrop)
+    static let readout = Color(nsColor: readoutNS)
 
     static let portFont = Font.system(size: 17, weight: .semibold, design: .monospaced)
     static let titleFont = Font.system(size: 13, weight: .semibold)
@@ -109,17 +125,45 @@ enum Theme {
         return nil
     }
 
-    static func dynamic(_ hue: Hue, needed: Double = Contrast.minimum, backdrop: Contrast.Backdrop = .panel) -> NSColor {
-        dynamic(dark: hue.dark, light: hue.light, needed: needed, backdrop: backdrop)
+    static func dynamic(_ hue: Hue, needed: Double = Contrast.minimum, backdrop: Contrast.Backdrop = .panel,
+                        highContrastBackdrop: Contrast.Backdrop? = nil) -> NSColor {
+        dynamic(dark: hue.dark, light: hue.light, needed: needed, backdrop: backdrop, highContrastBackdrop: highContrastBackdrop)
+    }
+
+    /// Test hook for simulating macOS Increase Contrast without toggling the host system setting.
+    private static let highContrastOverrideLock = OSAllocatedUnfairLock<Bool?>(initialState: nil)
+
+    static func setHighContrastOverride(_ value: Bool?) {
+        highContrastOverrideLock.withLock { $0 = value }
+    }
+
+    /// True when macOS Increase Contrast is enabled or `appearance` is a high-contrast variant.
+    static func isHighContrast(_ appearance: NSAppearance) -> Bool {
+        if let override = highContrastOverrideLock.withLock({ $0 }) { return override }
+        if NSWorkspace.shared.accessibilityDisplayShouldIncreaseContrast { return true }
+        switch appearance.name {
+        case .accessibilityHighContrastAqua, .accessibilityHighContrastDarkAqua,
+             .accessibilityHighContrastVibrantLight, .accessibilityHighContrastVibrantDark:
+            return true
+        default:
+            return false
+        }
     }
 
     /// A color for each appearance, each nudged until it reads as text (or, with `needed`, as a shape) on the panel's glass,
-    /// or on `backdrop` when it sits on a chip.
-    static func dynamic(dark: UInt32, light: UInt32, needed: Double = Contrast.minimum, backdrop: Contrast.Backdrop = .panel) -> NSColor {
-        let dark = srgb(Contrast.readable(dark, dark: true, needed: needed, backdrop: backdrop))
-        let light = srgb(Contrast.readable(light, dark: false, needed: needed, backdrop: backdrop))
+    /// or on `backdrop` when it sits on a chip. Under macOS Increase Contrast, raises contrast to WCAG AAA (7:1 for text, 4.5:1 for shapes).
+    static func dynamic(dark: UInt32, light: UInt32, needed: Double = Contrast.minimum, backdrop: Contrast.Backdrop = .panel,
+                        highContrastBackdrop: Contrast.Backdrop? = nil) -> NSColor {
+        let enhanced = enhancedTarget(for: needed)
+        let hcBackdrop = highContrastBackdrop ?? backdrop
+        let darkColor = srgb(Contrast.readable(dark, dark: true, needed: needed, backdrop: backdrop))
+        let lightColor = srgb(Contrast.readable(light, dark: false, needed: needed, backdrop: backdrop))
+        let darkHigh = srgb(Contrast.readable(dark, dark: true, needed: enhanced, backdrop: hcBackdrop))
+        let lightHigh = srgb(Contrast.readable(light, dark: false, needed: enhanced, backdrop: hcBackdrop))
         return NSColor(name: nil) { appearance in
-            appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua ? dark : light
+            let isDark = appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+            if isHighContrast(appearance) { return isDark ? darkHigh : lightHigh }
+            return isDark ? darkColor : lightColor
         }
     }
 
