@@ -818,3 +818,74 @@ extension CLIMCPTests {
         XCTAssertFalse(Network.isPortFree(port), "The forked server holds the port")
     }
 }
+
+extension CLIMCPTests {
+    /// A headless run's entry stays in the registry for 24 hours so `vibekit logs` can read a crash. Two runs of the same
+    /// server in that time, such as an earlier restart that was later stopped and a new one that crashed, are not two
+    /// servers to choose between: the logs for its port or title are the newest run's. Different servers stay ambiguous.
+    func testLogsForAStoppedServerReadItsNewestRun() async throws {
+        let dir = try temporaryDirectory(), now = Date()
+        func log(_ name: String, _ text: String, age: TimeInterval) throws -> URL {
+            let url = dir.appendingPathComponent(name)
+            try Data(text.utf8).write(to: url)
+            try FileManager.default.setAttributes([.modificationDate: now.addingTimeInterval(-age)], ofItemAtPath: url.path)
+            return url
+        }
+        let older = try log("older.log", "stopped earlier\n", age: 3600)
+        let newer = try log("newer.log", "SyntaxError\n", age: 60)
+        let owner = ManagedProcess.LogOwner(title: "Web", ports: [3000, 3001], directory: "/tmp/web")
+        try ManagedRegistry(directory: dir).update {
+            $0["11-1"] = ManagedProcess(pid: 11, started: now.addingTimeInterval(-3700), log: older, owner: owner)
+            $0["12-1"] = ManagedProcess(pid: 12, started: now.addingTimeInterval(-70), log: newer, owner: owner)
+        }
+        let offline = ListCommand(support: dir, logs: dir, scan: { _, _ in [] })
+        for target in ["3000", "web"] {
+            let output = try await offline.run(.logs(target, tail: 1), format: .text)
+            XCTAssertEqual(output.text, "SyntaxError\n", target)
+        }
+        // A PID still picks that one run.
+        let first = try await offline.run(.logs("11", tail: 1), format: .text)
+        XCTAssertEqual(first.text, "stopped earlier\n")
+        // So does the PID of a panel launch, whose entry has no owner to compare.
+        let bare = try log("bare.log", "panel launch\n", age: 30)
+        try ManagedRegistry(directory: dir).update { $0["14-1"] = ManagedProcess(pid: 14, started: now, log: bare) }
+        let unowned = try await offline.run(.logs("14", tail: 1), format: .text)
+        XCTAssertEqual(unowned.text, "panel launch\n")
+
+        // A run the panel recorded in Recently Stopped is the same server when its folder and port match.
+        let panelLog = try log("panel.log", "from the panel\n", age: 10)
+        let recent = RecentServer(title: "Web", frameworkName: "Vite", frameworkColor: nil, port: 3000, branch: nil,
+                                  launch: LaunchSpec(executable: "vite", arguments: ["vite"], directory: "/tmp/web", viaShell: false,
+                                                     environment: nil), stoppedAt: now, log: panelLog, projectFolder: "/tmp/web")
+        try JSONEncoder().encode([recent]).write(to: dir.appendingPathComponent("recents.json"))
+        let mixed = try await offline.run(.logs("3000", tail: 1), format: .text)
+        XCTAssertEqual(mixed.text, "from the panel\n")
+
+        // Another project with the same title is a different server, so the choice stays the user's.
+        let other = try log("other.log", "other\n", age: 5)
+        try ManagedRegistry(directory: dir).update {
+            $0["13-1"] = ManagedProcess(pid: 13, started: now, log: other,
+                                        owner: .init(title: "Web", ports: [4000], directory: "/tmp/other-web"))
+        }
+        do {
+            _ = try await offline.run(.logs("web", tail: 1), format: .text)
+            XCTFail("Two different servers named Web are ambiguous")
+        } catch {
+            XCTAssertEqual((error as? CLIError)?.code, 2)
+            XCTAssertTrue(error.localizedDescription.contains("PID 13"), error.localizedDescription)
+        }
+        // So is another project that later ran on the same port.
+        let samePort = try log("same-port.log", "api\n", age: 1)
+        try ManagedRegistry(directory: dir).update {
+            $0["15-1"] = ManagedProcess(pid: 15, started: now, log: samePort,
+                                        owner: .init(title: "API", ports: [3000], directory: "/tmp/api"))
+        }
+        do {
+            _ = try await offline.run(.logs("3000", tail: 1), format: .text)
+            XCTFail("Two projects that used port 3000 are ambiguous")
+        } catch {
+            XCTAssertEqual((error as? CLIError)?.code, 2)
+            XCTAssertTrue(error.localizedDescription.contains("PID 15"), error.localizedDescription)
+        }
+    }
+}
