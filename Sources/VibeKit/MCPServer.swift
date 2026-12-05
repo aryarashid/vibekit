@@ -112,7 +112,7 @@ struct MCPServer {
             case .logs: "Read the last lines of a server's recorded log (newest run if stopped) without terminal escapes."
             case .prompts: "Search saved prompts by title and text, in library order."
             case .stop: "Stop a server by port, PID or project/title. Refuses containers."
-            case .restart: "Restart a server by port, PID or project/title and capture its output. Fails with log lines if it exits before listening; refuses containers, missing folders and missing executables."
+            case .restart: "Restart a server by port, PID or project/title and capture its output. Fails with log lines if it exits before listening; refuses containers, missing folders, missing executables and servers without a launch command."
             }
         }
 

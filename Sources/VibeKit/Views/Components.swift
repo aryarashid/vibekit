@@ -277,21 +277,43 @@ struct BrandMark: View {
 /// app, which is always: the panel takes the keyboard without activating Vibe Kit. Gray made on and off hard to tell apart.
 struct PanelSwitch: ToggleStyle {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.colorSchemeContrast) private var contrast
     @Environment(\.isEnabled) private var isEnabled
+
+    static func trackOpacity(isOn: Bool, isEnabled: Bool, highContrast: Bool) -> Double {
+        if isOn { return isEnabled ? 1 : 0.45 }
+        if highContrast { return isEnabled ? 0.22 : 0.14 }
+        return isEnabled ? 0.14 : 0.10
+    }
+
+    static func borderOpacity(isOn: Bool, isEnabled: Bool, highContrast: Bool) -> Double {
+        if highContrast {
+            return isOn ? (isEnabled ? 0.45 : 0.30) : (isEnabled ? 0.55 : 0.35)
+        }
+        return isOn ? 0 : (isEnabled ? 0.06 : 0.09)
+    }
+
+    static func borderWidth(highContrast: Bool) -> CGFloat {
+        highContrast ? 1 : 0.5
+    }
 
     func makeBody(configuration: Configuration) -> some View {
         let on = configuration.isOn
+        let highContrast = contrast == .increased
         let track: AnyShapeStyle = if on {
-            AnyShapeStyle(Color.accentColor.opacity(isEnabled ? 1 : 0.45))
+            AnyShapeStyle(Color.accentColor.opacity(Self.trackOpacity(isOn: true, isEnabled: isEnabled, highContrast: highContrast)))
         } else {
-            AnyShapeStyle(Color.primary.opacity(isEnabled ? 0.14 : 0.10))
+            AnyShapeStyle(Color.primary.opacity(Self.trackOpacity(isOn: false, isEnabled: isEnabled, highContrast: highContrast)))
         }
         Button {
             withAnimation(reduceMotion ? nil : .snappy(duration: 0.18)) { configuration.isOn.toggle() }
         } label: {
             Capsule()
                 .fill(track)
-                .overlay(Capsule().strokeBorder(Color.primary.opacity(on ? 0 : (isEnabled ? 0.06 : 0.09)), lineWidth: 0.5))
+                .overlay(Capsule().strokeBorder(
+                    Color.primary.opacity(Self.borderOpacity(isOn: on, isEnabled: isEnabled, highContrast: highContrast)),
+                    lineWidth: Self.borderWidth(highContrast: highContrast)
+                ))
                 .frame(width: 30, height: 17)
                 .overlay(alignment: on ? .trailing : .leading) {
                     Circle()
@@ -300,7 +322,8 @@ struct PanelSwitch: ToggleStyle {
                         .frame(width: 13, height: 13)
                         .padding(2)
                 }
-                .contentShape(Capsule())
+                .frame(minHeight: 24)
+                .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .accessibilityRepresentation {
@@ -312,16 +335,19 @@ struct PanelSwitch: ToggleStyle {
 /// One key combination, like ⌘R, drawn as a small key cap.
 struct KeyCap: View {
     let keys: String
+    @Environment(\.colorSchemeContrast) private var contrast
     init(_ keys: String) { self.keys = keys }
 
     var body: some View {
+        let highContrast = contrast == .increased
         Text(keys)
             .font(.system(size: 10.5, weight: .medium, design: .rounded))
-            .foregroundStyle(.secondary)
+            .foregroundStyle(highContrast ? .primary : .secondary)
             .padding(.horizontal, 5)
             .frame(minWidth: 20, minHeight: 18)
-            .background(RoundedRectangle(cornerRadius: 4.5, style: .continuous).fill(Color.primary.opacity(0.06)))
-            .overlay(RoundedRectangle(cornerRadius: 4.5, style: .continuous).strokeBorder(Color.primary.opacity(0.1), lineWidth: 0.5))
+            .background(RoundedRectangle(cornerRadius: 4.5, style: .continuous).fill(Color.primary.opacity(highContrast ? 0.09 : 0.06)))
+            .overlay(RoundedRectangle(cornerRadius: 4.5, style: .continuous)
+                .strokeBorder(Color.primary.opacity(highContrast ? 0.45 : 0.1), lineWidth: highContrast ? 0.75 : 0.5))
     }
 }
 

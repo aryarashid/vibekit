@@ -128,6 +128,13 @@ struct RecentRow: View {
         .background(RoundedRectangle(cornerRadius: Theme.rowRadius, style: .continuous)
             .fill(Color.primary.opacity(isSelected ? Theme.selectedRowShade : 0))
             .animation(reduceMotion ? nil : .easeOut(duration: 0.10), value: isSelected))
+        .overlay {
+            if contrast == .increased && isSelected {
+                RoundedRectangle(cornerRadius: Theme.rowRadius, style: .continuous)
+                    .strokeBorder(Color.primary.opacity(0.45), lineWidth: 1)
+                    .allowsHitTesting(false)
+            }
+        }
         .padding(.horizontal, 6)
         .onHover { if $0 { onHover() } }
         .contextMenu {

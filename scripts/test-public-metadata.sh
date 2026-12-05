@@ -175,6 +175,14 @@ check("make-appcast.py default --title matches Info.plist display name",
       f'default="{plist.get("CFBundleDisplayName")}"' in appcast_src, "title mismatch in scripts/make-appcast.py")
 check("make-appcast.py default --link points to repo",
       'default="https://github.com/aryarashid/vibekit"' in appcast_src, "link mismatch in scripts/make-appcast.py")
+release_page_src = open("scripts/make-release-page.py", encoding="utf-8").read()
+tagline_match = re.search(r'TAGLINE\s*=\s*"([^"]+)"', release_page_src)
+check("make-release-page.py defines TAGLINE", bool(tagline_match), "could not parse TAGLINE")
+if tagline_match:
+    tagline = tagline_match.group(1)
+    check("make-appcast.py RSS channel description matches make-release-page.py TAGLINE",
+          f'default="{tagline}"' in appcast_src and "<description>{escape(args.description)}</description>" in appcast_src,
+          "RSS channel description mismatch in scripts/make-appcast.py")
 readme_art_src = open("scripts/make-readme-art.swift", encoding="utf-8").read()
 check(f"make-readme-art.swift social card matches Info.plist (macOS {min_os_major}+)",
       f"macOS {min_os_major}+" in readme_art_src, f"expected 'macOS {min_os_major}+' in scripts/make-readme-art.swift")
@@ -186,6 +194,9 @@ if dmg_match:
     check(f"README latest download link uses {dmg_name}",
           f"https://github.com/aryarashid/vibekit/releases/latest/download/{dmg_name}" in readme,
           f"missing latest download URL for {dmg_name} in README.md")
+    check(f"make-release-page.py download link uses {dmg_name}",
+          f"/releases/download/{{tag}}/{dmg_name}" in release_page_src,
+          f"missing {dmg_name} download URL in scripts/make-release-page.py")
 service_items = [item.get("NSMenuItem", {}).get("default", "") for item in plist.get("NSServices", [])]
 check("Info.plist defines Services menu item", bool(service_items and all(service_items)), str(service_items))
 for item in service_items:
@@ -332,10 +343,42 @@ check("LidSleepIndicator exposes outdated helper state and Opens Settings hint t
       "static func accessibilityLabel(paused: Bool, minutes: Int, outdated: Bool)" in components_src
       and ".accessibilityLabel(Self.accessibilityLabel(paused: paused, minutes: settings.lidSleepMinutes," in components_src
       and components_src.count('.accessibilityHint("Opens Settings")') >= 2)
+recent_row_src = open("Sources/VibeKit/Views/RecentRow.swift", encoding="utf-8").read()
+log_page_src = open("Sources/VibeKit/Views/LogPage.swift", encoding="utf-8").read()
+server_detail_src = open("Sources/VibeKit/Views/ServerDetail.swift", encoding="utf-8").read()
+panel_switch_block = re.search(r"struct PanelSwitch: ToggleStyle \{.*?\n\}", components_src, flags=re.S)
+key_cap_block = re.search(r"struct KeyCap: View \{.*?\n\}", components_src, flags=re.S)
+check("PanelSwitch adapts track and border boundaries to Increase Contrast",
+      bool(panel_switch_block)
+      and "@Environment(\\.colorSchemeContrast)" in panel_switch_block.group(0)
+      and "Self.trackOpacity(" in panel_switch_block.group(0)
+      and "Self.borderOpacity(" in panel_switch_block.group(0)
+      and "Self.borderWidth(" in panel_switch_block.group(0))
+check("KeyCap adapts text and border boundaries to Increase Contrast",
+      bool(key_cap_block)
+      and "@Environment(\\.colorSchemeContrast)" in key_cap_block.group(0)
+      and "contrast == .increased" in key_cap_block.group(0))
+check("ServerRow, RecentRow, and PromptRow draw Increase Contrast selection borders",
+      "contrast == .increased && (isSelected || isExpanded)" in server_row_src
+      and "contrast == .increased && isSelected" in recent_row_src
+      and "contrast == .increased && (isSelected || wasUsed)" in prompt_views_src)
+check("PromptEditor uses Theme.readout placeholder overlay instead of dimmed native placeholder",
+      'TextField("Title (optional)", text: $title, prompt: Text(""))' in prompt_views_src
+      and 'Text("Title (optional)")' in prompt_views_src)
+check("PromptListPage announces pin and unpin to VoiceOver for both clicks and Cmd+P",
+      "static func pinAnnouncement(for prompt: Prompt, pinned: Bool)" in prompt_views_src
+      and "Self.pinAnnouncement(for: prompt, pinned: pinned)" in prompt_views_src
+      and "togglePin(selected)" in prompt_views_src)
+check("SettingsPage and LogPage strengthen card borders under Increase Contrast",
+      "contrast == .increased" in settings_src and "contrast == .increased" in log_page_src)
+check("StatusChip wires separate accessibility label and re-check hint",
+      ".accessibilityLabel(Self.accessibilityLabel(status: status))" in server_detail_src
+      and ".accessibilityHint(Self.recheckHint)" in server_detail_src)
 check("README documents Increase Contrast and Reduce Motion",
       "Increase Contrast" in readme and "Reduce Motion" in readme)
-check("MCPServer restart_server and README document missing executables refusal",
-      "missing executables" in mcp_src and "missing executables" in readme)
+check("MCPServer restart_server and README document missing executables and missing launch command refusal",
+      "missing executables" in mcp_src and "missing executables" in readme
+      and "without a launch command" in mcp_src and "without a launch command" in readme)
 
 # Keep menu bar right-click items, login-shell env handling (PR #53), process-group stop cleanup (PR #51),
 # and Applications-folder gating in sync with README.md.
@@ -370,6 +413,38 @@ if fallback_block:
 check("README documents Applications-folder requirement for updates and lid sleep",
       "Applications" in readme and "Updates are off, or lid sleep asks to move Vibe Kit to Applications" in readme,
       "missing Applications-folder troubleshooting entry in README.md")
+
+# Keep PR #55 (node watcher preload options, shell read retries) and PR #56 (retitled server Restart safety,
+# automatic stale registry and log cleanup on CLI/MCP restarts) in sync with README.md.
+port_scanner_src = open("Sources/VibeKitCore/PortScanner.swift", encoding="utf-8").read()
+server_store_src = open("Sources/VibeKit/ServerStore.swift", encoding="utf-8").read()
+headless_src = open("Sources/VibeKit/HeadlessLaunch.swift", encoding="utf-8").read()
+managed_registry_src = open("Sources/VibeKit/ManagedRegistry.swift", encoding="utf-8").read()
+check("PortScanner recognizes node watchers with preload/valued options before --watch (PR #55)",
+      "valuedRuntimeOptions" in port_scanner_src and "isWatchMode(" in port_scanner_src)
+check("README documents node --watch preload options (PR #55)",
+      "`node --watch`" in readme and "`-r`" in readme and "`--import`" in readme and "`--env-file`" in readme,
+      "missing node --watch preload options docs in README.md")
+check("ShellEnvironment.read retries timed-out login shell reads instead of caching fallback (PR #55)",
+      "public static func read(" in process_control_src
+      and "guard let loaded else { return ShellEnvironment.fallback() }" in server_store_src
+      and "not kept, so the next start reads your shell again" in readme
+      and "relaunch Vibe Kit so the panel reloads the environment" not in readme,
+      "README or ServerStore out of sync with PR #55 shell read retry behavior")
+check("PortScanner treats retitled processes without a runner as non-replayable (PR #56)",
+      "var argvIntact: Bool" in port_scanner_src
+      and "facts.argv.dropFirst().allSatisfy(\\.isEmpty)" in port_scanner_src
+      and "(facts.executable as NSString).lastPathComponent" in port_scanner_src)
+check("README documents retitled servers and No launch command behavior (PR #56)",
+      'process.title = "api"' in readme and "No launch command" in readme,
+      "missing PR #56 retitled server Restart docs in README.md")
+check("HeadlessLaunch.restart drops expired headless entries and prunes old logs (PR #56)",
+      "ManagedRegistry.isCurrent" in headless_src and "pruneLogs(" in headless_src
+      and "static func isCurrent(" in managed_registry_src)
+check("README documents automatic expired registry and log pruning on CLI/MCP restarts (PR #56)",
+      "`managed.json`" in readme and "at most the newest 50 logs under 30 days old" in readme
+      and "`recents.json`" in readme,
+      "missing PR #56 CLI/MCP restart cleanup docs in README.md")
 
 # The release page: what Vibe Kit is, a download link for that exact version, then the generated notes.
 notes = os.path.join(tmp, "notes.md")

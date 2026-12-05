@@ -32,6 +32,7 @@ def build(args: argparse.Namespace, notes: str) -> str:
   <channel>
     <title>{escape(args.title)}</title>
     <link>{escape(args.link)}</link>
+    <description>{escape(args.description)}</description>
     <language>en</language>
     <item>
       <title>{escape(args.title)} {escape(args.version)}</title>
@@ -58,6 +59,7 @@ def main() -> int:
     parser.add_argument("--release-page", help="Web page with the full release history")
     parser.add_argument("--title", default="Vibe Kit")
     parser.add_argument("--link", default="https://github.com/aryarashid/vibekit")
+    parser.add_argument("--description", default="Find and manage your local dev servers from the macOS menu bar.")
     parser.add_argument("--output", required=True)
     args = parser.parse_args()
 
