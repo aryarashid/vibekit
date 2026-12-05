@@ -108,11 +108,11 @@ struct MCPServer {
             switch self {
             case .list: "List local servers, optionally including other listeners and sampled CPU usage."
             case .port: "Check port availability and ownership, or find the next free port."
-            case .probe: "Read the HTTP status, title and HTTPS indicator from a server."
+            case .probe: "Read the HTTP status, title and HTTPS indicator from a local server."
             case .logs: "Read the last lines of a server's recorded log without terminal escapes."
             case .prompts: "Search saved prompts by title and text, in library order."
-            case .stop: "Stop a server by port, PID or project/title."
-            case .restart: "Restart a server by port, PID or project/title and capture its output."
+            case .stop: "Stop a server by port, PID or project/title. Refuses containers."
+            case .restart: "Restart a server by port, PID or project/title and capture its output. Fails with log lines if it exits before listening; refuses containers."
             }
         }
 

@@ -88,19 +88,22 @@ struct SettingsPage: View {
                     group("Command line") { cliRows }
                     group("Updates") { updateRows }
                     group("Keyboard shortcuts") {
-                        shortcut("↑  ↓", "Move between servers")
-                        shortcut("↩", "Open in browser, or start a stopped server")
-                        shortcut("→", "Show details")
+                        shortcut("↑  ↓", "Move between rows")
+                        shortcut("↩", "Open, copy URL, or start a stopped server")
+                        shortcut("→  ←", "Show or hide details")
                         shortcut("⌘1–⌘9", "Open server 1 to 9 in the list")
                         shortcut("⌘R", "Restart")
-                        shortcut("⌘⌫", "Stop")
+                        shortcut("⌘⌫", "Stop selected server")
                         shortcut("⇧⌘C", "Copy URL")
                         shortcut("⌘O  ⌘T", "Open in editor or terminal")
+                        shortcut("Esc", "Clear filter, collapse, or close")
                         Divider().padding(.horizontal, 10).padding(.vertical, 4)
                         shortcut("Tab", "Switch between servers and prompts")
                         shortcut("↩  ⌘1–⌘9", "Use a prompt")
                         shortcut("⌘N  ⌘E", "New or edit prompt")
                         shortcut("⌘P", "Pin or unpin a prompt")
+                        shortcut("⇧⌘C", "Copy prompt without closing")
+                        shortcut("⌘⌫  ⌘Z", "Delete prompt, or undo")
                     }
                     HStack(spacing: 10) {
                         Image(nsImage: NSApp.applicationIconImage)
@@ -234,7 +237,7 @@ struct SettingsPage: View {
                 } else {
                     switch cliStatus {
                     case .installed:
-                        Text("Installed. Supports --list --json, port, stop, restart, logs, and --mcp.")
+                        Text("Installed. Supports --list, port, stop, restart, logs, prompt, and --mcp.")
                             .font(Theme.metaFont)
                             .foregroundStyle(.secondary)
                             .fixedSize(horizontal: false, vertical: true)
@@ -244,7 +247,7 @@ struct SettingsPage: View {
                             .foregroundStyle(.secondary)
                             .fixedSize(horizontal: false, vertical: true)
                     case .conflict(let url):
-                        Text("\(Format.path(url.path)) already exists and belongs to another tool.")
+                        Text("\(Format.path(url.path)) already exists and belongs to another tool or another copy of Vibe Kit.")
                             .font(Theme.metaFont)
                             .foregroundStyle(Theme.warning)
                             .fixedSize(horizontal: false, vertical: true)

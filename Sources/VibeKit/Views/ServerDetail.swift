@@ -229,7 +229,7 @@ struct StatusChip: View {
         if let onRecheck {
             Button(action: onRecheck) { chip }
                 .buttonStyle(.plain)
-                .help("HTTP \(status) — Click to re-check")
+                .help("HTTP \(status) · Click to re-check")
                 .accessibilityLabel("HTTP \(status), re-check status")
         } else {
             chip
