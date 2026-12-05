@@ -950,7 +950,9 @@ extension CLIMCPTests {
         XCTAssertNotNil(entries["8-1"], "The panel's own entries are the panel's to drop")
         XCTAssertEqual(entries.count, 3, "The crashed restart's own entry stays for `vibekit logs`")
         let fm = FileManager.default
-        XCTAssertFalse(fm.fileExists(atPath: expired.path))
+        // An open panel may still hold the dropped entry and save its log to Recently Stopped, so it stays this time.
+        // Nothing points at it now, so the next prune removes it, as it did `unreferenced`.
+        XCTAssertTrue(fm.fileExists(atPath: expired.path))
         XCTAssertFalse(fm.fileExists(atPath: unreferenced.path))
         XCTAssertTrue(fm.fileExists(atPath: running.path))
         XCTAssertTrue(fm.fileExists(atPath: listed.path))

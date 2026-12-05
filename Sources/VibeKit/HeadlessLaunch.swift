@@ -50,19 +50,19 @@ enum HeadlessLaunch {
         let owner = ManagedProcess.LogOwner(title: server.title, ports: server.ports.map(\.port),
                                            directory: server.project?.folder ?? spec.directory)
         let record = ManagedProcess(pid: pid, started: started, log: log, owner: owner)
-        var keep: [URL] = []
+        var keep: [URL] = [log]
         do {
-            let current = try registry.update { entries in
-                // The old server is stopped, so its entry looks expired. An open panel may not have seen it stop yet,
-                // and still saves its log to Recently Stopped once it does.
-                if let replaced = entries.removeValue(forKey: server.id) { keep.append(replaced.log) }
+            try registry.update { entries in
+                // An open panel may not have seen a server in here stop yet, and saves its log to Recently Stopped once
+                // it does. So this restart deletes no log the registry names now; a dropped entry's log goes next time.
+                keep += entries.values.map(\.log)
                 // Only the panel dropped finished entries, so with it closed headless ones piled up, and a dead one for
                 // another project on the same port kept `vibekit logs <port>` ambiguous. The panel's own entries (no
                 // owner) stay for it: it copies their logs to Recently Stopped before it drops them.
                 entries = entries.filter { $0.value.owner == nil || ManagedRegistry.isCurrent($0.value) }
+                entries.removeValue(forKey: server.id)
                 entries["\(pid)-\(Int(started.timeIntervalSince1970))"] = record
             }
-            keep += current.values.map(\.log)
         } catch { throw CLIError("Started PID \(pid), but could not save its log path: \(log.path). \(error.localizedDescription)") }
         pruneLogs(in: logs, keep: keep, support: support)
         if let code = await exitBeforeListening(pid, ports: server.ports.map(\.port), exit: exitStatus, deadline: deadline) {
