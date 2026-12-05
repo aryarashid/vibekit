@@ -874,5 +874,18 @@ extension CLIMCPTests {
             XCTAssertEqual((error as? CLIError)?.code, 2)
             XCTAssertTrue(error.localizedDescription.contains("PID 13"), error.localizedDescription)
         }
+        // So is another project that later ran on the same port.
+        let samePort = try log("same-port.log", "api\n", age: 1)
+        try ManagedRegistry(directory: dir).update {
+            $0["15-1"] = ManagedProcess(pid: 15, started: now, log: samePort,
+                                        owner: .init(title: "API", ports: [3000], directory: "/tmp/api"))
+        }
+        do {
+            _ = try await offline.run(.logs("3000", tail: 1), format: .text)
+            XCTFail("Two projects that used port 3000 are ambiguous")
+        } catch {
+            XCTAssertEqual((error as? CLIError)?.code, 2)
+            XCTAssertTrue(error.localizedDescription.contains("PID 15"), error.localizedDescription)
+        }
     }
 }
