@@ -1047,9 +1047,11 @@ extension CLIMCPTests {
     /// `--list --all` give `http://127.0.0.1:5000`.
     func testListURLsCountListenersTheListHides() async throws {
         let dir = try temporaryDirectory(), app = flask(), receiver = airPlay()
-        let service = ListCommand(support: dir, scan: { all, _ in all ? [app, receiver] : [app] })
+        let measured = Calls()
+        // The scan returns every listener. Its first flag only says whether to measure the ones the list hides.
+        let service = ListCommand(support: dir, scan: { all, cpu in measured.record(all, cpu); return [app, receiver] })
         for format in [ListCommand.Format.json, .mcp] {
-            let listed = try await service.run(.list(all: false, cpu: false), format: format)
+            let listed = try await service.run(.list(all: false, cpu: true), format: format)
             let rows = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(listed.text.utf8)) as? [Object])
             XCTAssertEqual(rows.map { $0["title"] as? String }, ["shop"])
             XCTAssertEqual(rows.first?["url"] as? String, "http://127.0.0.1:5000")
@@ -1060,5 +1062,16 @@ extension CLIMCPTests {
         let allRows = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(all.text.utf8)) as? [Object])
         XCTAssertEqual(allRows.count, 2)
         XCTAssertEqual(allRows.first?["url"] as? String, "http://127.0.0.1:5000")
+        // A hidden listener inside a listed server's tree must not take that child's CPU sample from the server, so
+        // the default list never asks for hidden listeners to be measured.
+        XCTAssertEqual(measured.flags.map(\.all), [false, false, false, true])
+        XCTAssertEqual(measured.flags.map(\.cpu), [true, true, false, false])
+    }
+
+    private final class Calls: @unchecked Sendable {
+        private let lock = NSLock()
+        private var calls: [(all: Bool, cpu: Bool)] = []
+        var flags: [(all: Bool, cpu: Bool)] { lock.withLock { calls } }
+        func record(_ all: Bool, _ cpu: Bool) { lock.withLock { calls.append((all, cpu)) } }
     }
 }
