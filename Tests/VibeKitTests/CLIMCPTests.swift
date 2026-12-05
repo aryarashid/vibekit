@@ -87,6 +87,33 @@ final class CLIMCPTests: XCTestCase {
         XCTAssertEqual(recent.text, "🦊 tail")
     }
 
+    /// recents.json written by another version (an unknown stop reason) or left empty must not block `vibekit logs`.
+    /// Entries that still decode are used, and a stopped headless server's log is still found in the registry.
+    func testLogsSurviveARecentsFileThatDoesNotFullyDecode() async throws {
+        let dir = try temporaryDirectory(), file = dir.appendingPathComponent("past.log")
+        try Data("first\nlast\n".utf8).write(to: file)
+        let good = RecentServer(title: "Past project", frameworkName: "Vite", frameworkColor: nil, port: 7000, branch: nil,
+                                launch: LaunchSpec(executable: "vite", arguments: ["vite"], directory: "/tmp/past", viaShell: false,
+                                                   environment: nil), stoppedAt: Date(), log: file)
+        var entries = try XCTUnwrap(JSONSerialization.jsonObject(with: JSONEncoder().encode([good, good])) as? [Object])
+        entries[1]["reason"] = ["timedOut": [:] as Object]
+        entries[1]["title"] = "Newer project"
+        try JSONSerialization.data(withJSONObject: entries).write(to: dir.appendingPathComponent("recents.json"))
+        let offline = ListCommand(support: dir, logs: dir, scan: { _, _ in [] })
+        let mixed = try await offline.run(.logs("past", tail: 1), format: .text)
+        XCTAssertEqual(mixed.text, "last\n")
+
+        try Data().write(to: dir.appendingPathComponent("recents.json"))
+        let headless = dir.appendingPathComponent("headless.log")
+        try Data("headless\n".utf8).write(to: headless)
+        try ManagedRegistry(directory: dir).update {
+            $0["9-0"] = ManagedProcess(pid: 9, started: Date(), log: headless,
+                                       owner: .init(title: "Worker", ports: [7100], directory: "/tmp/worker"))
+        }
+        let empty = try await offline.run(.logs("7100", tail: 1), format: .text)
+        XCTAssertEqual(empty.text, "headless\n")
+    }
+
     /// A log with no newline, such as a minified bundle dumped to stdout, stops at a byte budget instead of
     /// reading the whole file for one line.
     func testALogTailStopsAtItsByteBudget() throws {

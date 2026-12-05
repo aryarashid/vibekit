@@ -202,10 +202,7 @@ struct ListCommand {
                 return try Self.tail(log, lines: lines)
             }
         }
-        let recents: [RecentServer]
-        do {
-            recents = try JSONDecoder().decode([RecentServer].self, from: Data(contentsOf: support.appendingPathComponent("recents.json")))
-        } catch CocoaError.fileReadNoSuchFile { recents = [] }
+        let recents = try RecentServer.loadList(from: support.appendingPathComponent("recents.json"))
         let matches = recents.filter { entry in
             guard entry.log != nil else { return false }
             // Never return an unrelated stopped server's output just because its old port was reused.

@@ -44,6 +44,26 @@ struct RecentServer: Codable, Identifiable, Hashable {
         RecentServer(title: title, frameworkName: frameworkName, frameworkColor: frameworkColor, port: port, branch: branch,
                      launch: launch, stoppedAt: Date(), reason: reason, log: log, projectFolder: projectFolder)
     }
+
+    /// The saved Recently Stopped list. A missing file is an empty list and a file that cannot be read throws. A file
+    /// that reads but does not decode, such as one another version wrote, keeps the entries that decode, so one bad
+    /// entry neither blocks `vibekit logs` nor empties the list the app saves back.
+    static func loadList(from file: URL) throws -> [RecentServer] {
+        let data: Data
+        do {
+            data = try Data(contentsOf: file)
+        } catch CocoaError.fileReadNoSuchFile { return [] }
+        do {
+            return try JSONDecoder().decode([Lossy].self, from: data).compactMap(\.recent)
+        } catch is DecodingError {
+            return []
+        }
+    }
+
+    private struct Lossy: Decodable {
+        let recent: RecentServer?
+        init(from decoder: Decoder) throws { recent = try? RecentServer(from: decoder) }
+    }
 }
 
 /// Why a server went away, so a crash does not look like a normal stop.
@@ -181,7 +201,7 @@ final class ServerStore {
         self.settings = settings
         self.persistenceDirectory = persistenceDirectory
         self.logsDirectory = logsDirectory
-        recents = Self.load([RecentServer].self, from: persistenceDirectory.appendingPathComponent("recents.json")) ?? []
+        recents = (try? RecentServer.loadList(from: persistenceDirectory.appendingPathComponent("recents.json"))) ?? []
         let cutoff = Date().addingTimeInterval(-86_400)
         managed = (Self.load([String: ManagedProcess].self, from: persistenceDirectory.appendingPathComponent("managed.json")) ?? [:]).filter { _, process in
             (process.owner != nil && process.started > cutoff && FileManager.default.fileExists(atPath: process.log.path))
