@@ -924,8 +924,10 @@ extension CLIMCPTests {
             // A panel launch that has just exited. The panel copies its log to Recently Stopped before it drops the
             // entry, so a restart from elsewhere leaves both alone.
             $0["8-1"] = ManagedProcess(pid: 999_998, started: now.addingTimeInterval(-60 * 86_400), log: panelExited)
-            // The panel launched the server being restarted. Its entry goes, but the panel still has to save its log.
-            $0[original.id] = ManagedProcess(pid: original.rootPid, started: original.startDate, log: replaced)
+            // The server being restarted, started by an earlier CLI restart over a day ago. Once stopped, its entry looks
+            // expired, but an open panel still holds it and saves its log to Recently Stopped.
+            $0[original.id] = ManagedProcess(pid: original.rootPid, started: now.addingTimeInterval(-2 * 86_400), log: replaced,
+                                             owner: .init(title: original.title, ports: [port], directory: "/tmp/restarted"))
         }
         let recent = RecentServer(title: "Listed", frameworkName: "Vite", frameworkColor: nil, port: 1, branch: nil,
                                   launch: LaunchSpec(executable: "vite", arguments: ["vite"], directory: "/tmp/listed", viaShell: false,

@@ -53,12 +53,13 @@ enum HeadlessLaunch {
         var keep: [URL] = []
         do {
             let current = try registry.update { entries in
+                // The old server is stopped, so its entry looks expired. An open panel may not have seen it stop yet,
+                // and still saves its log to Recently Stopped once it does.
+                if let replaced = entries.removeValue(forKey: server.id) { keep.append(replaced.log) }
                 // Only the panel dropped finished entries, so with it closed headless ones piled up, and a dead one for
                 // another project on the same port kept `vibekit logs <port>` ambiguous. The panel's own entries (no
                 // owner) stay for it: it copies their logs to Recently Stopped before it drops them.
                 entries = entries.filter { $0.value.owner == nil || ManagedRegistry.isCurrent($0.value) }
-                // The panel may not have seen the old server stop yet, and still saves its log once it does.
-                if let replaced = entries.removeValue(forKey: server.id) { keep.append(replaced.log) }
                 entries["\(pid)-\(Int(started.timeIntervalSince1970))"] = record
             }
             keep += current.values.map(\.log)
