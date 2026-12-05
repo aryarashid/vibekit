@@ -53,9 +53,10 @@ enum HeadlessLaunch {
         let current: ManagedRegistry.Entries
         do {
             current = try registry.update { entries in
-                // Only the panel dropped finished entries, so with it closed they piled up, and a dead one for another
-                // project on the same port kept `vibekit logs <port>` ambiguous.
-                entries = entries.filter { ManagedRegistry.isCurrent($0.value) }
+                // Only the panel dropped finished entries, so with it closed headless ones piled up, and a dead one for
+                // another project on the same port kept `vibekit logs <port>` ambiguous. The panel's own entries (no
+                // owner) stay for it: it copies their logs to Recently Stopped before it drops them.
+                entries = entries.filter { $0.value.owner == nil || ManagedRegistry.isCurrent($0.value) }
                 entries.removeValue(forKey: server.id)
                 entries["\(pid)-\(Int(started.timeIntervalSince1970))"] = record
             }

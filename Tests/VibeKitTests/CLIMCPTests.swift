@@ -914,11 +914,15 @@ extension CLIMCPTests {
         let running = try log("running.log", days: 60)
         let listed = try log("listed.log", days: 60)
         let unreferenced = try log("unreferenced.log", days: 60)
+        let panelExited = try log("panel-exited.log", days: 60)
         let me = getpid(), myStart = try XCTUnwrap(LibProc.startDate(me))
         try ManagedRegistry(directory: service.support).update {
             $0["9-1"] = ManagedProcess(pid: 999_999, started: now.addingTimeInterval(-60 * 86_400), log: expired,
                                        owner: .init(title: "Old", ports: [port], directory: "/tmp/old-project"))
             $0["\(me)-1"] = ManagedProcess(pid: me, started: myStart, log: running)
+            // A panel launch that has just exited. The panel copies its log to Recently Stopped before it drops the
+            // entry, so a restart from elsewhere leaves both alone.
+            $0["8-1"] = ManagedProcess(pid: 999_998, started: now.addingTimeInterval(-60 * 86_400), log: panelExited)
         }
         let recent = RecentServer(title: "Listed", frameworkName: "Vite", frameworkColor: nil, port: 1, branch: nil,
                                   launch: LaunchSpec(executable: "vite", arguments: ["vite"], directory: "/tmp/listed", viaShell: false,
@@ -938,12 +942,14 @@ extension CLIMCPTests {
         let entries = try ManagedRegistry(directory: service.support).load()
         XCTAssertNil(entries["9-1"], "An entry past its day with nothing running is dropped")
         XCTAssertNotNil(entries["\(me)-1"], "A running server's entry stays")
-        XCTAssertEqual(entries.count, 2, "The crashed restart's own entry stays for `vibekit logs`")
+        XCTAssertNotNil(entries["8-1"], "The panel's own entries are the panel's to drop")
+        XCTAssertEqual(entries.count, 3, "The crashed restart's own entry stays for `vibekit logs`")
         let fm = FileManager.default
         XCTAssertFalse(fm.fileExists(atPath: expired.path))
         XCTAssertFalse(fm.fileExists(atPath: unreferenced.path))
         XCTAssertTrue(fm.fileExists(atPath: running.path))
         XCTAssertTrue(fm.fileExists(atPath: listed.path))
+        XCTAssertTrue(fm.fileExists(atPath: panelExited.path))
 
         var offline = service
         offline.scan = { _, _ in [] }
