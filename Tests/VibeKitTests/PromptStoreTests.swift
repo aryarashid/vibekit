@@ -4,6 +4,32 @@ import VibeKitCore
 
 @MainActor
 final class PromptStoreTests: XCTestCase {
+    func testUsesOnBothDevicesSurviveLibraryRepair() throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("vk-store-\(UUID())")
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let file = dir.appendingPathComponent("prompts.json")
+        var synced = Prompt(text: "Shared prompt", uses: 10)
+        try PromptLibrary.save([synced], to: file)
+        let store = PromptStore(file: file)
+
+        try Data("[".utf8).write(to: file, options: .atomic)
+        store.recordUse(synced.id)
+        XCTAssertNotNil(store.problem)
+        XCTAssertEqual(store.prompt(synced.id)?.uses, 11)
+
+        // While the local file was unreadable, another device used the prompt twice.
+        synced.uses = 12
+        let localUse = try XCTUnwrap(store.prompt(synced.id)?.lastUsed)
+        synced.lastUsed = Date(timeIntervalSince1970: ceil(localUse.timeIntervalSince1970) + 1)
+        try PromptLibrary.save([synced], to: file)
+        store.reloadIfChanged()
+
+        let saved = try XCTUnwrap(PromptLibrary.load(from: file).first)
+        XCTAssertEqual(saved.uses, 13)
+        XCTAssertEqual(saved.lastUsed, synced.lastUsed)
+        XCTAssertNil(store.problem)
+    }
+
     func testAnEditMadeOutsideVibeKitIsSeenAndNotOverwritten() throws {
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent("vk-store-\(UUID())")
         defer { try? FileManager.default.removeItem(at: dir) }
