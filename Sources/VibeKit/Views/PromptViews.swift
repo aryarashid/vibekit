@@ -228,10 +228,7 @@ struct PromptListPage: View {
                         .font(.system(size: 11, weight: .semibold))
                         .foregroundStyle(Theme.violet)
                 } else if let toast = store.toast {
-                    Image(systemName: toast.isError ? "exclamationmark.triangle.fill" : "checkmark.circle.fill")
-                        .foregroundStyle(toast.isError ? Theme.warning : Theme.live)
-                        .font(.system(size: 11.5))
-                    Text(toast.message).font(Theme.metaFont).lineLimit(1).truncationMode(.middle)
+                    ToastLabel(toast: toast)
                     Spacer(minLength: 6)
                 } else {
                     summary
@@ -442,6 +439,8 @@ struct PromptRow: View {
         .accessibilityAction(named: "Copy", onCopy)
         .accessibilityAction(named: prompt.pinned ? "Unpin" : "Pin", onPin)
         .accessibilityAction(named: "Edit", onEdit)
+        // Delete was only in the right-click menu. Undo stays in the footer and on ⌘Z.
+        .accessibilityAction(named: "Delete", onDelete)
     }
 
     /// A pin for pinned prompts. Otherwise a small level meter: how much you use this prompt next to your favorite.

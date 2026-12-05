@@ -31,6 +31,15 @@ struct ServerRow: View {
             .frame(height: 48)
             .contentShape(Rectangle())
             .onTapGesture(perform: onActivate)
+            // Only the summary line is one VoiceOver element. The details below stay separate elements, so the
+            // URL, command and actions in an open row can still be read and used.
+            .accessibilityElement(children: .combine)
+            .accessibilityLabel(Self.accessibilityLabel(for: server))
+            .accessibilityValue(accessibilityState)
+            .accessibilityAddTraits(.isButton)
+            .accessibilityAction(named: primaryActionTitle, onActivate)
+            .modifier(ServerAccessibilityActions(server: server, store: store, isExpanded: isExpanded,
+                                                 onToggleDetails: onToggleDetails, onShowLogs: { onShowLogs(server) }))
 
             if isExpanded {
                 ServerDetail(server: server, store: store, page: page, onShowLogs: { onShowLogs(server) }, onClose: onClose)
@@ -53,11 +62,12 @@ struct ServerRow: View {
         .animation(.easeOut(duration: 0.15), value: pending)
         .onHover { if $0 { onHover() } }
         .contextMenu { ServerMenu(server: server, store: store, onShowLogs: onShowLogs, onClose: onClose) }
-        .accessibilityElement(children: .combine)
-        .accessibilityLabel("\(server.title), \(server.framework.name), port \(server.primaryPort)")
-        .accessibilityValue(accessibilityState)
-        .accessibilityAction(named: primaryActionTitle, onActivate)
-        .modifier(ServerAccessibilityActions(server: server, store: store, isExpanded: isExpanded, onToggleDetails: onToggleDetails))
+    }
+
+    /// What VoiceOver reads first for a row: the name, its framework when that adds anything, and the port.
+    static func accessibilityLabel(for server: Server) -> String {
+        let parts = server.title == server.framework.name ? [server.title] : [server.title, server.framework.name]
+        return (parts + ["port \(server.primaryPort)"]).joined(separator: ", ")
     }
 
     private var primaryActionTitle: String {
@@ -288,10 +298,12 @@ private struct ServerAccessibilityActions: ViewModifier {
     let store: ServerStore
     let isExpanded: Bool
     let onToggleDetails: () -> Void
+    let onShowLogs: () -> Void
 
     func body(content: Content) -> some View {
         content
             .accessibilityAction(named: isExpanded ? "Hide details" : "Show details", onToggleDetails)
+            .modifier(OptionalAction(enabled: store.logURL(for: server) != nil, name: "Show Logs", action: onShowLogs))
             .modifier(OptionalAction(enabled: !server.isContainerControlled, name: "Stop") {
                 store.stop(server)
             })

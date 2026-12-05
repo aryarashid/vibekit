@@ -342,3 +342,33 @@ struct LidSleepIndicator: View {
                                    : "Staying awake for \(settings.lidSleepMinutes) minutes after lid close")
     }
 }
+
+extension Toast {
+    /// Speaks the toast. Errors interrupt other speech, because they vanish after a few seconds.
+    @MainActor func announce() {
+        var text = AttributedString(announcement)
+        text.accessibilitySpeechAnnouncementPriority = isError ? .high : .default
+        AccessibilityNotification.Announcement(text).post()
+    }
+}
+
+/// A toast in a page footer: one line, with the full message on hover when it does not fit.
+struct ToastLabel: View {
+    let toast: Toast
+
+    var body: some View {
+        HStack(spacing: 8) {
+            // The icon only repeats what the announcement and the text say.
+            Image(systemName: toast.isError ? "exclamationmark.triangle.fill" : "checkmark.circle.fill")
+                .foregroundStyle(toast.isError ? Theme.warning : Theme.live)
+                .font(.system(size: 11.5))
+                .accessibilityHidden(true)
+            Text(toast.message)
+                .font(Theme.metaFont)
+                .lineLimit(1)
+                .truncationMode(.middle)
+                .help(toast.message)
+                .accessibilityLabel(toast.announcement)
+        }
+    }
+}

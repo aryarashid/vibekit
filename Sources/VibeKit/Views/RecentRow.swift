@@ -37,6 +37,7 @@ struct RecentRow: View {
                     .font(Theme.titleFont)
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
+                    .help(recent.title)
                 HStack(spacing: 4) {
                     Text(recent.frameworkName)
                         .foregroundStyle(Theme.tint(recent.frameworkColor))
@@ -61,6 +62,7 @@ struct RecentRow: View {
                             .font(Theme.monoSmall)
                             .foregroundStyle(Theme.readout)
                             .truncationMode(.middle)
+                            .help(recent.launch.displayCommand)
                     }
                 }
                 .font(Theme.metaFont)
@@ -128,12 +130,24 @@ struct RecentRow: View {
         }
         .accessibilityElement(children: .combine)
         .accessibilityLabel("\(crashCode == nil ? "Stopped" : "Crashed"): \(recent.title), port \(recent.port)")
+        .accessibilityValue(starting ? "Starting" : Self.accessibilityValue(recent))
+        .accessibilityHint("Starts it again with the same command")
+        .accessibilityAddTraits(.isButton)
         .accessibilityActions {
             if let log = availableLog {
                 Button("Show Logs") { onShowLogs(log) }
             }
         }
         .accessibilityAction(named: "Start") { store.start(recent) }
+        .accessibilityAction(named: "Remove from List") { store.forget(recent) }
+    }
+
+    /// The framework and when it stopped, or its exit code, which the row shows but VoiceOver did not read.
+    static func accessibilityValue(_ recent: RecentServer, now: Date = Date()) -> String {
+        if case .crashed(let code) = recent.reason {
+            return "\(recent.frameworkName), exit code \(code), \(Format.ago(recent.stoppedAt, now: now))"
+        }
+        return "\(recent.frameworkName), \(whenLabel(recent, now: now))"
     }
 
     /// "exited 14m ago", "stopped 7h ago". Whole units only, so the command beside it keeps its room.

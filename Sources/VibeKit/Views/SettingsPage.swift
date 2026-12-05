@@ -58,6 +58,7 @@ struct SettingsPage: View {
                                     .fixedSize(horizontal: false, vertical: true)
                                 Spacer(minLength: 0)
                                 Button("Open") { openAccessibilitySettings() }
+                                    .accessibilityLabel("Open Accessibility settings")
                                     .buttonStyle(.plain)
                                     .foregroundStyle(Theme.violet)
                                     .fontWeight(.semibold)
@@ -171,6 +172,7 @@ struct SettingsPage: View {
                     lidNotice("On, using the helper from an earlier version of Vibe Kit.", warning: true)
                     Spacer(minLength: 0)
                     Button("Update") { Task { await settings.updateLidHelper() } }
+                        .accessibilityLabel("Update lid sleep helper")
                         .buttonStyle(.plain)
                         .foregroundStyle(Theme.violet)
                         .fontWeight(.semibold)
@@ -222,6 +224,7 @@ struct SettingsPage: View {
                         .foregroundStyle(Theme.readout)
                         .lineLimit(1)
                         .truncationMode(.middle)
+                        .help(displayPath)
                 }
                 if let cliError {
                     Text(cliError)
@@ -258,6 +261,7 @@ struct SettingsPage: View {
                     catch { cliError = error.localizedDescription }
                 }
                 .controlSize(.small)
+                .accessibilityLabel("Install command line tool")
             case .installed:
                 Button("Remove") {
                     guard !store.isDemo else { return }
@@ -266,6 +270,7 @@ struct SettingsPage: View {
                     catch { cliError = error.localizedDescription }
                 }
                 .controlSize(.small)
+                .accessibilityLabel("Remove command line tool")
             case .conflict:
                 EmptyView()
             }
@@ -308,6 +313,7 @@ struct SettingsPage: View {
 
     private var removeButton: some View {
         Button("Remove") { Task { await settings.removeLidHelper() } }
+            .accessibilityLabel("Remove lid sleep helper")
             .buttonStyle(.plain)
             .foregroundStyle(Theme.violet)
             .fontWeight(.semibold)

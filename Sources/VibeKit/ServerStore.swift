@@ -101,6 +101,9 @@ struct Toast: Equatable, Identifiable {
     let id = UUID()
     let message: String
     var isError = false
+
+    /// What VoiceOver says when the toast appears. The footer shows errors with a warning icon, so speech says it.
+    var announcement: String { isError ? "Error: \(message)" : message }
 }
 
 @MainActor @Observable
@@ -178,6 +181,8 @@ final class ServerStore {
     @ObservationIgnored private var shellEnvironment: [String]?
     @ObservationIgnored private var shellEnvironmentTask: Task<[String], Never>?
     @ObservationIgnored private var toastTask: Task<Void, Never>?
+    /// Tells VoiceOver about each toast, which otherwise shows only in the footer for a moment. Replaced in tests.
+    @ObservationIgnored var announceToast: (Toast) -> Void = { $0.announce() }
     @ObservationIgnored private var lastCount = -1
     /// Recently stopped servers that Vibe Kit started, by PID, until their exit code arrives.
     @ObservationIgnored private var recentPids: [Int32: String] = [:]
@@ -833,6 +838,9 @@ final class ServerStore {
 
     func show(_ toast: Toast) {
         self.toast = toast
+        // Only while the panel is open: a server that exits while it is closed must not interrupt whatever you
+        // are listening to. Crashes while closed are summed up, and spoken, when the panel next opens.
+        if isPanelOpen { announceToast(toast) }
         toastTask?.cancel()
         toastTask = Task {
             try? await Task.sleep(for: .seconds(toast.isError ? 4 : 1.8))
