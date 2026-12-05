@@ -461,6 +461,112 @@ final class PanelTests: XCTestCase {
         XCTAssertEqual(remainingLogs.count, 51)
     }
 
+    /// Escape used to live on the search field alone, so moving focus to a button or selectable detail text
+    /// left the user unable to collapse details or dismiss the panel with Esc.
+    func testEscapeWorksWhenFocusLeavesTheSearchField() throws {
+        let (controller, _, name) = fixture()
+        defer { UserDefaults.standard.removePersistentDomain(forName: name) }
+        defer { controller.close() }
+
+        func keyEvent(for panel: Panel, chars: String, keyCode: UInt16) throws -> NSEvent {
+            try XCTUnwrap(NSEvent.keyEvent(
+                with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: panel.windowNumber,
+                context: nil, characters: chars, charactersIgnoringModifiers: chars, isARepeat: false, keyCode: keyCode))
+        }
+        func escape(in panel: Panel) throws {
+            panel.sendEvent(try keyEvent(for: panel, chars: "\u{1B}", keyCode: 53))
+        }
+        func searchField(in view: NSView) -> NSTextField? {
+            if let field = view as? NSTextField, field.isEditable { return field }
+            return view.subviews.lazy.compactMap { searchField(in: $0) }.first
+        }
+
+        // 1. Focus outside the search field on both tabs: Esc closes the panel.
+        for tab in [PanelTab.servers, .prompts] {
+            controller.show(from: nil, tab: tab)
+            pump(0.15)
+            let panel = try XCTUnwrap(NSApp.windows.compactMap { $0 as? Panel }.first { $0.isVisible })
+            panel.makeFirstResponder(nil)
+            pump(0.05)
+            XCTAssertFalse((panel.firstResponder as? NSTextView)?.isFieldEditor == true)
+            try escape(in: panel)
+            pump(0.1)
+            XCTAssertFalse(controller.isVisible, "Escape must close \(tab) even when focus is outside the search field")
+        }
+
+        // 2. Non-empty search query with focus outside the search field on both tabs:
+        // first Esc clears the search without closing; second Esc closes.
+        for (tab, query) in [(PanelTab.servers, "3000"), (.prompts, "diff")] {
+            controller.show(from: nil, tab: tab, query: query)
+            pump(0.15)
+            let panel = try XCTUnwrap(NSApp.windows.compactMap { $0 as? Panel }.first { $0.isVisible })
+            let host = try XCTUnwrap(panel.contentView?.subviews.first)
+            let field = try XCTUnwrap(searchField(in: host))
+            XCTAssertEqual(field.stringValue, query)
+            panel.makeFirstResponder(nil)
+            pump(0.05)
+            try escape(in: panel)
+            pump(0.1)
+            XCTAssertTrue(controller.isVisible, "First Escape on \(tab) with a query must clear search, not close")
+            XCTAssertEqual(field.stringValue, "")
+            try escape(in: panel)
+            pump(0.1)
+            XCTAssertFalse(controller.isVisible, "Second Escape on \(tab) after search clears must close the panel")
+        }
+
+        // 3. Focus inside the search field: first Esc clears the query once (never double-firing to close);
+        // second Esc closes.
+        controller.show(from: nil, tab: .servers, query: "3000")
+        pump(0.15)
+        let focusedPanel = try XCTUnwrap(NSApp.windows.compactMap { $0 as? Panel }.first { $0.isVisible })
+        let focusedHost = try XCTUnwrap(focusedPanel.contentView?.subviews.first)
+        let focusedField = try XCTUnwrap(searchField(in: focusedHost))
+        XCTAssertEqual(focusedField.stringValue, "3000")
+        XCTAssertTrue((focusedPanel.firstResponder as? NSTextView)?.isFieldEditor == true)
+        try escape(in: focusedPanel)
+        pump(0.1)
+        XCTAssertTrue(controller.isVisible, "First Escape inside search field must clear query without closing")
+        XCTAssertEqual(focusedField.stringValue, "")
+        try escape(in: focusedPanel)
+        pump(0.1)
+        XCTAssertFalse(controller.isVisible, "Second Escape inside search field must close the panel")
+
+        // 4. Expanded server details with focus outside the search field (e.g. selectable detail text or a button):
+        // first Esc collapses details without closing; second Esc closes.
+        let singleName = "VibeKitTests.\(UUID().uuidString)"
+        let singleDefaults = UserDefaults(suiteName: singleName)!
+        defer { UserDefaults.standard.removePersistentDomain(forName: singleName) }
+        let singleStore = ServerStore(settings: Settings(defaults: singleDefaults),
+                                      persistenceDirectory: FileManager.default.temporaryDirectory.appendingPathComponent(singleName))
+        let oneServer = Server(
+            id: "one", pid: 42, rootPid: 42, listenerPids: [42], startDate: Date(),
+            ports: [PortBinding(port: 3000, address: "127.0.0.1", isIPv6: false)], framework: .next,
+            project: Project(name: "storefront", root: "/tmp/storefront", subpath: nil, branch: "main", worktree: nil),
+            processName: "node", executable: "/usr/bin/node", command: "next dev", directory: "/tmp/storefront", launch: nil)
+        singleStore.showDemo(servers: [oneServer], pages: ["one": PageInfo(status: 200, title: "Storefront")], history: [:], recents: [])
+        let singleController = PanelController(store: singleStore, prompts: PromptStore(persists: false))
+        defer { singleController.close() }
+        singleController.show(from: nil, tab: .servers)
+        pump(0.15)
+        let detailPanel = try XCTUnwrap(NSApp.windows.compactMap { $0 as? Panel }.first { $0.isVisible })
+        let collapsedHeight = detailPanel.frame.height
+        // Right arrow expands the lone server's details.
+        detailPanel.sendEvent(try keyEvent(for: detailPanel, chars: "\u{F703}", keyCode: 124))
+        let expandDeadline = Date().addingTimeInterval(2)
+        while detailPanel.frame.height <= collapsedHeight + 40 && Date() < expandDeadline { pump(0.01) }
+        XCTAssertGreaterThan(detailPanel.frame.height, collapsedHeight + 40, "Server details should expand")
+        detailPanel.makeFirstResponder(nil)
+        pump(0.05)
+        try escape(in: detailPanel)
+        let collapseDeadline = Date().addingTimeInterval(2)
+        while detailPanel.frame.height > collapsedHeight + 10 && Date() < collapseDeadline { pump(0.01) }
+        XCTAssertTrue(singleController.isVisible, "First Escape with details open must collapse details, not close")
+        XCTAssertLessThanOrEqual(detailPanel.frame.height, collapsedHeight + 10)
+        try escape(in: detailPanel)
+        pump(0.1)
+        XCTAssertFalse(singleController.isVisible, "Second Escape after details collapse must close the panel")
+    }
+
     private func pump(_ seconds: TimeInterval) {
         let end = Date().addingTimeInterval(seconds)
         while Date() < end { RunLoop.main.run(until: Date().addingTimeInterval(0.005)) }

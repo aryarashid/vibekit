@@ -105,10 +105,6 @@ struct PromptListPage: View {
                 .onKeyPress(.upArrow) { move(-1, in: list); return .handled }
                 .onKeyPress(.return) { use(active(in: list)); return .handled }
                 .onKeyPress(.tab) { tab = .servers; return .handled }
-                .onKeyPress(.escape) {
-                    if !query.isEmpty { query = "" } else { close() }
-                    return .handled
-                }
                 .onChange(of: query) { _, _ in
                     selection = nil
                     hoverLock = NSEvent.mouseLocation
@@ -356,6 +352,10 @@ struct PromptListPage: View {
 
     private var shortcuts: some View {
         ZStack {
+            // Page-wide rather than on the search field, so Esc still clears or closes after focus moves elsewhere.
+            Button("") {
+                if !query.isEmpty { query = "" } else { close() }
+            }.keyboardShortcut(.cancelAction)
             Button("") { route = .prompt(nil) }.keyboardShortcut("n", modifiers: .command)
             Button("") { if let selected = active(in: visiblePrompts) { route = .prompt(selected.id) } }.keyboardShortcut("e", modifiers: .command)
             Button("") { if let selected = active(in: visiblePrompts) { prompts.togglePin(selected) } }.keyboardShortcut("p", modifiers: .command)

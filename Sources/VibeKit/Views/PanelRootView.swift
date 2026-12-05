@@ -241,10 +241,6 @@ struct ServerListPage: View {
                     withAnimation(.snappy(duration: 0.22)) { expanded = nil }
                     return .handled
                 }
-                .onKeyPress(.escape) {
-                    if !query.isEmpty { query = "" } else if expanded != nil { expanded = nil } else { close() }
-                    return .handled
-                }
                 .onKeyPress(.tab) { tab = .prompts; return .handled }
                 .onChange(of: query) { _, _ in
                     selection = nil
@@ -555,6 +551,11 @@ struct ServerListPage: View {
 
     private var shortcuts: some View {
         ZStack {
+            // Page-wide rather than on the search field, so Esc still clears, collapses details,
+            // or closes the panel after focus moves to a button or selectable detail text.
+            Button("") {
+                if !query.isEmpty { query = "" } else if expanded != nil { expanded = nil } else { close() }
+            }.keyboardShortcut(.cancelAction)
             Button("") { if let server = shortcutServer() { store.restart(server) } }.keyboardShortcut("r", modifiers: .command)
             // While you type, ⌘⌫ deletes to the start of the line, as in any text field. It stops only a row you
             // picked, never the fallback, so pressing it once more after the search clears stops nothing.
