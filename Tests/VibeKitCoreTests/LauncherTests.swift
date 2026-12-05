@@ -177,6 +177,20 @@ struct RunnerTests {
         #expect(spec.viaShell)
         #expect(spec.arguments == ["npm run dev"])
     }
+
+    /// `process.title = "api"` leaves macOS reporting `["api", ""]`: a title with no space and the old arguments
+    /// blanked out. Replaying that ran node with an empty script, which sat at its prompt on Vibe Kit's open stdin,
+    /// so Restart stopped a working server and reported success while nothing listened.
+    @Test func aTitleWithoutSpacesIsNotReplayedAsArguments() throws {
+        let node = "/opt/homebrew/bin/node"
+        let api = process(12, node, ["api", ""])
+        #expect(PortScanner.launchSpec(for: [api]) == nil)
+        #expect(PortScanner.launchSpec(for: [process(12, node, ["api", "", ""])]) == nil)
+        // Under `npm start`, the npm title is replayed instead of the child's.
+        let spec = try #require(PortScanner.launchSpec(for: [process(10, node, ["npm start"]), api]))
+        #expect(spec.viaShell)
+        #expect(spec.arguments == ["npm start"])
+    }
 }
 
 @Suite("Process trees")

@@ -233,6 +233,12 @@ struct ProcArgsTests {
         #expect(!intact("/usr/local/bin/node", ["next-server (v15.0.0)"]))
         #expect(!intact("/usr/local/bin/node", ["npm run dev", "", ""]))
         #expect(intact("/usr/local/bin/node", ["node", "server.js"]))
+        // `process.title = "api"`: a title with no space, with the old arguments blanked out.
+        #expect(!intact("/usr/local/bin/node", ["api", ""]))
+        #expect(!intact("/usr/local/bin/node", ["api", "", ""]))
+        // An empty argument among real ones is still an exact command line.
+        #expect(intact("/usr/local/bin/node", ["node", "server.js", ""]))
+        #expect(intact("/bin/echo", ["echo"]))
     }
 
     @Test func rejectsTruncatedBuffers() {
