@@ -579,11 +579,25 @@ struct ServerListPage: View {
         guard !items.isEmpty else { return }
         keyboardMoved = true
         hoverLock = NSEvent.mouseLocation
-        guard let current = activeID(in: items), let index = items.firstIndex(where: { $0.id == current }) else {
-            selection = delta > 0 ? items.first?.id : items.last?.id
-            return
+        let index: Int
+        if let current = activeID(in: items), let at = items.firstIndex(where: { $0.id == current }) {
+            index = (at + delta + items.count) % items.count
+        } else {
+            index = delta > 0 ? 0 : items.count - 1
         }
-        selection = items[(index + delta + items.count) % items.count].id
+        selection = items[index].id
+        // Focus stays in the search field, so VoiceOver would otherwise say nothing as the highlight moves.
+        AccessibilityNotification.Announcement(
+            ListSelection.announcement(Self.accessibilityLabel(for: items[index]), position: index + 1, count: items.count)
+        ).post()
+    }
+
+    /// What a row reads as in VoiceOver, for the announcement when the keyboard moves to it.
+    private static func accessibilityLabel(for item: Item) -> String {
+        switch item {
+        case .server(let server): ServerRow.accessibilityLabel(for: server)
+        case .recent(let recent): RecentRow.accessibilityLabel(for: recent)
+        }
     }
 
     private func activate(_ items: [Item]) {

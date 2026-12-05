@@ -58,6 +58,21 @@ final class AccessibilityTests: XCTestCase {
         XCTAssertEqual(RecentRow.accessibilityValue(old, now: now), "Next.js, just now")
     }
 
+    /// The arrow keys move a highlight while focus stays in the search field, so the move is announced with the
+    /// row's own label and where it sits in the list.
+    func testArrowKeySelectionIsAnnouncedWithTheRowLabelAndPosition() throws {
+        let (store, name) = store()
+        defer { UserDefaults.standard.removePersistentDomain(forName: name) }
+        let server = try XCTUnwrap(store.servers.first)
+        XCTAssertEqual(ListSelection.announcement(ServerRow.accessibilityLabel(for: server), position: 2, count: 5),
+                       "\(ServerRow.accessibilityLabel(for: server)), 2 of 5")
+        let now = Date()
+        XCTAssertEqual(RecentRow.accessibilityLabel(for: recent(.stopped, stoppedAt: now)), "Stopped: storefront, port 3000")
+        XCTAssertEqual(RecentRow.accessibilityLabel(for: recent(.crashed(code: 1), stoppedAt: now)), "Crashed: storefront, port 3000")
+        XCTAssertEqual(RecentRow.accessibilityLabel(for: recent(nil, stoppedAt: now)), "Stopped: storefront, port 3000")
+        XCTAssertEqual(ListSelection.announcement("Review this diff", position: 1, count: 1), "Review this diff, 1 of 1")
+    }
+
     func testStopAllWaitsLongerForASecondPressUnderVoiceOver() {
         XCTAssertEqual(ServerListPage.stopAllConfirmWindow(voiceOver: false), .seconds(3))
         XCTAssertGreaterThanOrEqual(ServerListPage.stopAllConfirmWindow(voiceOver: true), .seconds(8))

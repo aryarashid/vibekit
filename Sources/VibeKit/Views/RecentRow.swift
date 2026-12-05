@@ -20,6 +20,12 @@ struct RecentRow: View {
         return nil
     }
 
+    /// What VoiceOver reads first: whether it stopped or crashed, the name and the port.
+    static func accessibilityLabel(for recent: RecentServer) -> String {
+        let crashed = if case .crashed = recent.reason { true } else { false }
+        return "\(crashed ? "Crashed" : "Stopped"): \(recent.title), port \(recent.port)"
+    }
+
     var body: some View {
         HStack(spacing: 0) {
             HStack(spacing: 6) {
@@ -129,10 +135,10 @@ struct RecentRow: View {
             Button("Remove from List") { store.forget(recent) }
         }
         .accessibilityElement(children: .combine)
-        .accessibilityLabel("\(crashCode == nil ? "Stopped" : "Crashed"): \(recent.title), port \(recent.port)")
+        .accessibilityLabel(Self.accessibilityLabel(for: recent))
         .accessibilityValue(starting ? "Starting" : Self.accessibilityValue(recent))
         .accessibilityHint("Starts it again with the same command")
-        .accessibilityAddTraits(.isButton)
+        .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
         .accessibilityActions {
             if let log = availableLog {
                 Button("Show Logs") { onShowLogs(log) }
