@@ -34,4 +34,28 @@ struct ContrastTests {
         #expect(webpack != 0x8DD6F9)
         #expect(Contrast.onPanel(webpack, dark: false) < Contrast.minimum + 0.3)
     }
+
+    @Test func chipTextIsCheckedAgainstItsOwnFill() {
+        // Red text on a red-tinted capsule in an open row: fine on the bare panel, short of AA on the chip.
+        let chip = Contrast.Backdrop(shade: 0.06, fill: 0.18)
+        let red = Contrast.readable(0xDC2626, dark: false)
+        #expect(Contrast.onPanel(red, dark: false) >= Contrast.minimum)
+        #expect(Contrast.onPanel(red, dark: false, backdrop: chip) < Contrast.minimum)
+        for color: UInt32 in [0xDC2626, 0xFF5C7A, 0x059669, 0x34D399, 0x0E7490, 0x8DD6F9, 0xFFFFFF, 0x000000] {
+            for dark in [false, true] {
+                let fixed = Contrast.readable(color, dark: dark, backdrop: chip)
+                // Checked against the fill drawn in the fixed color, since the chip's fill is its text color.
+                #expect(Contrast.onPanel(fixed, dark: dark, backdrop: chip) >= Contrast.minimum, "\(String(color, radix: 16)) dark: \(dark)")
+            }
+        }
+    }
+
+    @Test func anEmptyBackdropIsTheBarePanel() {
+        for color: UInt32 in [0xDC2626, 0x8DD6F9, 0x7C3AED, 0x34D399] {
+            for dark in [false, true] {
+                #expect(Contrast.onPanel(color, dark: dark, backdrop: .panel) == Contrast.onPanel(color, dark: dark))
+                #expect(Contrast.readable(color, dark: dark, backdrop: .panel) == Contrast.readable(color, dark: dark))
+            }
+        }
+    }
 }

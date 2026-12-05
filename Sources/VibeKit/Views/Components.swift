@@ -89,7 +89,8 @@ struct PanelButtonStyle: ButtonStyle {
         let active = enabled && (hovering || configuration.isPressed)
         configuration.label
             .foregroundStyle(active ? hoverInk : ink)
-            .background(Capsule().fill(tint.opacity(configuration.isPressed ? 0.18 : active ? 0.12 : restingFill)))
+            .background(Capsule().fill(tint.opacity(configuration.isPressed ? Theme.Chip.buttonPressedFill
+                                                    : active ? Theme.Chip.buttonHoverFill : restingFill)))
             .contentShape(Rectangle())
             .scaleEffect(configuration.isPressed && !reduceMotion ? 0.96 : 1)
             .animation(reduceMotion ? nil : .easeOut(duration: 0.10), value: configuration.isPressed)
@@ -142,9 +143,10 @@ struct PillButton: View {
             .padding(.horizontal, 9)
             .frame(height: 24)
         }
-        .buttonStyle(PanelButtonStyle(ink: role == .destructive ? Theme.danger : .primary,
-                                     hoverInk: role == .destructive ? Theme.danger : .primary,
-                                     tint: role == .destructive ? Theme.danger : .primary, restingFill: 0.06))
+        .buttonStyle(PanelButtonStyle(ink: role == .destructive ? Theme.dangerChip : .primary,
+                                     hoverInk: role == .destructive ? Theme.dangerChip : .primary,
+                                     tint: role == .destructive ? Theme.dangerChip : .primary,
+                                     restingFill: Theme.Chip.buttonRestingFill))
     }
 }
 

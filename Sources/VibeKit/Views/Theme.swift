@@ -3,16 +3,56 @@ import SwiftUI
 import VibeKitCore
 
 enum Theme {
-    // Brand palette: neon in dark mode, deeper shades in light mode so text stays readable.
-    static let mintNS = dynamic(dark: 0x34D399, light: 0x059669)
-    static let amberNS = dynamic(dark: 0xFBBF24, light: 0xD97706)
-    static let redNS = dynamic(dark: 0xFF5C7A, light: 0xDC2626)
-    static let violetNS = dynamic(dark: 0xA78BFA, light: 0x7C3AED)
-    static let cyanNS = dynamic(dark: 0x22D3EE, light: 0x0E7490)
+    /// Brand palette: neon in dark mode, deeper shades in light mode so text stays readable.
+    struct Hue {
+        let dark: UInt32
+        let light: UInt32
+
+        static let mint = Hue(dark: 0x34D399, light: 0x059669)
+        static let amber = Hue(dark: 0xFBBF24, light: 0xD97706)
+        static let red = Hue(dark: 0xFF5C7A, light: 0xDC2626)
+        static let violet = Hue(dark: 0xA78BFA, light: 0x7C3AED)
+        static let cyan = Hue(dark: 0x22D3EE, light: 0x0E7490)
+        static let all = [mint, amber, red, violet, cyan]
+    }
+
+    static let mintNS = dynamic(.mint)
+    static let amberNS = dynamic(.amber)
+    static let redNS = dynamic(.red)
+    static let violetNS = dynamic(.violet)
+    static let cyanNS = dynamic(.cyan)
     // Status lights are shapes, not text, so they keep more of their color.
-    static let mintLightNS = dynamic(dark: 0x34D399, light: 0x059669, needed: Contrast.graphics)
-    static let amberLightNS = dynamic(dark: 0xFBBF24, light: 0xD97706, needed: Contrast.graphics)
-    static let redLightNS = dynamic(dark: 0xFF5C7A, light: 0xDC2626, needed: Contrast.graphics)
+    static let mintLightNS = dynamic(.mint, needed: Contrast.graphics)
+    static let amberLightNS = dynamic(.amber, needed: Contrast.graphics)
+    static let redLightNS = dynamic(.red, needed: Contrast.graphics)
+
+    /// How much of the primary color a selected row, or an open one, lays over the glass.
+    static let selectedRowShade = 0.075
+    static let openRowShade = 0.06
+
+    /// Colored text on a capsule filled with that same color: tags, the HTTP status chip, the crash pill and
+    /// destructive buttons. The views draw with these fills, and the chip colors below are made readable on them.
+    enum Chip {
+        static let tagFill = 0.08
+        static let crashFill = 0.07
+        static let statusFill = 0.13
+        static let buttonRestingFill = 0.06
+        static let buttonHoverFill = 0.12
+        static let buttonPressedFill = 0.18
+
+        /// Every backdrop colored chip text is drawn on. Tags and crash pills sit in rows that may be selected;
+        /// the status chip and buttons sit in an open row.
+        static let backdrops: [Contrast.Backdrop] =
+            [tagFill, crashFill].map { Contrast.Backdrop(shade: selectedRowShade, fill: $0) }
+            + [statusFill, buttonRestingFill, buttonHoverFill, buttonPressedFill].map { Contrast.Backdrop(shade: openRowShade, fill: $0) }
+        /// More shade or more fill only lowers contrast, so text that reads on this reads on all of them.
+        static let worst = Contrast.Backdrop(shade: backdrops.map(\.shade).max()!, fill: backdrops.map(\.fill).max()!)
+    }
+
+    /// The hex a hue draws for text in one appearance, over `backdrop`.
+    static func hex(_ hue: Hue, dark: Bool, needed: Double = Contrast.minimum, backdrop: Contrast.Backdrop = .panel) -> UInt32 {
+        Contrast.readable(dark ? hue.dark : hue.light, dark: dark, needed: needed, backdrop: backdrop)
+    }
 
     /// Up and healthy.
     static let live = Color(nsColor: mintNS)
@@ -22,6 +62,12 @@ enum Theme {
     static let danger = Color(nsColor: redNS)
     static let violet = Color(nsColor: violetNS)
     static let cyan = Color(nsColor: cyanNS)
+    // The same hues for text on their own tinted chip, a little deeper (or lighter) so they still pass AA there.
+    static let liveChip = Color(nsColor: dynamic(.mint, backdrop: Chip.worst))
+    static let warningChip = Color(nsColor: dynamic(.amber, backdrop: Chip.worst))
+    static let dangerChip = Color(nsColor: dynamic(.red, backdrop: Chip.worst))
+    static let violetChip = Color(nsColor: dynamic(.violet, backdrop: Chip.worst))
+    static let cyanChip = Color(nsColor: dynamic(.cyan, backdrop: Chip.worst))
 
     static let rowRadius: CGFloat = 10
     // Room for a 7-point light, its gap and all five SF Mono digits.
@@ -47,10 +93,15 @@ enum Theme {
         return nil
     }
 
-    /// A color for each appearance, each nudged until it reads as text (or, with `needed`, as a shape) on the panel's glass.
-    static func dynamic(dark: UInt32, light: UInt32, needed: Double = Contrast.minimum) -> NSColor {
-        let dark = srgb(Contrast.readable(dark, dark: true, needed: needed))
-        let light = srgb(Contrast.readable(light, dark: false, needed: needed))
+    static func dynamic(_ hue: Hue, needed: Double = Contrast.minimum, backdrop: Contrast.Backdrop = .panel) -> NSColor {
+        dynamic(dark: hue.dark, light: hue.light, needed: needed, backdrop: backdrop)
+    }
+
+    /// A color for each appearance, each nudged until it reads as text (or, with `needed`, as a shape) on the panel's glass,
+    /// or on `backdrop` when it sits on a chip.
+    static func dynamic(dark: UInt32, light: UInt32, needed: Double = Contrast.minimum, backdrop: Contrast.Backdrop = .panel) -> NSColor {
+        let dark = srgb(Contrast.readable(dark, dark: true, needed: needed, backdrop: backdrop))
+        let light = srgb(Contrast.readable(light, dark: false, needed: needed, backdrop: backdrop))
         return NSColor(name: nil) { appearance in
             appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua ? dark : light
         }

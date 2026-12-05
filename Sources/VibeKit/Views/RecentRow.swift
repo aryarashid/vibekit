@@ -84,11 +84,11 @@ struct RecentRow: View {
             } else if let crashCode {
                 let pill = Text("Crashed · exit \(crashCode)")
                     .font(.system(size: 10.5, weight: .medium))
-                    .foregroundStyle(Theme.danger)
+                    .foregroundStyle(Theme.dangerChip)
                     .monospacedDigit()
                     .padding(.horizontal, 6)
                     .padding(.vertical, 2)
-                    .background(Capsule().fill(Theme.danger.opacity(0.07)))
+                    .background(Capsule().fill(Theme.dangerChip.opacity(Theme.Chip.crashFill)))
                     .fixedSize()
                 if let log = availableLog {
                     Button { onShowLogs(log) } label: { pill }
@@ -110,7 +110,7 @@ struct RecentRow: View {
         .contentShape(Rectangle())
         .onTapGesture { store.start(recent) }
         .background(RoundedRectangle(cornerRadius: Theme.rowRadius, style: .continuous)
-            .fill(Color.primary.opacity(isSelected ? 0.075 : 0))
+            .fill(Color.primary.opacity(isSelected ? Theme.selectedRowShade : 0))
             .animation(.easeOut(duration: 0.10), value: isSelected))
         .padding(.horizontal, 6)
         .onHover { if $0 { onHover() } }

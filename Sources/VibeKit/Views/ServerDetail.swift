@@ -213,13 +213,13 @@ struct StatusChip: View {
 
     var body: some View {
         let ok = status < 400
-        let color = status >= 500 ? Theme.danger : (ok ? Theme.live : Theme.warning)
+        let color = status >= 500 ? Theme.dangerChip : (ok ? Theme.liveChip : Theme.warningChip)
         let chip = Text(verbatim: "\(status)")
             .font(.system(size: 10, weight: .semibold, design: .monospaced))
             .foregroundStyle(color)
             .padding(.horizontal, 6)
             .padding(.vertical, 2)
-            .background(Capsule().fill(color.opacity(0.13)))
+            .background(Capsule().fill(color.opacity(Theme.Chip.statusFill)))
         if let onRecheck {
             Button(action: onRecheck) { chip }
                 .buttonStyle(.plain)

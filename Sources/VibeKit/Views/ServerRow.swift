@@ -39,7 +39,7 @@ struct ServerRow: View {
         }
         .background(
             RoundedRectangle(cornerRadius: Theme.rowRadius, style: .continuous)
-                .fill(Color.primary.opacity(isExpanded ? 0.06 : (isSelected ? 0.075 : 0)))
+                .fill(Color.primary.opacity(isExpanded ? Theme.openRowShade : (isSelected ? Theme.selectedRowShade : 0)))
         )
         // The open row gets a thin bar in its framework's color, tying the details to their server.
         .overlay(alignment: .leading) {
@@ -125,21 +125,21 @@ struct ServerRow: View {
                 .lineLimit(1)
                 .truncationMode(.tail)
             if let worktree = server.project?.worktree, let label = worktreeTagText {
-                Tag(text: label, help: "Linked worktree \(worktree)", tint: Theme.violet, symbol: compact ? "arrow.triangle.branch" : nil)
+                Tag(text: label, help: "Linked worktree \(worktree)", tint: Theme.violetChip, symbol: compact ? "arrow.triangle.branch" : nil)
             }
             if isDirectoryDeleted {
                 Tag(text: "deleted dir",
                     help: "Working directory no longer exists on disk (\(Format.path(server.directory ?? ""))). This server is still running from a deleted folder or worktree.",
-                    tint: Theme.warning, symbol: compact ? "folder.badge.questionmark" : nil)
+                    tint: Theme.warningChip, symbol: compact ? "folder.badge.questionmark" : nil)
             }
             if let shared = server.ports.first(where: { store.sharedPorts.contains($0.port) }) {
                 let label = store.sharedPortLabel(for: server, binding: shared)
                 let address = store.host(for: server, binding: shared)
                 Tag(text: label, help: "Another server also listens on port \(shared.port). Opening uses \(address):\(shared.port) to reach this one.",
-                    tint: Theme.warning, symbol: compact ? "square.on.square" : nil)
+                    tint: Theme.warningChip, symbol: compact ? "square.on.square" : nil)
             }
             if server.isExposed && server.category == .dev {
-                Tag(text: "LAN", help: "Reachable from other devices on your network", tint: Theme.cyan, symbol: compact ? "wifi" : nil)
+                Tag(text: "LAN", help: "Reachable from other devices on your network", tint: Theme.cyanChip, symbol: compact ? "wifi" : nil)
             }
         }
     }
@@ -335,7 +335,7 @@ struct Tag: View {
             .foregroundStyle(tint)
             .padding(.horizontal, 5)
             .padding(.vertical, 1.5)
-            .background(Capsule().fill(tint.opacity(0.08)))
+            .background(Capsule().fill(tint.opacity(Theme.Chip.tagFill)))
             .overlay(Capsule().strokeBorder(tint.opacity(0.4), lineWidth: 0.75))
             .help(help ?? text)
             .fixedSize()
