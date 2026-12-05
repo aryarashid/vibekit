@@ -351,7 +351,7 @@ public final class PortScanner: @unchecked Sendable {
         return false
     }
 
-    private static let valuedRuntimeOptions = Set(nodeValuedOptions)
+    private static let valuedRuntimeOptions = Set(nodeValuedOptions + ["--inspect-port", "--debug-port"])
 
     /// Django and Flask reloaders run the same command again as a child. uvicorn and hypercorn `--reload` start the
     /// server through multiprocessing. Watchers such as watchfiles and hupper name themselves.

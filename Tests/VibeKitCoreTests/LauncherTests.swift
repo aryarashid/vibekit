@@ -117,6 +117,7 @@ struct RunnerTests {
         #expect(PortScanner.isWatchMode(["node", "--env-file", ".env", "--watch", "server.js"]))
         #expect(PortScanner.isWatchMode(["node", "--loader", "ts-node/esm", "--watch", "server.ts"]))
         #expect(PortScanner.isWatchMode(["node", "--require", "./env.cjs", "--max-old-space-size=4096", "--watch", "server.js"]))
+        #expect(PortScanner.isWatchMode(["node", "--inspect-port", "9230", "--watch", "server.js"]))
     }
 
     @Test func watchAfterTheScriptOrSeparatorStillDoesNotCount() {
