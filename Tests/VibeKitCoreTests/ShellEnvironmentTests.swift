@@ -25,6 +25,32 @@ struct ShellEnvironmentTests {
         #expect(env.contains("VIBEKIT_TEST=yes"))
     }
 
+    /// An rc file that starts something in the background (`(daemon &)`, `cmd &`) hands it the shell's stdout. The shell
+    /// prints the environment and exits, but the pipe stays open while that job runs. Waiting for end of file timed out,
+    /// threw the complete environment away, and every server started with the fallback PATH instead.
+    @Test func aBackgroundJobHoldingStdoutDoesNotLoseTheEnvironment() async throws {
+        let shell = try Self.makeShell("""
+        dir=$(dirname "$0")
+        sleep 20 &
+        echo $! > "$dir/job"
+        export VIBEKIT_TEST=from-rc
+        exec /bin/sh -c "$2"
+        """)
+        let directory = shell.deletingLastPathComponent()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        defer {
+            if let job = (try? String(contentsOf: directory.appendingPathComponent("job"), encoding: .utf8))
+                .flatMap({ pid_t($0.trimmingCharacters(in: .whitespacesAndNewlines)) }) { kill(job, SIGKILL) }
+        }
+
+        let started = Date()
+        let env = ShellEnvironment.load(shell: shell.path, timeout: 4)
+        // A Bool, so a failure does not print the whole environment of the machine running the tests.
+        let kept = env.contains("VIBEKIT_TEST=from-rc")
+        #expect(kept, "The environment the shell printed was thrown away")
+        #expect(Date().timeIntervalSince(started) < 3, "Reading waited for the background job instead of the shell")
+    }
+
     /// An interactive zsh ignores SIGTERM, so a login shell stuck in its rc file (a network call, a prompt waiting for
     /// input) outlived the timeout, along with whatever it was waiting on, for as long as the app ran and after.
     @Test func aShellThatHangsIsKilledWithItsChildrenAtTheTimeout() async throws {
