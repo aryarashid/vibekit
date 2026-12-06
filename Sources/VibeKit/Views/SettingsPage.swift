@@ -13,6 +13,9 @@ struct SettingsPage: View {
     @State private var pasteAccess = PromptStore.canPaste
     @State private var cliStatus: CLIInstaller.Status = .notInstalled
     @State private var cliError: String?
+    @State private var cliDirectoryMissingFromPath = false
+    @State private var copiedPathCommand = false
+    @State private var copyPathResetTask: Task<Void, Never>?
 
     var body: some View {
         @Bindable var settings = settings
@@ -141,6 +144,21 @@ struct SettingsPage: View {
             }
             pasteAccess = PromptStore.canPaste
         }
+        .onDisappear {
+            copyPathResetTask?.cancel()
+            copyPathResetTask = nil
+        }
+        .task(id: cliStatus) {
+            guard !store.isDemo, case .installed(let url) = cliStatus else {
+                cliDirectoryMissingFromPath = false
+                return
+            }
+            guard let env = await store.readLoginShellEnvironment() else {
+                cliDirectoryMissingFromPath = false
+                return
+            }
+            cliDirectoryMissingFromPath = !CLIInstaller.isDirectoryInPath(url.deletingLastPathComponent(), environment: env)
+        }
     }
 
     @ViewBuilder private var lidSleepRows: some View {
@@ -221,6 +239,7 @@ struct SettingsPage: View {
 
     @ViewBuilder private var cliRows: some View {
         let installer = CLIInstaller()
+        let canInstallCLI = store.isDemo || CLIInstaller.canInstall()
         let displayPath = store.isDemo ? "~/.local/bin/vibekit" : Format.path(installer.directory.appendingPathComponent("vibekit").path)
         HStack(alignment: .firstTextBaseline, spacing: 6) {
             VStack(alignment: .leading, spacing: 1) {
@@ -248,6 +267,11 @@ struct SettingsPage: View {
                             .font(Theme.metaFont)
                             .foregroundStyle(.secondary)
                             .fixedSize(horizontal: false, vertical: true)
+                    case .notInstalled where !canInstallCLI:
+                        Text("Move Vibe Kit to Applications first to install the command-line link.")
+                            .font(Theme.metaFont)
+                            .foregroundStyle(Theme.warningChip)
+                            .fixedSize(horizontal: false, vertical: true)
                     case .notInstalled:
                         Text("Adds a symlink so scripts and coding agents can run vibekit --list --json or vibekit --mcp.")
                             .font(Theme.metaFont)
@@ -255,6 +279,11 @@ struct SettingsPage: View {
                             .fixedSize(horizontal: false, vertical: true)
                     case .conflict(let url):
                         Text("\(Format.path(url.path)) already exists and belongs to another tool or another copy of Vibe Kit.")
+                            .font(Theme.metaFont)
+                            .foregroundStyle(Theme.warningChip)
+                            .fixedSize(horizontal: false, vertical: true)
+                    case .stale where !canInstallCLI:
+                        Text("Move Vibe Kit to Applications first to repair the command-line link.")
                             .font(Theme.metaFont)
                             .foregroundStyle(Theme.warningChip)
                             .fixedSize(horizontal: false, vertical: true)
@@ -268,7 +297,7 @@ struct SettingsPage: View {
             }
             Spacer(minLength: 8)
             switch cliStatus {
-            case .stale:
+            case .stale where canInstallCLI:
                 Button("Repair") {
                     guard !store.isDemo else { return }
                     cliError = nil
@@ -277,7 +306,7 @@ struct SettingsPage: View {
                 }
                 .controlSize(.small)
                 .accessibilityLabel("Repair command line tool")
-            case .notInstalled:
+            case .notInstalled where canInstallCLI:
                 Button("Install") {
                     guard !store.isDemo else { return }
                     cliError = nil
@@ -295,12 +324,40 @@ struct SettingsPage: View {
                 }
                 .controlSize(.small)
                 .accessibilityLabel("Remove command line tool")
-            case .conflict:
+            case .conflict, .notInstalled, .stale:
                 EmptyView()
             }
         }
         .padding(.horizontal, 10)
         .padding(.vertical, 6)
+        if case .installed(let url) = cliStatus, cliDirectoryMissingFromPath {
+            let dir = url.deletingLastPathComponent()
+            let formattedDir = Format.path(dir.path)
+            let command = CLIInstaller.pathSetupCommand(for: dir)
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                Image(systemName: "exclamationmark.triangle.fill")
+                    .foregroundStyle(Theme.warningChip)
+                    .accessibilityHidden(true)
+                Text("\(formattedDir) is not on your shell PATH yet. Add it and open a new terminal to run vibekit.")
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 0)
+                inlineButton(copiedPathCommand ? "Copied" : "Copy command",
+                             accessibilityLabel: "Copy command to add \(formattedDir) to PATH") {
+                    store.copy(command, label: "PATH command")
+                    copiedPathCommand = true
+                    copyPathResetTask?.cancel()
+                    copyPathResetTask = Task {
+                        try? await Task.sleep(for: .seconds(2))
+                        if !Task.isCancelled { copiedPathCommand = false }
+                    }
+                }
+                .help(command)
+            }
+            .font(Theme.metaFont)
+            .padding(.horizontal, 10)
+            .padding(.bottom, 6)
+        }
     }
 
     @ViewBuilder private var updateRows: some View {

@@ -711,8 +711,9 @@ final class ServerStore {
         }
     }
 
-    /// Starts that need the shell's environment at the same moment share one read.
-    private func loadShellEnvironment() async -> [String] {
+    /// Reads the user's login shell environment, sharing one in-flight read and caching successful reads.
+    /// Returns nil when the shell timed out or failed so callers can distinguish a real shell PATH from fallback.
+    func readLoginShellEnvironment() async -> [String]? {
         if let shellEnvironment { return shellEnvironment }
         let task = shellEnvironmentTask ?? {
             let read = readShellEnvironment
@@ -722,8 +723,14 @@ final class ServerStore {
         }()
         let loaded = await task.value
         if shellEnvironmentTask == task { shellEnvironmentTask = nil }
+        if let loaded { shellEnvironment = loaded }
+        return loaded
+    }
+
+    /// Starts that need the shell's environment at the same moment share one read.
+    private func loadShellEnvironment() async -> [String] {
+        let loaded = await readLoginShellEnvironment()
         guard let loaded else { return ShellEnvironment.fallback() }
-        shellEnvironment = loaded
         return loaded
     }
 

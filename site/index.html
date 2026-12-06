@@ -56,7 +56,7 @@
       },
       "applicationCategory": "DeveloperApplication",
       "applicationSubCategory": "Local Dev Server Manager",
-      "softwareVersion": "1.4.9",
+      "softwareVersion": "1.4.10",
       "operatingSystem": "macOS",
       "softwareRequirements": "macOS 14 or later (Apple silicon and Intel)",
       "processorRequirements": "Apple silicon or Intel",
@@ -224,14 +224,14 @@
           <div class="os-notice" id="os-notice" hidden>
             <p class="os-notice-text" id="os-notice-text"></p>
             <div class="os-notice-actions">
-              <button type="button" class="btn btn-secondary btn-compact" data-copy-text="https://aryarashid.github.io/vibekit/" data-copy-label="Copy link for your Mac" data-copied-label="Link copied">
+              <button type="button" class="btn btn-secondary btn-compact" data-copy-text="https://aryarashid.github.io/vibekit/" data-copy-label="Copy link for your Mac" data-copied-label="Link copied" data-copied-announcement="Link copied to clipboard.">
                 Copy link for your Mac
               </button>
               <a class="meta-link" href="#install">Install guide</a>
             </div>
           </div>
           <div class="hero-meta">
-            <span>v1.4.9 · Signed and notarized · Automatic updates</span>
+            <span>v1.4.10 · Signed and notarized · Automatic updates</span>
             <a class="meta-link" href="https://github.com/aryarashid/vibekit/releases/latest">Release notes &amp; assets</a>
           </div>
           <ul class="shortcut-strip" role="list" aria-label="Global keyboard shortcuts">
@@ -509,7 +509,7 @@ vibekit prompt review       <span class="code-comment"># expand saved prompt</sp
             <div class="code-block">
               <div class="code-block-head">
                 <span class="code-block-label">Claude Code</span>
-                <button type="button" class="copy-btn" hidden data-copy-text='claude mcp add vibekit -- "/Applications/Vibe Kit.app/Contents/MacOS/VibeKit" --mcp' aria-label="Copy Claude Code MCP command">Copy</button>
+                <button type="button" class="copy-btn" hidden data-copy-text='claude mcp add vibekit -- "/Applications/Vibe Kit.app/Contents/MacOS/VibeKit" --mcp' data-copied-announcement="Claude Code MCP command copied." aria-label="Copy Claude Code MCP command">Copy</button>
               </div>
               <pre tabindex="0"><code>claude mcp add vibekit -- \
   "/Applications/Vibe Kit.app/Contents/MacOS/VibeKit" \
@@ -518,7 +518,7 @@ vibekit prompt review       <span class="code-comment"># expand saved prompt</sp
             <div class="code-block">
               <div class="code-block-head">
                 <span class="code-block-label">Codex</span>
-                <button type="button" class="copy-btn" hidden data-copy-text='codex mcp add vibekit -- "/Applications/Vibe Kit.app/Contents/MacOS/VibeKit" --mcp' aria-label="Copy Codex MCP command">Copy</button>
+                <button type="button" class="copy-btn" hidden data-copy-text='codex mcp add vibekit -- "/Applications/Vibe Kit.app/Contents/MacOS/VibeKit" --mcp' data-copied-announcement="Codex MCP command copied." aria-label="Copy Codex MCP command">Copy</button>
               </div>
               <pre tabindex="0"><code>codex mcp add vibekit -- \
   "/Applications/Vibe Kit.app/Contents/MacOS/VibeKit" \
@@ -549,13 +549,13 @@ vibekit prompt review       <span class="code-comment"># expand saved prompt</sp
           <div>
             <h3>Download the app</h3>
             <ol class="install-steps">
-              <li>Open <code>Vibe-Kit.dmg</code> and drag <strong>Vibe Kit</strong> into <strong>Applications</strong>. Running from Applications enables automatic updates, lid-sleep setup, and launch at login (avoid running directly from the mounted DMG or Downloads).</li>
+              <li>Open <code>Vibe-Kit.dmg</code> and drag <strong>Vibe Kit</strong> into <strong>Applications</strong>. Running from Applications enables automatic updates, lid-sleep setup, launch at login, and installing the <code>vibekit</code> command-line link (avoid running directly from the mounted DMG or Downloads).</li>
               <li>Open <strong>Vibe Kit</strong> from Applications. Because it is signed and notarized with Apple Developer ID, macOS only asks once to confirm opening an app from the internet; click <strong>Open</strong> (no Terminal workaround needed), then click the <strong>V</strong> in the menu bar or press <kbd>⌃⌥⌘V</kbd>.</li>
               <li>Type a project name or port to filter, then press <kbd>↩</kbd> to open it in your browser. If no servers appear yet, start one as usual and Vibe Kit detects it automatically.</li>
             </ol>
             <div class="hero-cta">
               <a class="btn btn-primary btn-lg" href="https://github.com/aryarashid/vibekit/releases/latest/download/Vibe-Kit.dmg">
-                Download Vibe Kit 1.4.9 (.dmg)
+                Download Vibe Kit 1.4.10 (.dmg)
               </a>
               <a class="btn btn-secondary btn-lg" href="https://github.com/aryarashid/vibekit#troubleshooting">
                 Read troubleshooting
@@ -563,7 +563,7 @@ vibekit prompt review       <span class="code-comment"># expand saved prompt</sp
             </div>
             <div class="install-meta">
               <span>Universal binary (Apple silicon &amp; Intel) · SHA-256 checksums on GitHub</span>
-              <a class="meta-link" href="https://github.com/aryarashid/vibekit/releases/latest">All v1.4.9 assets</a>
+              <a class="meta-link" href="https://github.com/aryarashid/vibekit/releases/latest">All v1.4.10 assets</a>
             </div>
           </div>
 
@@ -575,7 +575,7 @@ vibekit prompt review       <span class="code-comment"># expand saved prompt</sp
             <div class="code-block">
               <div class="code-block-head">
                 <span class="code-block-label">Terminal</span>
-                <button type="button" class="copy-btn" hidden data-copy-text="git clone https://github.com/aryarashid/vibekit.git&#10;cd vibekit&#10;./scripts/install.sh" aria-label="Copy build from source commands">Copy</button>
+                <button type="button" class="copy-btn" hidden data-copy-text="git clone https://github.com/aryarashid/vibekit.git&#10;cd vibekit&#10;./scripts/install.sh" data-copied-announcement="Build from source commands copied." aria-label="Copy build from source commands">Copy</button>
               </div>
               <pre tabindex="0"><code>git clone \
   https://github.com/aryarashid/vibekit.git
@@ -592,7 +592,7 @@ cd vibekit
         <div class="section-head">
           <h2 id="faq-title">Frequently asked questions</h2>
           <p class="section-lead">
-            Privacy, permissions, performance, and workflow details verified directly against Vibe Kit 1.4.9.
+            Privacy, permissions, performance, and workflow details verified directly against Vibe Kit 1.4.10.
           </p>
         </div>
 
@@ -741,6 +741,31 @@ cd vibekit
         return ok;
       }
 
+      var statusFrame = null;
+      function announceStatus(message) {
+        if (!statusEl) {
+          return;
+        }
+        if (statusFrame !== null) {
+          if (typeof cancelAnimationFrame === "function") {
+            cancelAnimationFrame(statusFrame);
+          } else {
+            clearTimeout(statusFrame);
+          }
+          statusFrame = null;
+        }
+        statusEl.textContent = "";
+        var commit = function () {
+          statusFrame = null;
+          statusEl.textContent = message;
+        };
+        if (typeof requestAnimationFrame === "function") {
+          statusFrame = requestAnimationFrame(commit);
+        } else {
+          statusFrame = setTimeout(commit, 0);
+        }
+      }
+
       copyButtons.forEach(function (btn) {
         if (btn.classList.contains("copy-btn") && canCopy) {
           btn.hidden = false;
@@ -749,6 +774,7 @@ cd vibekit
         }
         var defaultLabel = btn.getAttribute("data-copy-label") || btn.textContent.trim();
         var copiedLabel = btn.getAttribute("data-copied-label") || "Copied";
+        var copiedAnnouncement = btn.getAttribute("data-copied-announcement") || (copiedLabel + ".");
         var timer = null;
 
         btn.addEventListener("click", function () {
@@ -760,15 +786,13 @@ cd vibekit
             if (ok) {
               btn.textContent = copiedLabel;
               btn.setAttribute("data-copied", "true");
-              if (statusEl) {
-                statusEl.textContent = copiedLabel + ".";
-              }
+              announceStatus(copiedAnnouncement);
               timer = setTimeout(function () {
                 btn.textContent = defaultLabel;
                 btn.removeAttribute("data-copied");
               }, 2000);
-            } else if (statusEl) {
-              statusEl.textContent = "Could not copy automatically. Select the text to copy it.";
+            } else {
+              announceStatus("Could not copy automatically. Select the text to copy it.");
             }
           };
 
