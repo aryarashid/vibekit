@@ -1074,6 +1074,57 @@ extension CLIMCPTests {
         XCTAssertEqual(measured.flags.map(\.cpu), [true, true, false, false])
     }
 
+    /// A language server or MCP server an editor or agent starts in the project folder, which `--list` hides.
+    private func languageServer(pid: Int32 = 900, folder: String = "/tmp/shop") -> Server {
+        Server(id: "\(pid)-0", pid: pid, rootPid: pid, listenerPids: [pid], startDate: Date(timeIntervalSince1970: 0),
+               ports: [PortBinding(port: 64317, address: "127.0.0.1", isIPv6: false)], framework: .app, project: nil,
+               processName: "antigravity", executable: "/Applications/Antigravity.app/Contents/Resources/bin/language_server",
+               command: "language_server", directory: folder, launch: nil)
+    }
+
+    /// `vibekit stop shop`, `restart shop` and `logs shop` matched the language server running in the shop folder too,
+    /// a row `--list` does not show, and exited 2 as ambiguous. A name now prefers the servers the list shows.
+    func testANameSharedWithAHiddenListenerNamesTheServerTheListShows() async throws {
+        let dir = try temporaryDirectory(), app = flask(), helper = languageServer()
+        XCTAssertEqual(try ListCommand.resolve("shop", servers: [helper, app]), app)
+        XCTAssertEqual(try ListCommand.resolve("/tmp/shop", servers: [app, helper]), app)
+        // The hidden listener is still named by its own name, and by a folder only it runs in.
+        XCTAssertEqual(try ListCommand.resolve("antigravity", servers: [app, helper]), helper)
+        XCTAssertEqual(try ListCommand.resolve("shop", servers: [helper]), helper)
+        // Two listed servers that match stay the user's choice.
+        XCTAssertThrowsError(try ListCommand.resolve("shop", servers: [app, flask(pid: 400), helper])) {
+            XCTAssertEqual(($0 as? CLIError)?.code, 2)
+        }
+
+        let log = dir.appendingPathComponent("flask.log")
+        try Data("Running on http://127.0.0.1:5000\nGET / 200\n".utf8).write(to: log)
+        try ManagedRegistry(directory: dir).update {
+            $0[app.id] = ManagedProcess(pid: app.rootPid, started: app.startDate, log: log)
+        }
+        let service = ListCommand(support: dir, logs: dir, scan: { _, _ in [helper, app] })
+        let output = try await service.run(.logs("shop", tail: 1), format: .text)
+        XCTAssertEqual(output.text, "GET / 200\n")
+        let mcp = MCPServer(allowControl: true) { try await service.run($0, format: .mcp) }
+        let reply = try await rpc(mcp, "tools/call", params: ["name": "read_server_logs", "arguments": ["target": "shop", "tail_lines": 1]])
+        XCTAssertEqual(try content(reply), "GET / 200\n")
+    }
+
+    /// With the server stopped, the language server was the only live match, so `vibekit logs shop` looked for its log
+    /// instead of the stopped server's and said there was none.
+    func testLogsForAStoppedServerLookPastAHiddenListenerInItsFolder() async throws {
+        let dir = try temporaryDirectory(), helper = languageServer()
+        let log = dir.appendingPathComponent("shop.log")
+        try Data("Traceback\nKeyError: 'SECRET_KEY'\n".utf8).write(to: log)
+        let recent = RecentServer(title: "shop", frameworkName: "Flask", frameworkColor: nil, port: 5000, branch: "main",
+                                  launch: LaunchSpec(executable: "/usr/bin/python3", arguments: ["python3", "-m", "flask", "run"],
+                                                     directory: "/tmp/shop", viaShell: false, environment: nil),
+                                  stoppedAt: Date(), log: log, projectFolder: "/tmp/shop")
+        try JSONEncoder().encode([recent]).write(to: dir.appendingPathComponent("recents.json"))
+        let service = ListCommand(support: dir, logs: dir, scan: { _, _ in [helper] })
+        let output = try await service.run(.logs("shop", tail: 1), format: .text)
+        XCTAssertEqual(output.text, "KeyError: 'SECRET_KEY'\n")
+    }
+
     private final class Calls: @unchecked Sendable {
         private let lock = NSLock()
         private var calls: [(all: Bool, cpu: Bool)] = []

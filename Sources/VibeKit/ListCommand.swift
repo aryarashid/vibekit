@@ -191,11 +191,15 @@ struct ListCommand {
             return matches.filter { $0.category != .other || byPID($0) }
         }
         guard !target.isEmpty else { return [] }
-        return servers.filter { server in
+        let matches = servers.filter { server in
             [server.title, server.containerName, server.launcher, server.project?.name, server.project?.folder, server.directory]
                 .compactMap { $0 }
                 .contains { $0.localizedCaseInsensitiveContains(target) }
         }
+        // A project name names its server, not a language server or MCP server an editor or agent runs in the same
+        // folder, which `--list` hides. A hidden listener is still named by its own name when nothing listed matches.
+        guard matches.contains(where: { $0.category != .other }) else { return matches }
+        return matches.filter { $0.category != .other }
     }
 
     static func resolve(_ target: String, servers: [Server]) throws -> Server {
@@ -208,8 +212,10 @@ struct ListCommand {
     }
 
     private func logTail(target: String, lines: Int) throws -> String {
-        let live = Self.matching(target, servers: scan(true, false))
         let managed = try ManagedRegistry(directory: support).load()
+        // A hidden listener has no log of its own. Left in, one running in a stopped server's folder hid that
+        // server's recorded log behind "No recorded log".
+        let live = Self.matching(target, servers: scan(true, false)).filter { $0.category != .other || managed[$0.id] != nil }
         if !live.isEmpty {
             let server = try Self.resolve(target, servers: live)
             if let log = managed[server.id]?.log {

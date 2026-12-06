@@ -322,6 +322,63 @@ struct ProjectResolverTests {
         #expect(project.branch == "rel-branch")
     }
 
+    /// The bare-repository layout many worktree users keep: `app/.bare` holds the repository, `app/.git` points at it,
+    /// and each branch is a worktree folder such as `app/feature`. Every worktree read as a project named ".bare".
+    @Test func worktreeOfAHiddenBareRepositoryUsesItsFolderName() throws {
+        let root = try makeTemp()
+        defer { try? FileManager.default.removeItem(atPath: root) }
+        try write("ref: refs/heads/main\n", to: root + "/app/.bare/HEAD")
+        try write("gitdir: ./.bare\n", to: root + "/app/.git")
+        // What `git worktree add feature` writes: the worktree's own git dir names the shared one in `commondir`.
+        try write("ref: refs/heads/feature\n", to: root + "/app/.bare/worktrees/feature/HEAD")
+        try write("../..\n", to: root + "/app/.bare/worktrees/feature/commondir")
+        try write("gitdir: \(root)/app/.bare/worktrees/feature\n", to: root + "/app/feature/.git")
+
+        let project = ProjectResolver.resolve(root + "/app/feature", home: "/nonexistent")
+        #expect(project.name == "app")
+        #expect(project.worktree == "feature")
+        #expect(project.branch == "feature")
+        // The folder that points at `.bare` is the main checkout, not a worktree.
+        let main = ProjectResolver.resolve(root + "/app", home: "/nonexistent")
+        #expect(main.name == "app")
+        #expect(main.worktree == nil)
+        #expect(main.branch == "main")
+    }
+
+    @Test func worktreeOfABareRepositoryDropsGitSuffix() throws {
+        let root = try makeTemp()
+        defer { try? FileManager.default.removeItem(atPath: root) }
+        try write("ref: refs/heads/main\n", to: root + "/shop.git/HEAD")
+        try write("ref: refs/heads/fix\n", to: root + "/shop.git/worktrees/fix/HEAD")
+        try write("../..\n", to: root + "/shop.git/worktrees/fix/commondir")
+        try write("gitdir: \(root)/shop.git/worktrees/fix\n", to: root + "/fix/.git")
+
+        let project = ProjectResolver.resolve(root + "/fix", home: "/nonexistent")
+        #expect(project.name == "shop")
+        #expect(project.worktree == "fix")
+        #expect(project.branch == "fix")
+    }
+
+    /// A submodule checked out inside a linked worktree keeps its git dir under the worktree's own, as git writes it:
+    /// `gitdir: ../../../shop/.git/worktrees/shop-fix/modules/libs/sub`. It is its own repository, not a worktree of
+    /// `shop` named "sub".
+    @Test func submoduleInsideALinkedWorktreeIsItsOwnProject() throws {
+        let root = try makeTemp()
+        defer { try? FileManager.default.removeItem(atPath: root) }
+        try write("ref: refs/heads/main\n", to: root + "/shop/.git/HEAD")
+        try write("ref: refs/heads/fix\n", to: root + "/shop/.git/worktrees/shop-fix/HEAD")
+        try write("../..\n", to: root + "/shop/.git/worktrees/shop-fix/commondir")
+        try write("gitdir: \(root)/shop/.git/worktrees/shop-fix\n", to: root + "/shop-fix/.git")
+        try write("3f2a9c1d8e7b6a5f4e3d2c1b0a9f8e7d6c5b4a39\n", to: root + "/shop/.git/worktrees/shop-fix/modules/libs/sub/HEAD")
+        try write("gitdir: ../../../shop/.git/worktrees/shop-fix/modules/libs/sub\n", to: root + "/shop-fix/libs/sub/.git")
+
+        let project = ProjectResolver.resolve(root + "/shop-fix/libs/sub", home: "/nonexistent")
+        #expect(project.name == "sub")
+        #expect(project.root == root + "/shop-fix/libs/sub")
+        #expect(project.worktree == nil)
+        #expect(project.branch == "3f2a9c1")
+    }
+
     @Test func detachedHeadShowsShortHash() throws {
         let root = try makeTemp()
         defer { try? FileManager.default.removeItem(atPath: root) }
