@@ -23,8 +23,14 @@ enum HeadlessLaunch {
         var environment = spec.environment
         if environment == nil { environment = await ShellEnvironment.load() }
         let entries = environment ?? ShellEnvironment.fallback()
-        var env = entries.filter { $0.contains("=") && !$0.hasPrefix("VIBEKIT_MANAGED=") && !$0.hasPrefix("XPC_SERVICE_NAME=") }
+        var env = entries.filter {
+            $0.contains("=") && !$0.hasPrefix("VIBEKIT_MANAGED=") && !$0.hasPrefix("VIBEKIT_LAUNCH=") && !$0.hasPrefix("XPC_SERVICE_NAME=")
+        }
         env.append("VIBEKIT_MANAGED=1")
+        // Inherited by anything the server forks, even a daemon that leaves its tree, so it can be told apart from an
+        // unrelated process that happens to take one of its ports.
+        let token = "VIBEKIT_LAUNCH=\(UUID().uuidString)"
+        env.append(token)
         env.append("XPC_SERVICE_NAME=0")
         // Verify the runtime can still be resolved before stopping the running server.
         _ = try ProcessControl.resolveCommand(spec, environment: env)
@@ -70,7 +76,35 @@ enum HeadlessLaunch {
             let tail = ((try? ListCommand.tail(log, lines: 5)) ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
             throw CLIError("\(server.title) \(what) after restarting. Log: \(log.path)" + (tail.isEmpty ? "" : "\n" + tail))
         }
-        return record
+        // A launcher that forks its server (`mongod --fork`, `memcached -d`) exits, and the scan then names the server
+        // by the child that listens. Its output is in this log, so record the log under the child too, or `vibekit
+        // logs`, MCP and the panel cannot find it by the server's port, PID or id.
+        let children = listeners(carrying: token, startedAtOrAfter: started, except: pid)
+        guard !children.isEmpty else { return record }
+        let records = children.map { ManagedProcess(pid: $0.pid, started: $0.start, log: log, owner: owner) }
+        do {
+            try registry.update { entries in
+                for child in records { entries["\(child.pid)-\(Int(child.started.timeIntervalSince1970))"] = child }
+            }
+        } catch {
+            throw CLIError("Started PID \(records[0].pid), but could not save its log path: \(log.path). \(error.localizedDescription)")
+        }
+        // Once the launcher is gone its PID names nothing to stop or read, so report the one that runs.
+        let launcherRuns = exitStatus.code == nil && ProcessControl.isAlive(pid) && LibProc.startDate(pid) == started
+        return launcherRuns ? record : records[0]
+    }
+
+    /// Listening processes other than `launcher` whose environment holds this launch's `token`, earliest first. A
+    /// process that started before the launcher cannot be one it started, whatever its environment says.
+    static func listeners(carrying token: String, startedAtOrAfter started: Date,
+                                  except launcher: pid_t) -> [(pid: pid_t, start: Date)] {
+        let own = getpid()
+        return LibProc.userPids().compactMap { pid -> (pid: pid_t, start: Date)? in
+            guard pid != own, pid != launcher, !LibProc.listeningSockets(pid).isEmpty,
+                  let start = LibProc.startDate(pid), start >= started,
+                  LibProc.arguments(pid)?.environment.contains(token) == true else { return nil }
+            return (pid, start)
+        }.sorted { ($0.start, $0.pid) < ($1.start, $1.pid) }
     }
 
     /// Each headless restart writes a new log, and the panel prunes old ones only when it starts. Prune by the panel's

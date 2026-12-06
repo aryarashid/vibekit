@@ -701,10 +701,24 @@ extension CLIMCPTests {
             sys.exit(3)
         if mode == "slow":
             time.sleep(60)
-        if mode == "fork":
+        if mode in ("fork", "fork-wait"):
+            launcher = os.getpid()
             child = os.fork()
+            if not child and mode == "fork":
+                # Like `memcached -d`: the launcher is gone before its child serves.
+                while os.getppid() == launcher:
+                    time.sleep(0.01)
             if child:
                 open(os.path.join(os.path.dirname(sys.argv[2]), "child.pid"), "w").write(str(child))
+                if mode == "fork-wait":
+                    # Like `mongod --fork`: the launcher exits only once its child is serving.
+                    for _ in range(100):
+                        try:
+                            socket.create_connection(('127.0.0.1', int(sys.argv[1])), 0.1).close()
+                            break
+                        except OSError:
+                            time.sleep(0.05)
+                    time.sleep(1)
                 os._exit(0)
         s = socket.socket()
         s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
@@ -825,6 +839,91 @@ extension CLIMCPTests {
         XCTAssertEqual(result["status"] as? String, "restarted")
         XCTAssertFalse(Network.isPortFree(port), "The forked server holds the port")
     }
+
+    /// After a restart, the server that holds the port is the forked child, not the launcher that exited. Its output
+    /// is in the restart's log, so `vibekit logs <port>`, its PID and MCP `read_server_logs` must read that log, and
+    /// once the launcher has exited the JSON must name the PID that is running. Both orders are covered: a launcher that exits at once
+    /// (`memcached -d`) and one that waits for its child to serve before it exits (`mongod --fork`).
+    func testLogsReadAForkedServerAfterHeadlessRestart() async throws {
+        for forkMode in ["fork", "fork-wait"] {
+            let dir = try temporaryDirectory()
+            let mode = dir.appendingPathComponent("mode")
+            let (process, original, port, service) = try await startModalFixture(in: dir, mode: mode)
+            defer { if process.isRunning { process.terminate() } }
+            try Data(forkMode.utf8).write(to: mode)
+            let pidFile = dir.appendingPathComponent("child.pid")
+            defer {
+                if let text = try? String(contentsOf: pidFile, encoding: .utf8), let child = Int32(text),
+                   let start = LibProc.startDate(child) {
+                    ProcessControl.forceKill(root: child, started: start)
+                }
+            }
+            // The restart resolves its target from the original, then later scans see what really runs.
+            let scans = Counter()
+            var live = service
+            live.scan = { all, cpu in scans.next() == 0 ? [original] : service.scan(all, cpu) }
+            let output = try await live.run(.restart(String(original.rootPid)), format: .json)
+            let result = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(output.text.utf8)) as? Object)
+            XCTAssertEqual(result["status"] as? String, "restarted", forkMode)
+
+            let child = try XCTUnwrap(Int32(String(contentsOf: pidFile, encoding: .utf8)), forkMode)
+            let server = try await findServer(service, pid: child, port: port)
+            if forkMode == "fork" {
+                XCTAssertEqual(result["pid"] as? Int, Int(child), "The PID that runs, not the launcher that exited")
+            }
+            for target in [String(port), String(child)] {
+                let logs = try await live.run(.logs(target, tail: 1), format: .text)
+                XCTAssertEqual(logs.text, "ready\n", "\(forkMode) logs \(target)")
+            }
+            let reader = live
+            let mcp = MCPServer(allowControl: false) { try await reader.run($0, format: .mcp) }
+            let request = #"{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"read_server_logs","arguments":{"target":"\#(port)","tail_lines":1}}}"#
+            let answer = await mcp.handleRequest(Data(request.utf8))
+            let reply = try XCTUnwrap(answer)
+            let call = try XCTUnwrap((JSONSerialization.jsonObject(with: reply) as? Object)?["result"] as? Object)
+            XCTAssertNil(call["isError"], forkMode)
+            XCTAssertEqual((call["content"] as? [Object])?.first?["text"] as? String, "ready\n", forkMode)
+            // The panel finds a server's log by the same id.
+            XCTAssertNotNil(try ManagedRegistry(directory: dir.appendingPathComponent("support")).load()[server.id], forkMode)
+        }
+    }
+}
+
+extension CLIMCPTests {
+    /// Port and start time are not proof that a listener is the restarted server: another program can take one of
+    /// its ports in the same moment. Only a listener that inherited this launch's token gets the restart's log.
+    func testOnlyListenersCarryingTheLaunchTokenAreAdopted() throws {
+        let started = Date()
+        let token = "VIBEKIT_LAUNCH=\(UUID().uuidString)"
+        func listener(environment: [String: String]) throws -> Process {
+            let process = Process()
+            process.executableURL = URL(fileURLWithPath: "/usr/bin/python3")
+            process.arguments = ["-c", "import socket,sys; s=socket.socket(); s.bind(('127.0.0.1',0)); s.listen(1); sys.stdin.read()"]
+            process.environment = environment
+            process.standardInput = Pipe()
+            try process.run()
+            addTeardownBlock { process.terminate() }
+            return process
+        }
+        let ours = try listener(environment: ["PATH": "/usr/bin:/bin", "VIBEKIT_LAUNCH": String(token.dropFirst("VIBEKIT_LAUNCH=".count))])
+        let unrelated = try listener(environment: ["PATH": "/usr/bin:/bin", "VIBEKIT_LAUNCH": UUID().uuidString])
+        let bare = try listener(environment: ["PATH": "/usr/bin:/bin"])
+        var found: [pid_t] = []
+        for _ in 0..<100 {
+            let listening = [ours, unrelated, bare].allSatisfy { !LibProc.listeningSockets($0.processIdentifier).isEmpty }
+            if listening { found = HeadlessLaunch.listeners(carrying: token, startedAtOrAfter: started, except: 0).map(\.pid); break }
+            Thread.sleep(forTimeInterval: 0.05)
+        }
+        XCTAssertEqual(found, [ours.processIdentifier])
+        // One that started before the launcher is not its child, whatever its environment says.
+        XCTAssertEqual(HeadlessLaunch.listeners(carrying: token, startedAtOrAfter: Date(), except: 0).map(\.pid), [])
+    }
+}
+
+private final class Counter: @unchecked Sendable {
+    private let lock = NSLock()
+    private var value = 0
+    func next() -> Int { lock.withLock { defer { value += 1 }; return value } }
 }
 
 extension CLIMCPTests {
