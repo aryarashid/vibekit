@@ -3,26 +3,27 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <title>Vibe Kit: Every dev server on your Mac, one click away in the menu bar</title>
-  <meta name="description" content="Find and manage local dev servers, databases, containers, and coding-agent prompts from the macOS menu bar. Native Swift, CLI and MCP server, free and open source.">
+  <title>Vibe Kit: Local dev server manager for the macOS menu bar</title>
+  <meta name="description" content="Find and manage local dev servers, databases, Docker containers, and agent prompts from the macOS menu bar. Native Swift, CLI, MCP server, free and MIT.">
   <meta name="color-scheme" content="light dark">
   <meta name="theme-color" content="#f6f6fb" media="(prefers-color-scheme: light)">
   <meta name="theme-color" content="#0b0a12" media="(prefers-color-scheme: dark)">
   <link rel="canonical" href="https://aryarashid.github.io/vibekit/">
+  <link rel="alternate" type="text/plain" href="./llms.txt" title="Vibe Kit summary for LLMs">
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="Vibe Kit">
   <meta property="og:locale" content="en_US">
   <meta property="og:url" content="https://aryarashid.github.io/vibekit/">
-  <meta property="og:title" content="Vibe Kit: Every dev server on your Mac, one click away in the menu bar">
-  <meta property="og:description" content="Find and manage local dev servers, databases, containers, and coding-agent prompts from the macOS menu bar. Native Swift, CLI and MCP server, free and open source.">
+  <meta property="og:title" content="Vibe Kit: Local dev server manager for the macOS menu bar">
+  <meta property="og:description" content="Find and manage local dev servers, databases, Docker containers, and agent prompts from the macOS menu bar. Native Swift, CLI, MCP server, free and MIT.">
   <meta property="og:image" content="https://aryarashid.github.io/vibekit/images/social-preview.png">
   <meta property="og:image:type" content="image/png">
   <meta property="og:image:width" content="1280">
   <meta property="og:image:height" content="640">
   <meta property="og:image:alt" content="Vibe Kit menu bar panel showing local dev servers, port numbers, status lights, and live CPU traces">
   <meta name="twitter:card" content="summary_large_image">
-  <meta name="twitter:title" content="Vibe Kit: Every dev server on your Mac, one click away in the menu bar">
-  <meta name="twitter:description" content="Find and manage local dev servers, databases, containers, and coding-agent prompts from the macOS menu bar. Native Swift, free and open source.">
+  <meta name="twitter:title" content="Vibe Kit: Local dev server manager for the macOS menu bar">
+  <meta name="twitter:description" content="Find and manage local dev servers, databases, Docker containers, and agent prompts from the macOS menu bar. Native Swift, CLI, MCP server, free and MIT.">
   <meta name="twitter:image" content="https://aryarashid.github.io/vibekit/images/social-preview.png">
   <meta name="twitter:image:alt" content="Vibe Kit menu bar panel showing local dev servers, port numbers, status lights, and live CPU traces">
   <script type="application/ld+json">
@@ -58,6 +59,7 @@
       "softwareVersion": "1.4.9",
       "operatingSystem": "macOS",
       "softwareRequirements": "macOS 14 or later (Apple silicon and Intel)",
+      "processorRequirements": "Apple silicon or Intel",
       "permissions": "Runs locally with no analytics. Optional Accessibility access for prompt pasting and optional administrator setup for lid-sleep helper.",
       "featureList": [
         "Discovers local dev servers, databases, and services directly via libproc",
@@ -108,6 +110,63 @@
       }
     }
   </script>
+  <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@type": "FAQPage",
+      "@id": "https://aryarashid.github.io/vibekit/#faq-schema",
+      "mainEntity": [
+        {
+          "@type": "Question",
+          "name": "Does Vibe Kit send telemetry or store my environment variables?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "No. Vibe Kit runs locally on your Mac with zero analytics or telemetry. When restarting a server, environment variables are kept in memory only and are never written to disk, logged, or shown. Release builds fetch appcast.xml from GitHub once a day for Sparkle updates with no system profile or identifiers, and you can turn update checks off in Settings › Updates. Source builds never check for updates."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "Is Vibe Kit signed and notarized, and what macOS permissions does it need?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "Yes. The DMG download is signed and notarized with Apple Developer ID for Apple silicon and Intel (macOS 14 or later), so macOS only asks once to confirm opening it with no Terminal workaround. No special permissions are required to discover, open, restart, or stop your own servers. Optional Accessibility access is requested only if you enable pasting prompts into the front app, and an optional one-time administrator password is requested only if you enable the MacBook lid-sleep helper."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "Will Vibe Kit slow down my Mac or trigger constant Next.js or Vite recompiles?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "No. Vibe Kit is written in native Swift and queries the kernel directly via libproc without shelling out to lsof or ps. While closed, it scans every 4 seconds with timer leeway and releases panel views; while open, it scans every 1.5 seconds. Each dev server receives a single GET / probe for HTTP status and page title instead of continuous HTTP polling, so frameworks like Next.js are not repeatedly recompiled."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "What happens to my running dev servers if I quit or update Vibe Kit?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "They keep running. Any server Vibe Kit starts or restarts runs in its own detached session, so quitting or updating Vibe Kit never stops your dev servers."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "Does it work with Docker, OrbStack, git worktrees, and coding agents?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "Yes. Vibe Kit queries the local Docker Unix socket while the panel is open or on --list to show published Docker and OrbStack container ports as the service running inside each container. It names linked git worktrees (including bare repositories) and submodules, and includes a built-in vibekit CLI and stdio MCP server with 7 tools for Claude Code, Codex, Cursor, and other MCP clients."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "How do automatic updates and uninstalling work?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "Release builds installed in /Applications or ~/Applications check GitHub once a day via Sparkle and install updates on your next quit or restart. To uninstall cleanly, remove the optional lid-sleep helper and vibekit command-line link in Settings first if enabled, then quit and delete the app. Local state and prompts live in ~/Library/Application Support/VibeKit and server logs live in ~/Library/Logs/VibeKit."
+          }
+        }
+      ]
+    }
+  </script>
   <link rel="icon" type="image/svg+xml" href="./favicon.svg">
   <link rel="icon" type="image/png" sizes="512x512" href="./images/icon.png">
   <link rel="apple-touch-icon" href="./images/icon.png" sizes="512x512">
@@ -130,6 +189,7 @@
           <li><a class="nav-link" href="#prompts">Prompts</a></li>
           <li><a class="nav-link" href="#cli-mcp">CLI &amp; MCP</a></li>
           <li><a class="nav-link" href="#install">Install</a></li>
+          <li><a class="nav-link" href="#faq">FAQ</a></li>
         </ul>
       </nav>
       <div class="header-actions">
@@ -154,16 +214,25 @@
             from one native Swift panel.
           </p>
           <div class="hero-cta">
-            <a class="btn btn-primary btn-lg" href="https://github.com/aryarashid/vibekit/releases/latest/download/Vibe-Kit.dmg">
+            <a class="btn btn-primary btn-lg" data-download-cta href="https://github.com/aryarashid/vibekit/releases/latest/download/Vibe-Kit.dmg">
               Download for macOS (.dmg)
             </a>
             <a class="btn btn-secondary btn-lg" href="https://github.com/aryarashid/vibekit">
               View source on GitHub
             </a>
           </div>
+          <div class="os-notice" id="os-notice" hidden>
+            <p class="os-notice-text" id="os-notice-text"></p>
+            <div class="os-notice-actions">
+              <button type="button" class="btn btn-secondary btn-compact" data-copy-text="https://aryarashid.github.io/vibekit/" data-copy-label="Copy link for your Mac" data-copied-label="Link copied">
+                Copy link for your Mac
+              </button>
+              <a class="meta-link" href="#install">Install guide</a>
+            </div>
+          </div>
           <div class="hero-meta">
             <span>v1.4.9 · Signed and notarized · Automatic updates</span>
-            <a class="meta-link" href="https://github.com/aryarashid/vibekit/releases/latest">Release notes</a>
+            <a class="meta-link" href="https://github.com/aryarashid/vibekit/releases/latest">Release notes &amp; assets</a>
           </div>
           <ul class="shortcut-strip" role="list" aria-label="Global keyboard shortcuts">
             <li class="shortcut-item"><kbd>⌃⌥⌘V</kbd> Open Servers</li>
@@ -436,14 +505,25 @@ vibekit prompt review       <span class="code-comment"># expand saved prompt</sp
 
           <article class="code-card">
             <h3>MCP server for coding agents</h3>
-            <p>Connect Claude Code, Codex, Cursor, or any stdio MCP client. Add <code>--allow-control</code> to enable stopping and restarting servers.</p>
-            <pre tabindex="0"><code>claude mcp add vibekit -- \
-  "/Applications/Vibe Kit.app/Contents/MacOS/VibeKit" \
-  --mcp
-
-codex mcp add vibekit -- \
+            <p>Connect Claude Code, Codex, Cursor, or any stdio MCP client. Add <code>--allow-control</code> after <code>--mcp</code> to allow stopping and restarting servers.</p>
+            <div class="code-block">
+              <div class="code-block-head">
+                <span class="code-block-label">Claude Code</span>
+                <button type="button" class="copy-btn" hidden data-copy-text='claude mcp add vibekit -- "/Applications/Vibe Kit.app/Contents/MacOS/VibeKit" --mcp' aria-label="Copy Claude Code MCP command">Copy</button>
+              </div>
+              <pre tabindex="0"><code>claude mcp add vibekit -- \
   "/Applications/Vibe Kit.app/Contents/MacOS/VibeKit" \
   --mcp</code></pre>
+            </div>
+            <div class="code-block">
+              <div class="code-block-head">
+                <span class="code-block-label">Codex</span>
+                <button type="button" class="copy-btn" hidden data-copy-text='codex mcp add vibekit -- "/Applications/Vibe Kit.app/Contents/MacOS/VibeKit" --mcp' aria-label="Copy Codex MCP command">Copy</button>
+              </div>
+              <pre tabindex="0"><code>codex mcp add vibekit -- \
+  "/Applications/Vibe Kit.app/Contents/MacOS/VibeKit" \
+  --mcp</code></pre>
+            </div>
             <ul class="tool-pills" aria-label="Available MCP tools">
               <li>list_servers</li>
               <li>check_port</li>
@@ -481,6 +561,10 @@ codex mcp add vibekit -- \
                 Read troubleshooting
               </a>
             </div>
+            <div class="install-meta">
+              <span>Universal binary (Apple silicon &amp; Intel) · SHA-256 checksums on GitHub</span>
+              <a class="meta-link" href="https://github.com/aryarashid/vibekit/releases/latest">All v1.4.9 assets</a>
+            </div>
           </div>
 
           <div class="install-source">
@@ -488,11 +572,106 @@ codex mcp add vibekit -- \
               <h3>Or build from source</h3>
               <p>Requires macOS 14 or later and Swift 6 (Xcode 16+ or Command Line Tools). Source builds never check for updates.</p>
             </div>
-            <pre tabindex="0"><code>git clone \
+            <div class="code-block">
+              <div class="code-block-head">
+                <span class="code-block-label">Terminal</span>
+                <button type="button" class="copy-btn" hidden data-copy-text="git clone https://github.com/aryarashid/vibekit.git&#10;cd vibekit&#10;./scripts/install.sh" aria-label="Copy build from source commands">Copy</button>
+              </div>
+              <pre tabindex="0"><code>git clone \
   https://github.com/aryarashid/vibekit.git
 cd vibekit
 ./scripts/install.sh</code></pre>
+            </div>
           </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="faq" aria-labelledby="faq-title">
+      <div class="wrap">
+        <div class="section-head">
+          <h2 id="faq-title">Frequently asked questions</h2>
+          <p class="section-lead">
+            Privacy, permissions, performance, and workflow details verified directly against Vibe Kit 1.4.9.
+          </p>
+        </div>
+
+        <div class="faq-list">
+          <details class="faq-item">
+            <summary class="faq-q">Does Vibe Kit send telemetry or store my environment variables?</summary>
+            <div class="faq-a">
+              <p>
+                No. Vibe Kit runs locally on your Mac with zero analytics or telemetry. When restarting a server,
+                environment variables are kept in memory only and are never written to disk, logged, or shown. Release
+                builds fetch <code>appcast.xml</code> from GitHub once a day for Sparkle updates with no system profile
+                or identifiers, and you can turn update checks off in Settings › Updates. Source builds never check for
+                updates.
+              </p>
+            </div>
+          </details>
+
+          <details class="faq-item">
+            <summary class="faq-q">Is Vibe Kit signed and notarized, and what macOS permissions does it need?</summary>
+            <div class="faq-a">
+              <p>
+                Yes. The DMG download is signed and notarized with Apple Developer ID for Apple silicon and Intel
+                (macOS 14 or later), so macOS only asks once to confirm opening it with no Terminal workaround. No
+                special permissions are required to discover, open, restart, or stop your own servers. Optional
+                Accessibility access is requested only if you enable pasting prompts into the front app, and an optional
+                one-time administrator password is requested only if you enable the MacBook lid-sleep helper.
+              </p>
+            </div>
+          </details>
+
+          <details class="faq-item">
+            <summary class="faq-q">Will Vibe Kit slow down my Mac or trigger constant Next.js or Vite recompiles?</summary>
+            <div class="faq-a">
+              <p>
+                No. Vibe Kit is written in native Swift and queries the kernel directly via <code>libproc</code> without
+                shelling out to <code>lsof</code> or <code>ps</code>. While closed, it scans every 4 seconds with timer
+                leeway and releases panel views; while open, it scans every 1.5 seconds. Each dev server receives a
+                single <code>GET /</code> probe for HTTP status and page title instead of continuous HTTP polling, so
+                frameworks like Next.js are not repeatedly recompiled.
+              </p>
+            </div>
+          </details>
+
+          <details class="faq-item">
+            <summary class="faq-q">What happens to my running dev servers if I quit or update Vibe Kit?</summary>
+            <div class="faq-a">
+              <p>
+                They keep running. Any server Vibe Kit starts or restarts runs in its own detached session, so quitting
+                or updating Vibe Kit never stops your dev servers.
+              </p>
+            </div>
+          </details>
+
+          <details class="faq-item">
+            <summary class="faq-q">Does it work with Docker, OrbStack, git worktrees, and coding agents?</summary>
+            <div class="faq-a">
+              <p>
+                Yes. Vibe Kit queries the local Docker Unix socket while the panel is open or on <code>--list</code> to
+                show published Docker and OrbStack container ports as the service running inside each container. It
+                names linked git worktrees (including bare repositories) and submodules, and includes a built-in
+                <code>vibekit</code> CLI and stdio MCP server with 7 tools for Claude Code, Codex, Cursor, and other MCP
+                clients.
+              </p>
+            </div>
+          </details>
+
+          <details class="faq-item">
+            <summary class="faq-q">How do automatic updates and uninstalling work?</summary>
+            <div class="faq-a">
+              <p>
+                Release builds installed in <code>/Applications</code> or <code>~/Applications</code> check GitHub once
+                a day via Sparkle and install updates on your next quit or restart. To uninstall cleanly, remove the
+                optional lid-sleep helper and <code>vibekit</code> command-line link in Settings first if enabled, then
+                quit and delete the app. Local state and prompts live in
+                <code>~/Library/Application Support/VibeKit</code> and server logs live in
+                <code>~/Library/Logs/VibeKit</code>.
+              </p>
+            </div>
+          </details>
         </div>
       </div>
     </section>
@@ -521,5 +700,89 @@ cd vibekit
       </p>
     </div>
   </footer>
+  <div class="sr-only" id="copy-status" role="status" aria-live="polite"></div>
+  <script>
+    (function () {
+      var ua = navigator.userAgent || "";
+      var platform = (navigator.userAgentData && navigator.userAgentData.platform) || navigator.platform || "";
+      var isIPad = /Macintosh/i.test(ua) && navigator.maxTouchPoints > 1;
+      var isMobile = isIPad || /iPhone|iPad|iPod|Android/i.test(ua);
+      var isMac = !isMobile && (/mac/i.test(platform) || /Macintosh|Mac OS X/i.test(ua));
+      var isOtherDesktop = !isMac && !isMobile && (/win|linux|cros|x11/i.test(platform) || /Windows|Linux|CrOS/i.test(ua));
+
+      var notice = document.getElementById("os-notice");
+      var noticeText = document.getElementById("os-notice-text");
+      if (notice && noticeText && (isMobile || isOtherDesktop)) {
+        noticeText.textContent = isMobile
+          ? "Browsing on mobile? Vibe Kit runs natively on macOS 14 or later (Apple silicon and Intel). Save this link to open on your Mac."
+          : "Vibe Kit is a native Swift app for macOS 14 or later (Apple silicon and Intel). Copy this link for your Mac, or inspect the MIT source on GitHub.";
+        notice.hidden = false;
+      }
+
+      var statusEl = document.getElementById("copy-status");
+      var copyButtons = document.querySelectorAll("[data-copy-text]");
+      var canCopy = Boolean(navigator.clipboard && navigator.clipboard.writeText) || (typeof document.queryCommandSupported === "function" && document.queryCommandSupported("copy"));
+
+      function copyFallback(text) {
+        var area = document.createElement("textarea");
+        area.value = text;
+        area.setAttribute("readonly", "");
+        area.style.position = "fixed";
+        area.style.opacity = "0";
+        document.body.appendChild(area);
+        area.select();
+        var ok = false;
+        try {
+          ok = document.execCommand("copy");
+        } catch (err) {
+          ok = false;
+        }
+        document.body.removeChild(area);
+        return ok;
+      }
+
+      copyButtons.forEach(function (btn) {
+        if (btn.classList.contains("copy-btn") && canCopy) {
+          btn.hidden = false;
+        } else if (!canCopy) {
+          btn.hidden = true;
+        }
+        var defaultLabel = btn.getAttribute("data-copy-label") || btn.textContent.trim();
+        var copiedLabel = btn.getAttribute("data-copied-label") || "Copied";
+        var timer = null;
+
+        btn.addEventListener("click", function () {
+          var text = btn.getAttribute("data-copy-text") || "";
+          var finish = function (ok) {
+            if (timer) {
+              clearTimeout(timer);
+            }
+            if (ok) {
+              btn.textContent = copiedLabel;
+              btn.setAttribute("data-copied", "true");
+              if (statusEl) {
+                statusEl.textContent = copiedLabel + ".";
+              }
+              timer = setTimeout(function () {
+                btn.textContent = defaultLabel;
+                btn.removeAttribute("data-copied");
+              }, 2000);
+            } else if (statusEl) {
+              statusEl.textContent = "Could not copy automatically. Select the text to copy it.";
+            }
+          };
+
+          if (navigator.clipboard && navigator.clipboard.writeText) {
+            navigator.clipboard.writeText(text).then(
+              function () { finish(true); },
+              function () { finish(copyFallback(text)); }
+            );
+          } else {
+            finish(copyFallback(text));
+          }
+        });
+      });
+    })();
+  </script>
 </body>
 </html>
