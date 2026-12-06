@@ -14,7 +14,7 @@ It is a free, open source (MIT) native Swift app. It runs on your Mac and sends 
 
 ## Install and try it
 
-**[Download Vibe Kit for macOS (.dmg)](https://github.com/aryarashid/vibekit/releases/latest/download/Vibe-Kit.dmg)** · [Release notes](https://github.com/aryarashid/vibekit/releases/latest)
+**[Download Vibe Kit for macOS (.dmg)](https://github.com/aryarashid/vibekit/releases/latest/download/Vibe-Kit.dmg)** · [Website](https://aryarashid.github.io/vibekit/) · [Release notes](https://github.com/aryarashid/vibekit/releases/latest)
 
 Requires macOS 14 or later. The signed, notarized download supports Apple silicon and Intel.
 

@@ -4,6 +4,7 @@
 
 - Website: https://aryarashid.github.io/vibekit/
 - GitHub repository: https://github.com/aryarashid/vibekit
+- Latest version: 1.4.9
 - Latest macOS download (DMG, signed and notarized, Apple silicon and Intel): https://github.com/aryarashid/vibekit/releases/latest/download/Vibe-Kit.dmg
 - Latest release notes: https://github.com/aryarashid/vibekit/releases/latest
 - License: MIT (https://github.com/aryarashid/vibekit/blob/main/LICENSE)
@@ -59,5 +60,7 @@ Tools:
 
 - [README and Install Guide](https://github.com/aryarashid/vibekit#install-and-try-it)
 - [Troubleshooting](https://github.com/aryarashid/vibekit#troubleshooting)
+- [Privacy](https://github.com/aryarashid/vibekit#privacy)
 - [Command Line and MCP Reference](https://github.com/aryarashid/vibekit#command-line--mcp)
+- [Support and Issues](https://github.com/aryarashid/vibekit/issues)
 - [Design Brief](https://github.com/aryarashid/vibekit/blob/main/docs/design/BRIEF.md)

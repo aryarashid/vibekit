@@ -49,8 +49,8 @@
     --border-strong: rgba(255, 255, 255, 0.22);
     --ink: #f4f4f8;
     --muted: #b4b3c8;
-    --accent: #7c5cff;
-    --accent-hover: #8d71ff;
+    --accent: #6b47f5;
+    --accent-hover: #7654f5;
     --accent-ink: #ffffff;
     --accent-soft: rgba(124, 92, 255, 0.16);
     --accent-text: #c4b5fd;
@@ -862,7 +862,7 @@ pre code {
 }
 
 @media (max-width: 680px) {
-  .nav-links {
+  .site-nav {
     display: none;
   }
 
