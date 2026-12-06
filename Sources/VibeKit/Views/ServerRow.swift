@@ -127,14 +127,37 @@ struct ServerRow: View {
         return "worktree"
     }
 
+    /// Plain-English worktree label for VoiceOver, avoiding the visual "wt:" shorthand.
+    static func worktreeAccessibilityText(for project: Project?, sameProjectCount: Int) -> String? {
+        guard let project, project.worktree != nil else { return nil }
+        if sameProjectCount >= 2, let slug = project.worktreeSlug {
+            return "worktree \(slug)"
+        }
+        return "worktree"
+    }
+
+    /// Plain-English shared-port status for VoiceOver, avoiding spoken middot punctuation.
+    static func sharedPortAccessibilityText(for label: String) -> String {
+        switch label {
+        case "shared · IPv4": return "shared port, IPv4"
+        case "shared · IPv6": return "shared port, IPv6"
+        default: return label.replacingOccurrences(of: " · ", with: ", ")
+        }
+    }
+
     /// What the light and tags say, for VoiceOver.
     private var accessibilityState: String {
         if let pending { return pending == .restarting ? "Restarting" : pending == .starting ? "Starting" : "Stopping" }
         var parts = [lightHelp.isEmpty ? "Running" : lightHelp]
-        if let wt = worktreeTagText { parts.append(wt) }
+        if let project = server.project {
+            let sameProjectCount = store.devServers.count { $0.project?.name == project.name }
+            if let wt = Self.worktreeAccessibilityText(for: project, sameProjectCount: sameProjectCount) {
+                parts.append(wt)
+            }
+        }
         if isDirectoryDeleted { parts.append("deleted directory") }
         if let shared = server.ports.first(where: { store.sharedPorts.contains($0.port) }) {
-            parts.append(store.sharedPortLabel(for: server, binding: shared))
+            parts.append(Self.sharedPortAccessibilityText(for: store.sharedPortLabel(for: server, binding: shared)))
         }
         if server.isExposed && server.category == .dev { parts.append("on the local network") }
         return parts.joined(separator: ", ")

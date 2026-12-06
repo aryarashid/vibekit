@@ -113,8 +113,7 @@ struct PromptListPage: View {
     private func header(_ list: [Prompt]) -> some View {
         HStack(spacing: 9) {
             BrandMark(state: store.overallLight, help: store.overallLightHelp)
-            PanelSearchField(title: "Search prompts", text: $query)
-                .focused($searchFocused)
+            PanelSearchField(title: "Search prompts", text: $query, focused: $searchFocused)
                 .onKeyPress(.downArrow) { move(1, in: list); return .handled }
                 .onKeyPress(.upArrow) { move(-1, in: list); return .handled }
                 .onKeyPress(.return) { use(active(in: list)); return .handled }
@@ -232,6 +231,8 @@ struct PromptListPage: View {
                     } label: {
                         Text("Undo")
                             .font(.system(size: 11, weight: .semibold))
+                            .lineLimit(1)
+                            .fixedSize()
                             .padding(.horizontal, 7)
                             .frame(minHeight: 22)
                     }
@@ -248,6 +249,8 @@ struct PromptListPage: View {
                     Button { prompts.revealFile() } label: {
                         Text("Show")
                             .font(.system(size: 11, weight: .semibold))
+                            .lineLimit(1)
+                            .fixedSize()
                             .padding(.horizontal, 7)
                             .frame(minHeight: 22)
                     }
@@ -504,6 +507,15 @@ struct PromptRow: View {
         .accessibilityAction(named: "Delete", onDelete)
     }
 
+    static func gaugeTrackOpacity(highContrast: Bool) -> Double {
+        highContrast ? 0.24 : 0.08
+    }
+
+    static func gaugeFillOpacity(heat: Double, highContrast: Bool) -> Double {
+        let clamped = min(max(heat, 0), 1)
+        return highContrast ? 0.65 + 0.35 * clamped : 0.35 + 0.65 * clamped
+    }
+
     /// A pin for pinned prompts. Otherwise a small level meter: how much you use this prompt next to your favorite.
     @ViewBuilder
     private var gauge: some View {
@@ -514,9 +526,10 @@ struct PromptRow: View {
                 .rotationEffect(.degrees(25))
                 .frame(width: 12, height: 26)
         } else {
+            let highContrast = contrast == .increased
             ZStack(alignment: .bottom) {
-                Capsule().fill(Color.primary.opacity(0.08))
-                Capsule().fill(Theme.violet.opacity(0.35 + 0.65 * heat))
+                Capsule().fill(Color.primary.opacity(Self.gaugeTrackOpacity(highContrast: highContrast)))
+                Capsule().fill(Theme.violet.opacity(Self.gaugeFillOpacity(heat: heat, highContrast: highContrast)))
                     .frame(height: heat > 0 ? max(4, 26 * heat) : 0)
             }
             .frame(width: 3, height: 26)

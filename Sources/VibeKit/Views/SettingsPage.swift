@@ -72,8 +72,15 @@ struct SettingsPage: View {
                             toggle("Restore clipboard after pasting", isOn: $settings.restoreClipboardAfterPaste)
                         }
                         HStack {
-                            Text("Prompts file").font(.system(size: 12.5))
-                            Text("prompts.json").font(Theme.monoSmall).foregroundStyle(Theme.readout)
+                            Text("Prompts file")
+                                .font(.system(size: 12.5))
+                                .lineLimit(1)
+                                .fixedSize(horizontal: true, vertical: false)
+                            Text("prompts.json")
+                                .font(Theme.monoSmall)
+                                .foregroundStyle(Theme.readout)
+                                .lineLimit(1)
+                                .truncationMode(.middle)
                             Spacer()
                             Button("Show in Finder") { prompts.revealFile() }
                                 .controlSize(.small)
@@ -218,7 +225,10 @@ struct SettingsPage: View {
         HStack(alignment: .firstTextBaseline, spacing: 6) {
             VStack(alignment: .leading, spacing: 1) {
                 HStack(spacing: 5) {
-                    Text("vibekit CLI").font(.system(size: 12.5))
+                    Text("vibekit CLI")
+                        .font(.system(size: 12.5))
+                        .lineLimit(1)
+                        .fixedSize(horizontal: true, vertical: false)
                     Text(displayPath)
                         .font(Theme.monoSmall)
                         .foregroundStyle(Theme.readout)
@@ -335,6 +345,8 @@ struct SettingsPage: View {
         Button(action: action) {
             Text(title)
                 .fontWeight(.semibold)
+                .lineLimit(1)
+                .fixedSize()
                 .padding(.horizontal, 7)
                 .frame(minHeight: 22)
         }

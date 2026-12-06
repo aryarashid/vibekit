@@ -10,6 +10,7 @@ compares sparkle:version (CFBundleVersion) to decide what is newer.
 """
 import argparse
 import email.utils
+import re
 import sys
 from xml.sax.saxutils import escape, quoteattr
 
@@ -21,6 +22,7 @@ def cdata(text: str) -> str:
 
 def build(args: argparse.Namespace, notes: str) -> str:
     date = email.utils.formatdate(usegmt=True)
+    item_link = args.release_page or args.link
     description = ""
     if notes.strip():
         description = f'\n      <description sparkle:descriptionFormat="markdown">{cdata(notes.strip())}</description>'
@@ -36,6 +38,8 @@ def build(args: argparse.Namespace, notes: str) -> str:
     <language>en</language>
     <item>
       <title>{escape(args.title)} {escape(args.version)}</title>
+      <link>{escape(item_link)}</link>
+      <guid isPermaLink="false">dev.vibekit.VibeKit:{escape(args.version)}:{escape(args.build)}</guid>
       <pubDate>{date}</pubDate>
       <sparkle:version>{escape(args.build)}</sparkle:version>
       <sparkle:shortVersionString>{escape(args.version)}</sparkle:shortVersionString>
@@ -63,8 +67,12 @@ def main() -> int:
     parser.add_argument("--output", required=True)
     args = parser.parse_args()
 
+    if not re.fullmatch(r"\d+(\.\d+)*", args.version):
+        parser.error("--version must look like 1.4.0")
     if not args.build.isdigit():
         parser.error("--build must be a whole number, since Sparkle compares it")
+    if not re.fullmatch(r"\d+(\.\d+)*", args.min_os):
+        parser.error("--min-os must look like 14.0")
     if not args.url.startswith("https://"):
         parser.error("--url must be https")
     if args.length <= 0:

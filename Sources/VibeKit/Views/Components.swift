@@ -58,10 +58,22 @@ struct Sparkline: View {
 struct PanelSearchField: View {
     let title: String
     @Binding var text: String
+    var focused: FocusState<Bool>.Binding
+    @Environment(\.colorSchemeContrast) private var contrast
+
+    static func borderOpacity(highContrast: Bool) -> Double {
+        highContrast ? 0.45 : 0
+    }
+
+    static func borderWidth(highContrast: Bool) -> CGFloat {
+        highContrast ? 0.75 : 0
+    }
 
     var body: some View {
+        let highContrast = contrast == .increased
         TextField(title, text: $text, prompt: Text(""))
             .textFieldStyle(.plain)
+            .focused(focused)
             .overlay(alignment: .leading) {
                 if text.isEmpty {
                     Text(title)
@@ -72,6 +84,18 @@ struct PanelSearchField: View {
                 }
             }
             .font(.system(size: 13.5))
+            .padding(.horizontal, highContrast ? 6 : 0)
+            .padding(.vertical, highContrast ? 3 : 0)
+            .contentShape(Rectangle())
+            .onTapGesture { focused.wrappedValue = true }
+            .overlay {
+                if highContrast {
+                    RoundedRectangle(cornerRadius: 6, style: .continuous)
+                        .strokeBorder(Color.primary.opacity(Self.borderOpacity(highContrast: true)),
+                                      lineWidth: Self.borderWidth(highContrast: true))
+                        .allowsHitTesting(false)
+                }
+            }
     }
 }
 

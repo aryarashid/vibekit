@@ -74,6 +74,9 @@ channel = ET.parse(sys.argv[1]).find("channel")
 assert (channel.findtext("description") or "").strip(), "RSS 2.0 channel requires <description>"
 item = channel.find("item")
 enc = item.find("enclosure")
+guid = item.find("guid")
+assert guid is not None and guid.get("isPermaLink") == "false" and guid.text == "dev.vibekit.VibeKit:9.9.9:4242"
+assert item.findtext("link") == "https://example.com/releases"
 assert item.findtext("sparkle:version", namespaces=ns) == "4242"
 assert item.findtext("sparkle:shortVersionString", namespaces=ns) == "9.9.9"
 assert enc.get("url") == "https://example.com/Vibe Kit & co.zip"
@@ -83,6 +86,16 @@ assert "Fixes & things ]]> <b>" in item.findtext("description")
 assert item.find("description").get("{%s}descriptionFormat" % ns["sparkle"]) == "markdown"
 EOF
 then echo "ok   appcast parses"; else echo "FAIL appcast"; fails=$((fails + 1)); fi
+
+if ! python3 scripts/make-appcast.py --version "9.9.9; bad" --build 4242 --url "https://example.com/v.zip" \
+  --length 10 --signature "$signature" --output "$tmp/bad-appcast.xml" 2>/dev/null \
+  && ! python3 scripts/make-appcast.py --version 9.9.9 --build 4242 --min-os "macOS 14" --url "https://example.com/v.zip" \
+  --length 10 --signature "$signature" --output "$tmp/bad-appcast.xml" 2>/dev/null; then
+  echo "ok   appcast rejects malformed version and min-os"
+else
+  echo "FAIL appcast accepted malformed version or min-os"
+  fails=$((fails + 1))
+fi
 
 # Exercise --create-csr and --install-cer offline with a self-signed DER certificate.
 csr_dir="$tmp/csr"

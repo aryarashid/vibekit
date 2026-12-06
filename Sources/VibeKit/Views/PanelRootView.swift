@@ -230,8 +230,7 @@ struct ServerListPage: View {
     private func header(items: [Item]) -> some View {
         HStack(spacing: 9) {
             BrandMark(state: store.overallLight, help: store.overallLightHelp)
-            PanelSearchField(title: "Search servers, ports, projects", text: $query)
-                .focused($searchFocused)
+            PanelSearchField(title: "Search servers, ports, projects", text: $query, focused: $searchFocused)
                 .onKeyPress(.downArrow) { move(1, in: items); return .handled }
                 .onKeyPress(.upArrow) { move(-1, in: items); return .handled }
                 .onKeyPress(.return) { activate(items); return .handled }
@@ -347,6 +346,8 @@ struct ServerListPage: View {
                 Button { store.clearRecents() } label: {
                     Text("Clear")
                         .font(.system(size: 11, weight: .medium))
+                        .lineLimit(1)
+                        .fixedSize()
                         .padding(.horizontal, 7)
                         .frame(height: 20)
                 }
@@ -528,6 +529,8 @@ struct ServerListPage: View {
         } label: {
             Text(confirmStopAll ? "Stop \(count)?" : "Stop All")
                 .font(.system(size: 11, weight: .medium))
+                .lineLimit(1)
+                .fixedSize()
                 .padding(.horizontal, 8)
                 .frame(height: 22)
                 .monospacedDigit()
