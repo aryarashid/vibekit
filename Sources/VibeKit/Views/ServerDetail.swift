@@ -32,7 +32,7 @@ struct ServerDetail: View {
             }
 
             if let url = store.url(for: server) {
-                line("globe", url.absoluteString, mono: true) {
+                line("globe", url.absoluteString, mono: true, accessibilityPrefix: "URL") {
                     IconButton(symbol: "doc.on.doc", help: "Copy URL", size: 22) { store.copy(url.absoluteString) }
                 }
             }
@@ -40,7 +40,7 @@ struct ServerDetail: View {
                 portsRow
             }
             if let network = store.networkURL(for: server) {
-                line("wifi", network.absoluteString, mono: true) {
+                line("wifi", network.absoluteString, mono: true, accessibilityPrefix: "Network URL") {
                     IconButton(symbol: "qrcode", help: showQR ? "Hide QR code" : "Show QR code to open on a phone", size: 22) {
                         withAnimation(reduceMotion ? nil : .easeOut(duration: 0.18)) { showQR.toggle() }
                     }
@@ -58,16 +58,16 @@ struct ServerDetail: View {
                 }
             }
             if let folder {
-                line("folder", Format.path(folder), branch: server.project?.branch) {
+                line("folder", Format.path(folder), branch: server.project?.branch, accessibilityPrefix: "Folder") {
                     IconButton(symbol: "arrow.up.right", help: "Reveal in Finder", size: 22) { store.reveal(server); onClose() }
                 }
             }
-            line("terminal", server.command, mono: true, lines: 3) {
+            line("terminal", server.command, mono: true, lines: 3, accessibilityPrefix: "Command") {
                 IconButton(symbol: "doc.on.doc", help: "Copy command", size: 22) { store.copy(server.copyableCommand, label: "command") }
             }
             if let container = server.containerName {
                 let label = server.launcher.map { "\(container) · \($0)" } ?? container
-                line("shippingbox", label) { EmptyView() }
+                line("shippingbox", label, accessibilityPrefix: "Container") { EmptyView() }
             } else if let launcher = server.launcher {
                 line("arrow.turn.down.right", "Started by \(launcher)") { EmptyView() }
             }
@@ -82,6 +82,10 @@ struct ServerDetail: View {
                     }
                     VStack(alignment: .leading, spacing: 6) {
                         HStack(spacing: 6) { projectActions }
+                        if !server.isContainerControlled { forceQuit }
+                    }
+                    VStack(alignment: .leading, spacing: 6) {
+                        projectActions
                         if !server.isContainerControlled { forceQuit }
                     }
                 }
@@ -188,22 +192,34 @@ struct ServerDetail: View {
         return parts.joined(separator: " · ")
     }
 
+    /// VoiceOver field label for a selectable detail row whose leading SF Symbol is hidden.
+    /// Returns only the field name so macOS VoiceOver reads AXDescription + AXValue once without duplicating the text.
+    static func detailAccessibilityLabel(prefix: String?) -> String? {
+        guard let prefix = prefix?.trimmingCharacters(in: .whitespacesAndNewlines), !prefix.isEmpty else { return nil }
+        return prefix
+    }
+
     private func line<Trailing: View>(_ symbol: String, _ text: String, mono: Bool = false, lines: Int = 1, branch: String? = nil,
-                                      @ViewBuilder trailing: () -> Trailing) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: 7) {
+                                      accessibilityPrefix: String? = nil, @ViewBuilder trailing: () -> Trailing) -> some View {
+        let valueText = Text(text)
+            .font(mono ? Theme.monoSmall : Theme.metaFont)
+            .foregroundStyle(.secondary)
+            .lineLimit(lines)
+            .truncationMode(.middle)
+            .monospacedDigit()
+            .textSelection(.enabled)
+            .help(text)
+        return HStack(alignment: .firstTextBaseline, spacing: 7) {
             Image(systemName: symbol)
                 .font(.system(size: 10, weight: .medium))
                 .foregroundStyle(Theme.readout)
                 .frame(width: 14)
                 .accessibilityHidden(true)
-            Text(text)
-                .font(mono ? Theme.monoSmall : Theme.metaFont)
-                .foregroundStyle(.secondary)
-                .lineLimit(lines)
-                .truncationMode(.middle)
-                .monospacedDigit()
-                .textSelection(.enabled)
-                .help(text)
+            if let label = Self.detailAccessibilityLabel(prefix: accessibilityPrefix) {
+                valueText.accessibilityLabel(label)
+            } else {
+                valueText
+            }
             if let branch {
                 Label(branch, systemImage: "arrow.triangle.branch")
                     .font(Theme.metaFont)

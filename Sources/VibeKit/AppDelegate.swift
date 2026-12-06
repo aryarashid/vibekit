@@ -23,6 +23,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             button.action = #selector(statusItemClicked(_:))
             button.sendAction(on: [.leftMouseUp, .rightMouseUp])
             button.toolTip = "Vibe Kit"
+            button.setAccessibilityLabel("Vibe Kit")
         }
 
         store.onCountChange = { [weak self] count in self?.updateStatusItem(count: count) }

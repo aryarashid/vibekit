@@ -204,4 +204,39 @@ final class AccessibilityTests: XCTestCase {
         XCTAssertEqual(StatusChip.accessibilityLabel(status: 500), "HTTP 500")
         XCTAssertEqual(StatusChip.recheckHint, "Re-checks HTTP status")
     }
+
+    /// Under macOS Increase Contrast, search fields gain a crisp outline and the prompt usage meter boosts track and fill contrast.
+    func testPanelSearchFieldAndPromptGaugeAdaptToIncreaseContrast() {
+        XCTAssertEqual(PanelSearchField.borderOpacity(highContrast: false), 0)
+        XCTAssertEqual(PanelSearchField.borderWidth(highContrast: false), 0)
+        XCTAssertGreaterThanOrEqual(PanelSearchField.borderOpacity(highContrast: true), 0.4)
+        XCTAssertGreaterThan(PanelSearchField.borderWidth(highContrast: true), 0)
+
+        XCTAssertGreaterThan(PromptRow.gaugeTrackOpacity(highContrast: true),
+                             PromptRow.gaugeTrackOpacity(highContrast: false))
+        XCTAssertGreaterThan(PromptRow.gaugeFillOpacity(heat: 0, highContrast: true),
+                             PromptRow.gaugeFillOpacity(heat: 0, highContrast: false))
+        XCTAssertEqual(PromptRow.gaugeFillOpacity(heat: 1, highContrast: true), 1, accuracy: 0.001)
+    }
+
+    /// VoiceOver status strings speak plain English for linked worktrees and shared ports instead of "wt:" shorthand or middots.
+    func testServerRowWorktreeAndSharedPortAccessibilityCopyAvoidsShorthandAndMiddots() {
+        let project = Project(name: "design-system", root: "/tmp/design-system", subpath: nil,
+                              branch: "feat/tokens", worktree: "design-system-tokens")
+        XCTAssertEqual(ServerRow.worktreeAccessibilityText(for: project, sameProjectCount: 1), "worktree")
+        XCTAssertEqual(ServerRow.worktreeAccessibilityText(for: project, sameProjectCount: 2), "worktree tokens")
+        XCTAssertNil(ServerRow.worktreeAccessibilityText(for: nil, sameProjectCount: 2))
+
+        XCTAssertEqual(ServerRow.sharedPortAccessibilityText(for: "shared · IPv4"), "shared port, IPv4")
+        XCTAssertEqual(ServerRow.sharedPortAccessibilityText(for: "shared · IPv6"), "shared port, IPv6")
+        XCTAssertEqual(ServerRow.sharedPortAccessibilityText(for: "shared port"), "shared port")
+    }
+
+    /// Expanded detail rows carry semantic field labels for VoiceOver without duplicating selectable text.
+    func testServerDetailAccessibilityLabelsIncludeFieldPrefix() {
+        XCTAssertEqual(ServerDetail.detailAccessibilityLabel(prefix: "Network URL"), "Network URL")
+        XCTAssertEqual(ServerDetail.detailAccessibilityLabel(prefix: "Command"), "Command")
+        XCTAssertNil(ServerDetail.detailAccessibilityLabel(prefix: nil))
+        XCTAssertNil(ServerDetail.detailAccessibilityLabel(prefix: "   "))
+    }
 }

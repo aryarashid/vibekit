@@ -374,15 +374,63 @@ check("SettingsPage and LogPage strengthen card borders under Increase Contrast"
 check("StatusChip wires separate accessibility label and re-check hint",
       ".accessibilityLabel(Self.accessibilityLabel(status: status))" in server_detail_src
       and ".accessibilityHint(Self.recheckHint)" in server_detail_src)
+panel_search_block = re.search(r"struct PanelSearchField: View \{.*?\n\}", components_src, flags=re.S)
+check("PanelSearchField draws Increase Contrast input outline",
+      bool(panel_search_block)
+      and "@Environment(\\.colorSchemeContrast)" in panel_search_block.group(0)
+      and "Self.borderOpacity(" in panel_search_block.group(0)
+      and "Self.borderWidth(" in panel_search_block.group(0))
+check("PromptRow usage gauge adapts track and fill opacity to Increase Contrast",
+      "static func gaugeTrackOpacity(highContrast: Bool)" in prompt_views_src
+      and "static func gaugeFillOpacity(heat: Double, highContrast: Bool)" in prompt_views_src
+      and "Self.gaugeTrackOpacity(highContrast: highContrast)" in prompt_views_src
+      and "Self.gaugeFillOpacity(heat: heat, highContrast: highContrast)" in prompt_views_src)
+check("ServerRow uses plain-English VoiceOver helpers for worktree and shared-port state",
+      "static func worktreeAccessibilityText(" in server_row_src
+      and "static func sharedPortAccessibilityText(" in server_row_src
+      and "Self.worktreeAccessibilityText(" in server_row_src
+      and "Self.sharedPortAccessibilityText(" in server_row_src)
+check("ServerDetail labels URL, Network URL, Folder, Command, and Container rows for VoiceOver",
+      "static func detailAccessibilityLabel(prefix: String?)" in server_detail_src
+      and "valueText.accessibilityLabel(label)" in server_detail_src
+      and all(f'accessibilityPrefix: "{label}"' in server_detail_src
+              for label in ("URL", "Network URL", "Folder", "Command", "Container")))
+stop_all_block = re.search(r"private func stopAllButton\(.*?\n    \}", panel_root_src, flags=re.S)
+inline_btn_block = re.search(r"private func inlineButton\(.*?\n    \}", settings_src, flags=re.S)
+prompt_footer_block = re.search(r"private var footer: some View \{.*?\n    \}", prompt_views_src, flags=re.S)
+check("ServerDetail includes narrow-width stacked action fallback and footer/Settings buttons prevent wrapping",
+      bool(re.search(r"VStack\(alignment:\s*\.leading,\s*spacing:\s*6\)\s*\{\s*projectActions\s*\n\s*if\s+!server\.isContainerControlled", server_detail_src))
+      and bool(stop_all_block) and ".lineLimit(1)" in stop_all_block.group(0) and ".fixedSize()" in stop_all_block.group(0)
+      and bool(re.search(r'Text\("Clear"\).*?\.lineLimit\(1\).*?\.fixedSize\(\)', panel_root_src, flags=re.S))
+      and bool(prompt_footer_block)
+      and bool(re.search(r'Text\("Undo"\).*?\.lineLimit\(1\).*?\.fixedSize\(\)', prompt_footer_block.group(0), flags=re.S))
+      and bool(re.search(r'Text\("Show"\).*?\.lineLimit\(1\).*?\.fixedSize\(\)', prompt_footer_block.group(0), flags=re.S))
+      and bool(inline_btn_block) and ".lineLimit(1)" in inline_btn_block.group(0) and ".fixedSize()" in inline_btn_block.group(0))
+check("make-appcast.py emits RSS 2.0 item guid and link",
+      '<guid isPermaLink="false">dev.vibekit.VibeKit:' in appcast_src
+      and "<link>{escape(item_link)}</link>" in appcast_src)
 check("README documents Increase Contrast and Reduce Motion",
       "Increase Contrast" in readme and "Reduce Motion" in readme)
 check("MCPServer restart_server and README document missing executables and missing launch command refusal",
       "missing executables" in mcp_src and "missing executables" in readme
       and "without a launch command" in mcp_src and "without a launch command" in readme)
+list_cmd_src = open("Sources/VibeKit/ListCommand.swift", encoding="utf-8").read()
+troubleshooting_section = re.search(r"## Troubleshooting\n(.*?)(?:\n## |\Z)", readme, flags=re.S)
+check("ListCommand, MCPServer, and README stay in sync on PR #58 AirPlay Receiver shared-port targeting and URLs",
+      "matches.contains(where: { $0.category != .other && byPort($0) })" in list_cmd_src
+      and "let shared = Server.sharedPorts(in: everything)" in list_cmd_src
+      and "AirPlay Receiver" in mcp_src and "127.0.0.1" in mcp_src
+      and "AirPlay Receiver" in readme and "5000" in readme and "7000" in readme
+      and bool(troubleshooting_section)
+      and "AirPlay Receiver" in troubleshooting_section.group(1)
+      and "403" in troubleshooting_section.group(1),
+      "PR #58 AirPlay Receiver port targeting / loopback URL docs out of sync")
 
 # Keep menu bar right-click items, login-shell env handling (PR #53), process-group stop cleanup (PR #51),
 # and Applications-folder gating in sync with README.md.
 app_delegate_src = open("Sources/VibeKit/AppDelegate.swift", encoding="utf-8").read()
+check("AppDelegate sets initial accessibilityLabel on status bar button",
+      'button.setAccessibilityLabel("Vibe Kit")' in app_delegate_src)
 menu_titles = [
     re.sub(r"\s*\(.*\)$", "", m.group(1)).strip()
     for m in re.finditer(r'NSMenuItem\(title:\s*"([^"]+)"', app_delegate_src)

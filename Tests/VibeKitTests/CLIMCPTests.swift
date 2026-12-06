@@ -171,6 +171,12 @@ final class CLIMCPTests: XCTestCase {
             let result = try await rpc(server, "tools/list")
             let tools = try XCTUnwrap((result["result"] as? Object)?["tools"] as? [Object])
             XCTAssertEqual(Set(tools.compactMap { $0["name"] as? String }), server.allowControl ? names.union(["stop_server", "restart_server"]) : names)
+            let byName = Dictionary(uniqueKeysWithValues: tools.compactMap { tool -> (String, String)? in
+                guard let name = tool["name"] as? String, let desc = tool["description"] as? String else { return nil }
+                return (name, desc)
+            })
+            XCTAssertTrue(byName["list_servers"]?.contains("127.0.0.1") == true)
+            XCTAssertTrue(byName["probe_server"]?.contains("127.0.0.1") == true)
         }
         for name in ["stop_server", "restart_server"] {
             let result = try await rpc(readOnly, "tools/call", params: ["name": name, "arguments": ["target": "demo"]])
