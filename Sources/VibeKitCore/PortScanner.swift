@@ -484,7 +484,7 @@ public final class PortScanner: @unchecked Sendable {
         guard env.contains(where: { $0.hasPrefix("PATH=") }) else { return nil }
         let drop: Set<String> = ["RUN_MAIN", "WERKZEUG_RUN_MAIN", "WERKZEUG_SERVER_FD", "NODE_CHANNEL_FD",
                                  "NODE_UNIQUE_ID", "TERM_SESSION_ID", "ITERM_SESSION_ID", "SHLVL", "_",
-                                 "VIBEKIT_MANAGED"]
+                                 "VIBEKIT_MANAGED", "VIBEKIT_LAUNCH"]
         return env.filter { entry in
             guard let eq = entry.firstIndex(of: "=") else { return false }
             return !drop.contains(String(entry[..<eq]))

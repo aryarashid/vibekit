@@ -702,7 +702,12 @@ extension CLIMCPTests {
         if mode == "slow":
             time.sleep(60)
         if mode in ("fork", "fork-wait"):
+            launcher = os.getpid()
             child = os.fork()
+            if not child and mode == "fork":
+                # Like `memcached -d`: the launcher is gone before its child serves.
+                while os.getppid() == launcher:
+                    time.sleep(0.01)
             if child:
                 open(os.path.join(os.path.dirname(sys.argv[2]), "child.pid"), "w").write(str(child))
                 if mode == "fork-wait":
@@ -881,6 +886,37 @@ extension CLIMCPTests {
             // The panel finds a server's log by the same id.
             XCTAssertNotNil(try ManagedRegistry(directory: dir.appendingPathComponent("support")).load()[server.id], forkMode)
         }
+    }
+}
+
+extension CLIMCPTests {
+    /// Port and start time are not proof that a listener is the restarted server: another program can take one of
+    /// its ports in the same moment. Only a listener that inherited this launch's token gets the restart's log.
+    func testOnlyListenersCarryingTheLaunchTokenAreAdopted() throws {
+        let started = Date()
+        let token = "VIBEKIT_LAUNCH=\(UUID().uuidString)"
+        func listener(environment: [String: String]) throws -> Process {
+            let process = Process()
+            process.executableURL = URL(fileURLWithPath: "/usr/bin/python3")
+            process.arguments = ["-c", "import socket,sys; s=socket.socket(); s.bind(('127.0.0.1',0)); s.listen(1); sys.stdin.read()"]
+            process.environment = environment
+            process.standardInput = Pipe()
+            try process.run()
+            addTeardownBlock { process.terminate() }
+            return process
+        }
+        let ours = try listener(environment: ["PATH": "/usr/bin:/bin", "VIBEKIT_LAUNCH": String(token.dropFirst("VIBEKIT_LAUNCH=".count))])
+        let unrelated = try listener(environment: ["PATH": "/usr/bin:/bin", "VIBEKIT_LAUNCH": UUID().uuidString])
+        let bare = try listener(environment: ["PATH": "/usr/bin:/bin"])
+        var found: [pid_t] = []
+        for _ in 0..<100 {
+            let listening = [ours, unrelated, bare].allSatisfy { !LibProc.listeningSockets($0.processIdentifier).isEmpty }
+            if listening { found = HeadlessLaunch.listeners(carrying: token, startedAtOrAfter: started, except: 0).map(\.pid); break }
+            Thread.sleep(forTimeInterval: 0.05)
+        }
+        XCTAssertEqual(found, [ours.processIdentifier])
+        // One that started before the launcher is not its child, whatever its environment says.
+        XCTAssertEqual(HeadlessLaunch.listeners(carrying: token, startedAtOrAfter: Date(), except: 0).map(\.pid), [])
     }
 }
 
