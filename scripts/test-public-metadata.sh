@@ -521,6 +521,10 @@ if build_site.returncode == 0:
             self.imgs = []
             self.metas = []
             self.links = []
+            self.pres = []
+            self.mains = []
+            self.prohibited_aria = []
+            self.shortcut_lists = []
             self.title = ""
             self.in_title = False
 
@@ -550,6 +554,14 @@ if build_site.returncode == 0:
                 self.metas.append(d)
             if tag == "link":
                 self.links.append(d)
+            if tag == "pre":
+                self.pres.append(d)
+            if tag == "main":
+                self.mains.append(d)
+            if tag in ("div", "span") and "aria-label" in d and not d.get("role"):
+                self.prohibited_aria.append((tag, d))
+            if tag == "ul" and "shortcut-strip" in d.get("class", "").split():
+                self.shortcut_lists.append(d)
 
         def handle_endtag(self, tag):
             if tag == "title":
@@ -676,9 +688,39 @@ if build_site.returncode == 0:
           "https://github.com/aryarashid/vibekit#privacy" in site_llms
           and "https://github.com/aryarashid/vibekit/issues" in site_llms)
 
-    # CSS accessibility: hide whole mobile nav landmark (not only .nav-links) and keep CTA contrast >= 4.5:1 (WCAG AA).
-    check("site/styles.css hides .site-nav landmark on narrow viewports",
-          bool(re.search(r"@media\s*\(max-width:\s*680px\)\s*\{\s*\.site-nav\s*\{\s*display:\s*none;", site_css)))
+    # CSS & HTML accessibility: hide whole mobile nav landmark before it wraps/overflows, keep header wrappable
+    # at 200% text scaling, clear sticky scroll-padding when header is static, ensure scrollable <pre> blocks and
+    # <main> skip target are keyboard-focusable, disallow prohibited aria-label on generic div/span, and keep CTA
+    # contrast >= 4.5:1 (WCAG AA).
+    site_css_live = re.sub(r"/\*.*?\*/", "", site_css, flags=re.S)
+    nav_hide_match = re.search(r"@media\s*\(max-width:\s*(\d+)px\)\s*\{\s*\.site-nav\s*\{\s*display:\s*none;", site_css_live)
+    check("site/styles.css hides .site-nav landmark on narrow viewports (>= 740px)",
+          bool(nav_hide_match) and int(nav_hide_match.group(1)) >= 740,
+          f"found {nav_hide_match.group(1) if nav_hide_match else 'none'}")
+    check("site/styles.css allows .header-inner and .header-actions to wrap without horizontal overflow",
+          bool(re.search(r"\.header-inner\s*\{[^}]*flex-wrap:\s*wrap;", site_css_live, flags=re.S))
+          and bool(re.search(r"\.header-actions\s*\{[^}]*flex-wrap:\s*wrap;", site_css_live, flags=re.S)))
+    short_vp_block = re.search(r"@media\s*\(max-height:\s*480px\)\s*\{((?:[^{}]|\{[^{}]*\})*)\}", site_css_live, flags=re.S)
+    check("site/styles.css unsticks .site-header and clears scroll-padding-top on short landscape viewports",
+          bool(short_vp_block)
+          and bool(re.search(r"\.site-header\s*\{[^}]*position:\s*static;", short_vp_block.group(1), flags=re.S))
+          and bool(re.search(r"html\s*\{[^}]*scroll-padding-top:\s*0\b", short_vp_block.group(1), flags=re.S)))
+    check("site/styles.css uses a single sticky header scroll offset (scroll-padding-top without double scroll-margin-top on .section)",
+          bool(re.search(r"html\s*\{[^}]*scroll-padding-top:", site_css_live, flags=re.S))
+          and not bool(re.search(r"\.section\s*\{[^}]*scroll-margin-top:", site_css_live, flags=re.S)))
+    check("site/styles.css styles pre:focus-visible and main:focus-visible",
+          "pre:focus-visible" in site_css_live and "main:focus-visible" in site_css_live)
+    check("site/index.html makes every scrollable <pre> block keyboard-focusable (tabindex=\"0\")",
+          bool(idx_p.pres) and all(p.get("tabindex") == "0" for p in idx_p.pres),
+          str(idx_p.pres))
+    check("site/index.html <main id=\"main\"> accepts programmatic focus (tabindex=\"-1\")",
+          any(m.get("id") == "main" and m.get("tabindex") == "-1" for m in idx_p.mains),
+          str(idx_p.mains))
+    check("site/index.html shortcut-strip preserves Safari list semantics (role=\"list\")",
+          bool(idx_p.shortcut_lists) and all(u.get("role") == "list" for u in idx_p.shortcut_lists),
+          str(idx_p.shortcut_lists))
+    check("site/index.html has no prohibited aria-label on generic div/span without role",
+          not idx_p.prohibited_aria, str(idx_p.prohibited_aria))
 
     def rel_lum(hex_c):
         hex_c = hex_c.lstrip("#")
