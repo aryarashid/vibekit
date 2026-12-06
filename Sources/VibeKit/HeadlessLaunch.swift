@@ -70,7 +70,41 @@ enum HeadlessLaunch {
             let tail = ((try? ListCommand.tail(log, lines: 5)) ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
             throw CLIError("\(server.title) \(what) after restarting. Log: \(log.path)" + (tail.isEmpty ? "" : "\n" + tail))
         }
-        return record
+        // A launcher that forks its server (`mongod --fork`, `memcached -d`) exits, and the scan then names the server
+        // by the child that listens. Its output is in this log, so record the log under the child too, or `vibekit
+        // logs`, MCP and the panel cannot find it by the server's port, PID or id.
+        let launcherExited = exitStatus.code != nil
+        let children = forkedListeners(of: pid, started: started, ports: server.ports.map(\.port), launcherExited: launcherExited)
+        guard !children.isEmpty else { return record }
+        let records = children.map { ManagedProcess(pid: $0.pid, started: $0.start, log: log, owner: owner) }
+        do {
+            try registry.update { entries in
+                for child in records { entries["\(child.pid)-\(Int(child.started.timeIntervalSince1970))"] = child }
+            }
+        } catch {
+            throw CLIError("Started PID \(records[0].pid), but could not save its log path: \(log.path). \(error.localizedDescription)")
+        }
+        // The launcher is gone, so its PID names nothing to stop or read. Report the one that runs.
+        return launcherExited ? records[0] : record
+    }
+
+    /// Processes started by this restart that listen but are not `launcher`, earliest first: listeners under the
+    /// launcher while it runs, and once it has exited, processes started after it that hold one of `ports`. The port
+    /// alone is not enough: an older process on it, such as one the stop just ended, started before the launcher.
+    private static func forkedListeners(of launcher: pid_t, started: Date, ports: [UInt16],
+                                        launcherExited: Bool) -> [(pid: pid_t, start: Date)] {
+        // An exited launcher's PID could already belong to someone else, so its tree is read only while it runs.
+        var pids = launcherExited ? [] : Set(PortScanner.processTree(of: launcher).filter { !LibProc.listeningSockets($0).isEmpty })
+        if launcherExited {
+            let own = getpid()
+            for candidate in LibProc.userPids() where candidate != own
+                && LibProc.listeningSockets(candidate).contains(where: { ports.contains($0.port) }) {
+                pids.insert(candidate)
+            }
+        }
+        pids.remove(launcher)
+        return pids.compactMap { pid in LibProc.startDate(pid).flatMap { $0 >= started ? (pid, $0) : nil } }
+            .sorted { ($0.start, $0.pid) < ($1.start, $1.pid) }
     }
 
     /// Each headless restart writes a new log, and the panel prunes old ones only when it starts. Prune by the panel's
