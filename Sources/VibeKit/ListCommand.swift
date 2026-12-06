@@ -191,15 +191,32 @@ struct ListCommand {
             return matches.filter { $0.category != .other || byPID($0) }
         }
         guard !target.isEmpty else { return [] }
-        let matches = servers.filter { server in
-            [server.title, server.containerName, server.launcher, server.project?.name, server.project?.folder, server.directory]
-                .compactMap { $0 }
-                .contains { $0.localizedCaseInsensitiveContains(target) }
+        func match(_ server: Server) -> NameMatch {
+            nameMatch(target, names: [server.title, server.containerName, server.project?.name],
+                      paths: [server.project?.folder, server.directory], partOnly: [server.launcher])
         }
+        var matches = servers.filter { match($0) != .none }
         // A project name names its server, not a language server or MCP server an editor or agent runs in the same
         // folder, which `--list` hides. A hidden listener is still named by its own name when nothing listed matches.
-        guard matches.contains(where: { $0.category != .other }) else { return matches }
-        return matches.filter { $0.category != .other }
+        if matches.contains(where: { $0.category != .other }) { matches = matches.filter { $0.category != .other } }
+        // `web` names the server called web, not also `web-admin`, which only contains it.
+        let full = matches.filter { match($0) == .full }
+        return full.isEmpty ? matches : full
+    }
+
+    /// How a name target matches: `full` when it is a whole name or folder (case aside), such as `web` or `/tmp/web`
+    /// for a server in `/tmp/web`, `part` when it is only inside one, such as `web` in `web-admin`.
+    enum NameMatch { case none, part, full }
+
+    /// `paths` match in full by the whole path or their last folder. `partOnly` fields, such as the launcher, are not
+    /// the server's own name, so they only ever match in part.
+    static func nameMatch(_ target: String, names: [String?], paths: [String?], partOnly: [String?] = []) -> NameMatch {
+        func same(_ value: String) -> Bool { value.localizedCaseInsensitiveCompare(target) == .orderedSame }
+        let names = names.compactMap { $0 }, paths = paths.compactMap { $0 }
+        if names.contains(where: same) || paths.contains(where: { same($0) || same(($0 as NSString).lastPathComponent) }) {
+            return .full
+        }
+        return (names + paths + partOnly.compactMap { $0 }).contains { $0.localizedCaseInsensitiveContains(target) } ? .part : .none
     }
 
     static func resolve(_ target: String, servers: [Server]) throws -> Server {
@@ -223,13 +240,16 @@ struct ListCommand {
             }
         }
         let recents = try RecentServer.loadList(from: support.appendingPathComponent("recents.json"))
+        // Logs of servers the target names in full, as `matching` prefers for running ones.
+        var fullNames = Set<URL>()
         let matches = recents.filter { entry in
-            guard entry.log != nil else { return false }
+            guard let log = entry.log else { return false }
             // Never return an unrelated stopped server's output just because its old port was reused.
             if let server = live.first { return server.launch?.signature == entry.id }
             if let number = Int(target) { return entry.port == number }
-            return [entry.title, entry.projectFolder, entry.launch.directory].compactMap { $0 }
-                .contains { $0.localizedCaseInsensitiveContains(target) }
+            let match = Self.nameMatch(target, names: [entry.title], paths: [entry.projectFolder, entry.launch.directory])
+            if match == .full { fullNames.insert(log) }
+            return match != .none
         }
         var candidates: [URL: LogCandidate] = [:]
         for entry in matches {
@@ -245,7 +265,9 @@ struct ListCommand {
                 if let number = Int(target) {
                     matches = number == entry.pid || owner?.ports.contains { $0 == number } == true
                 } else {
-                    matches = [owner?.title, owner?.directory].compactMap { $0 }.contains { $0.localizedCaseInsensitiveContains(target) }
+                    let match = Self.nameMatch(target, names: [owner?.title], paths: [owner?.directory])
+                    if match == .full { fullNames.insert(entry.log) }
+                    matches = match != .none
                 }
                 if matches {
                     candidates[entry.log] = LogCandidate(label: "\(owner?.title ?? "Server") (PID \(entry.pid))",
@@ -253,6 +275,8 @@ struct ListCommand {
                 }
             }
         }
+        // `logs api` reads the api server's log, not also api-gateway's, whose name only contains it.
+        if !fullNames.isEmpty { candidates = candidates.filter { fullNames.contains($0.key) } }
         // Earlier runs of one server, such as a restart that was stopped and a later one that crashed, all match its port
         // and title. They are one server, so read its newest log. Different servers stay the user's choice.
         func modified(_ url: URL) -> Date { (try? url.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate ?? .distantPast }

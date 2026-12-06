@@ -46,7 +46,9 @@ final class CLIMCPTests: XCTestCase {
         let both = [first, second]
         for target in ["41", "42", "40"] { XCTAssertEqual(try ListCommand.resolve(target, servers: both), first) }
         XCTAssertEqual(try ListCommand.resolve("two", servers: both), second)
-        for target in ["project", "5000", "5001"] {
+        // `project` names the first in full, so a part that both names contain is the ambiguous name.
+        XCTAssertEqual(try ListCommand.resolve("project", servers: both), first)
+        for target in ["proj", "5000", "5001"] {
             XCTAssertThrowsError(try ListCommand.resolve(target, servers: both)) {
                 XCTAssertEqual(($0 as? CLIError)?.code, 2)
                 XCTAssertTrue($0.localizedDescription.contains("PID 40"))
@@ -1123,6 +1125,85 @@ extension CLIMCPTests {
         let service = ListCommand(support: dir, logs: dir, scan: { _, _ in [helper] })
         let output = try await service.run(.logs("shop", tail: 1), format: .text)
         XCTAssertEqual(output.text, "KeyError: 'SECRET_KEY'\n")
+    }
+
+    /// With `web` and `web-admin` both running, `vibekit stop web`, `restart web` and `logs web` exited 2 as
+    /// ambiguous, because `web` is part of `web-admin`'s name and folder. Only the port or PID could name `web`. A name
+    /// given in full now picks that server, and a part of one still matches when nothing is named in full.
+    func testAFullNameWinsOverServersWhoseNamesContainIt() async throws {
+        let dir = try temporaryDirectory()
+        let web = server("web", pid: 40, port: 5173), admin = server("web-admin", pid: 60, port: 5183)
+        for target in ["web", "WEB", "/tmp/web"] {
+            XCTAssertEqual(try ListCommand.resolve(target, servers: [admin, web]), web, target)
+        }
+        XCTAssertEqual(try ListCommand.resolve("admin", servers: [web, admin]), admin)
+        XCTAssertEqual(try ListCommand.resolve("web-admin", servers: [web, admin]), admin)
+        XCTAssertThrowsError(try ListCommand.resolve("we", servers: [web, admin])) { XCTAssertEqual(($0 as? CLIError)?.code, 2) }
+        // Two servers named in full, such as two checkouts of one repository, stay the user's choice.
+        XCTAssertThrowsError(try ListCommand.resolve("web", servers: [web, admin, server("web", pid: 80, port: 5193)])) {
+            XCTAssertEqual(($0 as? CLIError)?.code, 2)
+        }
+        // A listed server still comes before a hidden listener, even one whose folder carries the name in full.
+        let helper = languageServer(folder: "/tmp/shop"), shopAdmin = server("shop-admin", pid: 100, port: 3000)
+        XCTAssertEqual(try ListCommand.resolve("shop", servers: [helper, shopAdmin]), shopAdmin)
+
+        // The same goes for live logs, over the CLI and MCP.
+        let webLog = dir.appendingPathComponent("web.log"), adminLog = dir.appendingPathComponent("admin.log")
+        try Data("web ready\n".utf8).write(to: webLog)
+        try Data("admin ready\n".utf8).write(to: adminLog)
+        try ManagedRegistry(directory: dir).update {
+            $0[web.id] = ManagedProcess(pid: web.rootPid, started: web.startDate, log: webLog)
+            $0[admin.id] = ManagedProcess(pid: admin.rootPid, started: admin.startDate, log: adminLog)
+        }
+        let live = ListCommand(support: dir, logs: dir, scan: { _, _ in [admin, web] })
+        let output = try await live.run(.logs("web", tail: 1), format: .text)
+        XCTAssertEqual(output.text, "web ready\n")
+        let mcp = MCPServer(allowControl: true) { try await live.run($0, format: .mcp) }
+        let reply = try await rpc(mcp, "tools/call", params: ["name": "read_server_logs", "arguments": ["target": "web", "tail_lines": 1]])
+        XCTAssertEqual(try content(reply), "web ready\n")
+    }
+
+    /// The same for stopped servers: their logs in Recently Stopped and in headless restarts' registry entries.
+    func testLogsOfAStoppedServerNamedInFullIgnoreOthersContainingItsName() async throws {
+        let dir = try temporaryDirectory(), now = Date()
+        func log(_ name: String, _ text: String) throws -> URL {
+            let url = dir.appendingPathComponent(name)
+            try Data(text.utf8).write(to: url)
+            return url
+        }
+        func recent(_ title: String, port: UInt16, log: URL) -> RecentServer {
+            RecentServer(title: title, frameworkName: "Vite", frameworkColor: nil, port: port, branch: "main",
+                         launch: LaunchSpec(executable: "/bin/node", arguments: ["node", "vite", "--port", "\(port)"],
+                                            directory: "/tmp/\(title)", viaShell: false, environment: nil),
+                         stoppedAt: now, log: log, projectFolder: "/tmp/\(title)")
+        }
+        let stopped = [recent("api-gateway", port: 8080, log: try log("gateway.log", "gateway stopped\n")),
+                       recent("api", port: 8000, log: try log("api.log", "api stopped\n"))]
+        try JSONEncoder().encode(stopped).write(to: dir.appendingPathComponent("recents.json"))
+        let offline = ListCommand(support: dir, logs: dir, scan: { _, _ in [] })
+        let fromRecents = try await offline.run(.logs("api", tail: 1), format: .text)
+        XCTAssertEqual(fromRecents.text, "api stopped\n")
+        let partial = try await offline.run(.logs("gate", tail: 1), format: .text)
+        XCTAssertEqual(partial.text, "gateway stopped\n")
+
+        // Headless restarts that ended while the panel was closed.
+        let headless = try temporaryDirectory()
+        let crashed = try log("worker-crash.log", "worker crashed\n"), admin = try log("worker-admin.log", "admin crashed\n")
+        try ManagedRegistry(directory: headless).update {
+            $0["21-1"] = ManagedProcess(pid: 21, started: now, log: admin,
+                                        owner: .init(title: "worker-admin", ports: [9001], directory: "/tmp/worker-admin"))
+            $0["22-1"] = ManagedProcess(pid: 22, started: now, log: crashed,
+                                        owner: .init(title: "worker", ports: [9000], directory: "/tmp/worker"))
+        }
+        let closed = ListCommand(support: headless, logs: headless, scan: { _, _ in [] })
+        let fromRegistry = try await closed.run(.logs("worker", tail: 1), format: .text)
+        XCTAssertEqual(fromRegistry.text, "worker crashed\n")
+        do {
+            _ = try await closed.run(.logs("work", tail: 1), format: .text)
+            XCTFail("A part of two names is still ambiguous")
+        } catch {
+            XCTAssertEqual((error as? CLIError)?.code, 2)
+        }
     }
 
     private final class Calls: @unchecked Sendable {
