@@ -82,6 +82,88 @@ struct CLIInstaller {
         return try? install()
     }
 
+    #if DEBUG
+    static let currentIsDebugBuild = true
+    #else
+    static let currentIsDebugBuild = false
+    #endif
+
+    /// False when a release build runs straight from a disk image or Gatekeeper's translocated folder, because a
+    /// symlink pointing there breaks as soon as the disk image is ejected or the app moves.
+    static func canInstall(bundlePath: String = Bundle.main.bundlePath, isDebugBuild: Bool = currentIsDebugBuild) -> Bool {
+        isDebugBuild || Settings.isInstalled(at: bundlePath)
+    }
+
+    /// Whether `directory` appears on `PATH` in `environment` (normalizing `~`, trailing slashes, and symlinks).
+    static func isDirectoryInPath(_ directory: URL, environment: [String], home: String = NSHomeDirectory()) -> Bool {
+        guard let pathEntry = environment.first(where: { $0.hasPrefix("PATH=") }) else { return false }
+        let normalizedHome = URL(fileURLWithPath: home).standardizedFileURL.path
+        let rawTarget = directory.standardizedFileURL.path
+        let resolvedTarget = directory.standardizedFileURL.resolvingSymlinksInPath().path
+        return pathEntry.dropFirst(5).split(separator: ":").contains { raw in
+            let entry = String(raw).trimmingCharacters(in: .whitespaces)
+            guard !entry.isEmpty else { return false }
+            let expanded: String
+            if entry == "~" {
+                expanded = normalizedHome
+            } else if entry.hasPrefix("~/") {
+                expanded = normalizedHome + String(entry.dropFirst())
+            } else {
+                expanded = entry
+            }
+            guard expanded.hasPrefix("/") else { return false }
+            let url = URL(fileURLWithPath: expanded).standardizedFileURL
+            return url.path == rawTarget || url.resolvingSymlinksInPath().path == resolvedTarget
+        }
+    }
+
+    /// One-line terminal command that adds `directory` to the user's login shell `PATH`.
+    static func pathSetupCommand(for directory: URL,
+                                 shell: String? = ProcessInfo.processInfo.environment["SHELL"],
+                                 home: String = NSHomeDirectory()) -> String {
+        let normalizedHome = URL(fileURLWithPath: home).standardizedFileURL.path
+        let normalizedDir = directory.standardizedFileURL.path
+        func escapeDoubleQuoted(_ value: String) -> String {
+            value
+                .replacingOccurrences(of: "\\", with: "\\\\")
+                .replacingOccurrences(of: "\"", with: "\\\"")
+                .replacingOccurrences(of: "$", with: "\\$")
+                .replacingOccurrences(of: "`", with: "\\`")
+        }
+        let pathValue: String
+        if normalizedDir == normalizedHome {
+            pathValue = "$HOME"
+        } else if normalizedDir.hasPrefix(normalizedHome + "/") {
+            let suffix = String(normalizedDir.dropFirst(normalizedHome.count + 1))
+            pathValue = "$HOME/\(escapeDoubleQuoted(suffix))"
+        } else {
+            pathValue = escapeDoubleQuoted(normalizedDir)
+        }
+        let name = shell.map { ($0 as NSString).lastPathComponent.lowercased() } ?? "zsh"
+        if name == "fish" {
+            let fishValue: String
+            if normalizedDir == normalizedHome {
+                fishValue = "$HOME"
+            } else if normalizedDir.hasPrefix(normalizedHome + "/") {
+                let suffix = String(normalizedDir.dropFirst(normalizedHome.count + 1))
+                    .replacingOccurrences(of: "\\", with: "\\\\")
+                    .replacingOccurrences(of: "\"", with: "\\\"")
+                    .replacingOccurrences(of: "$", with: "\\$")
+                fishValue = "$HOME/\(suffix)"
+            } else {
+                fishValue = normalizedDir
+                    .replacingOccurrences(of: "\\", with: "\\\\")
+                    .replacingOccurrences(of: "\"", with: "\\\"")
+                    .replacingOccurrences(of: "$", with: "\\$")
+            }
+            return "fish_add_path \"\(fishValue)\""
+        }
+        let line = "export PATH=\"\(pathValue):$PATH\""
+        let singleQuoted = line.replacingOccurrences(of: "'", with: "'\\''")
+        let rcFile = name == "bash" ? "~/.bash_profile" : "~/.zshrc"
+        return "echo '\(singleQuoted)' >> \(rcFile)"
+    }
+
     private func removeLink() throws {
         guard unlink(link.path) == 0 || errno == ENOENT else { throw POSIXError(.init(rawValue: errno) ?? .EIO) }
     }

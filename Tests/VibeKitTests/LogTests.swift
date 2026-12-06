@@ -129,7 +129,9 @@ final class LogTests: XCTestCase {
         text.layoutManager?.ensureLayout(for: container)
         var edits = 0
         let observer = NotificationCenter.default.addObserver(
-            forName: NSTextStorage.didProcessEditingNotification, object: storage, queue: nil) { _ in edits += 1 }
+            forName: NSTextStorage.didProcessEditingNotification, object: storage, queue: nil) { _ in
+                MainActor.assumeIsolated { edits += 1 }
+            }
         defer { NotificationCenter.default.removeObserver(observer) }
         for _ in 0..<3 {
             LogTextView.show(ANSI.render(log), in: scroll)

@@ -18,7 +18,7 @@ It is a free, open source (MIT) native Swift app. It runs on your Mac and sends 
 
 Requires macOS 14 or later. The signed, notarized download supports Apple silicon and Intel.
 
-1. Open `Vibe-Kit.dmg` and drag **Vibe Kit** into **Applications** (running from Applications enables automatic updates, lid-sleep setup, and launch at login).
+1. Open `Vibe-Kit.dmg` and drag **Vibe Kit** into **Applications** (running from Applications enables automatic updates, lid-sleep setup, launch at login, and installing the `vibekit` link).
 2. Open **Vibe Kit** from Applications, then click the **V** in the menu bar or press **⌃⌥⌘V**.
 3. Type a project name or port to find a running server. Select it and press **Return** to open it. If no dev servers appear, start one as you normally would, then open the panel again. Still missing? See [Troubleshooting](#troubleshooting).
 
@@ -199,7 +199,7 @@ The server list is built from local process and port data. HTTP probes check you
 
 ## Command line & MCP
 
-Install the `vibekit` symlink from **Settings › Command line** (links `~/.local/bin/vibekit`, or `/usr/local/bin/vibekit` if writable and no user link exists). If you later move the app to Applications, Vibe Kit repairs a stale link automatically at launch, or you can click **Repair** in Settings. You can also invoke the app binary directly:
+Install the `vibekit` symlink from **Settings › Command line** (links `~/.local/bin/vibekit`, or `/usr/local/bin/vibekit` if writable and no user link exists). If the link folder is not on your shell `PATH` yet, Settings shows a one-click command to add it. If you later move the app to Applications, Vibe Kit repairs a stale link automatically at launch, or you can click **Repair** in Settings. You can also invoke the app binary directly:
 
 ```sh
 vibekit                                              # open the Vibe Kit app
@@ -284,7 +284,7 @@ Add `--allow-control` after `--mcp` only if you want the agent to stop and resta
 
 **`Could not find <binary> on PATH` when restarting or starting a stopped server.** When a server's original environment is not in memory (for example starting a server from Recently Stopped after Vibe Kit relaunched), Vibe Kit reads your interactive login shell (`$SHELL -ilc`) with a 6-second timeout. Background jobs started by an rc file do not drop the environment, so a missing binary managed by `nvm`, `fnm`, `mise`, or `asdf` usually means your shell rc file hung past 6 seconds (for example waiting on an interactive prompt or slow network call) and Vibe Kit fell back to its default `PATH` (`/opt/homebrew/bin`, `/opt/homebrew/sbin`, `/usr/local/bin`, `~/.local/bin`, `~/.bun/bin`, `~/.cargo/bin`, `~/.deno/bin`, `~/go/bin`, `~/.volta/bin`). Make sure your rc file finishes non-interactively within 6 seconds and exports your tool paths, then start the server again. A read that timed out is not kept, so the next start reads your shell again; a read that worked is kept until Vibe Kit quits.
 
-**Updates are off, or lid sleep asks to move Vibe Kit to Applications.** Opening `Vibe Kit.app` straight from the mounted `.dmg` or leaving it in Downloads (where macOS runs it from a read-only translocated path) disables automatic updates, lid-sleep helper setup, first-run launch at login, and stale `vibekit` link auto-repair. Drag **Vibe Kit** into `/Applications` (or `~/Applications`) and open it from there. Local source builds also keep updates off; **Settings › Updates** shows why.
+**Updates are off, or lid sleep asks to move Vibe Kit to Applications.** Opening `Vibe Kit.app` straight from the mounted `.dmg` or leaving it in Downloads (where macOS runs it from a read-only translocated path) disables automatic updates, lid-sleep helper setup, first-run launch at login, installing or repairing the `vibekit` command-line link, and stale link auto-repair. Drag **Vibe Kit** into `/Applications` (or `~/Applications`) and open it from there. Local source builds also keep updates off; **Settings › Updates** shows why.
 
 **`vibekit restart` or `restart_server` fails with an exit code or "exited before it opened a port."** The replacement server exited before opening a listening port (for example because of a syntax or config error). The error includes the log file path and the last 5 lines of output. Run `vibekit logs <port>` (or MCP `read_server_logs`) to inspect the full recorded log.
 

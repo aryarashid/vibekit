@@ -247,7 +247,15 @@ if keyboard_section:
 
 cli_installer_src = open("Sources/VibeKit/CLIInstaller.swift", encoding="utf-8").read()
 check("CLIInstaller supports stale symlink repair", "case " in cli_installer_src and "stale(" in cli_installer_src)
+check("CLIInstaller guards uninstalled release bundles and provides PATH setup helpers",
+      "static func canInstall(" in cli_installer_src
+      and "static func isDirectoryInPath(" in cli_installer_src
+      and "static func pathSetupCommand(" in cli_installer_src)
 check("SettingsPage exposes Repair button for stale CLI link", 'Button("Repair")' in settings_src)
+check("SettingsPage guards CLI install for uninstalled bundles and warns when CLI dir is off PATH",
+      "CLIInstaller.canInstall()" in settings_src
+      and "CLIInstaller.isDirectoryInPath(" in settings_src
+      and "CLIInstaller.pathSetupCommand(" in settings_src)
 check("README documents Settings Repair for stale vibekit link",
       "**Repair**" in readme and "Settings › Command line" in readme, "missing Repair docs in README.md")
 lid_engine_src = open("Sources/VibeKitLidCore/LidSleepEngine.swift", encoding="utf-8").read()
@@ -663,6 +671,15 @@ if build_site.returncode == 0:
               f"visible={len(idx_p.faq_questions)} schema={len(schema_qs)}")
     check("site/index.html keeps OS-aware notice hidden by default and includes polite live status region",
           'id="os-notice" hidden' in site_index and 'aria-live="polite"' in site_index)
+    copy_buttons = re.findall(r"<button\b[^>]*data-copy-text=[^>]*>", site_index)
+    check("site/index.html copy buttons define distinct data-copied-announcement messages",
+          bool(copy_buttons) and all('data-copied-announcement="' in b for b in copy_buttons)
+          and "announceStatus(" in site_index,
+          f"found {len(copy_buttons)} copy buttons")
+    pages_workflow = open(".github/workflows/pages.yml", encoding="utf-8").read()
+    check("pages.yml separates build and deploy jobs so failed deploy reruns do not upload duplicate artifacts",
+          bool(re.search(r"^\s+build:\s*$", pages_workflow, flags=re.M))
+          and bool(re.search(r"^\s+deploy:\s*\n\s+needs:\s*build\b", pages_workflow, flags=re.M)))
     if sw_schema:
         check("site/index.html JSON-LD softwareVersion matches VERSION",
               sw_schema.get("softwareVersion") == version,

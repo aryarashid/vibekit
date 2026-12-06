@@ -393,6 +393,51 @@ final class CLIMCPTests: XCTestCase {
         XCTAssertEqual(try installer.install(), .conflict(link))
     }
 
+    func testInstallerGuardsUninstalledReleaseBundles() {
+        XCTAssertTrue(CLIInstaller.canInstall(bundlePath: "/Applications/Vibe Kit.app", isDebugBuild: false))
+        XCTAssertTrue(CLIInstaller.canInstall(bundlePath: "/Users/me/Applications/Vibe Kit.app", isDebugBuild: false))
+        XCTAssertFalse(CLIInstaller.canInstall(bundlePath: "/Volumes/Vibe Kit/Vibe Kit.app", isDebugBuild: false))
+        XCTAssertFalse(CLIInstaller.canInstall(bundlePath: "/private/var/folders/x/T/AppTranslocation/1/d/Vibe Kit.app", isDebugBuild: false))
+        XCTAssertFalse(CLIInstaller.canInstall(bundlePath: "/Users/me/vibekit/.build/release", isDebugBuild: false))
+        XCTAssertTrue(CLIInstaller.canInstall(bundlePath: "/Users/me/vibekit/.build/debug", isDebugBuild: true))
+    }
+
+    func testInstallerDetectsDirectoryInShellPathAndBuildsSetupCommand() throws {
+        let dir = try temporaryDirectory()
+        let bin = dir.appendingPathComponent(".local/bin", isDirectory: true)
+        try FileManager.default.createDirectory(at: bin, withIntermediateDirectories: true)
+        let home = dir.path
+
+        XCTAssertTrue(CLIInstaller.isDirectoryInPath(bin, environment: ["PATH=/usr/bin:\(bin.path):/bin"], home: home))
+        XCTAssertTrue(CLIInstaller.isDirectoryInPath(bin, environment: ["PATH=/usr/bin:\(bin.path)/"], home: home))
+        XCTAssertTrue(CLIInstaller.isDirectoryInPath(bin, environment: ["PATH=~/.local/bin:/usr/bin"], home: home))
+        XCTAssertFalse(CLIInstaller.isDirectoryInPath(bin, environment: ["PATH=/usr/bin:/bin:/opt/homebrew/bin"], home: home))
+        XCTAssertFalse(CLIInstaller.isDirectoryInPath(URL(fileURLWithPath: "/bin"), environment: ["PATH=bin:/usr/bin"], home: home))
+        XCTAssertFalse(CLIInstaller.isDirectoryInPath(bin, environment: ["HOME=\(home)"], home: home))
+
+        XCTAssertEqual(
+            CLIInstaller.pathSetupCommand(for: bin, shell: "/bin/zsh", home: home),
+            #"echo 'export PATH="$HOME/.local/bin:$PATH"' >> ~/.zshrc"#
+        )
+        XCTAssertEqual(
+            CLIInstaller.pathSetupCommand(for: bin, shell: "/bin/bash", home: home),
+            #"echo 'export PATH="$HOME/.local/bin:$PATH"' >> ~/.bash_profile"#
+        )
+        XCTAssertEqual(
+            CLIInstaller.pathSetupCommand(for: bin, shell: "/opt/homebrew/bin/fish", home: home),
+            #"fish_add_path "$HOME/.local/bin""#
+        )
+        XCTAssertEqual(
+            CLIInstaller.pathSetupCommand(for: URL(fileURLWithPath: "/usr/local/bin"), shell: "/bin/zsh", home: home),
+            #"echo 'export PATH="/usr/local/bin:$PATH"' >> ~/.zshrc"#
+        )
+        let tricky = dir.appendingPathComponent("a'b\"c$d", isDirectory: true)
+        XCTAssertEqual(
+            CLIInstaller.pathSetupCommand(for: tricky, shell: "/bin/zsh", home: home),
+            #"echo 'export PATH="$HOME/a'\''b\"c\$d:$PATH"' >> ~/.zshrc"#
+        )
+    }
+
     func testSymlinkVersionResolvesEnclosingAppBundle() throws {
         let dir = try temporaryDirectory()
         let app = dir.appendingPathComponent("Vibe Kit.app", isDirectory: true)
