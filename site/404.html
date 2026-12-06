@@ -1,0 +1,145 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Page not found · Vibe Kit</title>
+  <meta name="description" content="This page does not exist. Go to the Vibe Kit home page to download the macOS menu bar app for local dev servers.">
+  <!-- GitHub Pages serves this file for every missing path, at any depth, so links are root-absolute
+       and search engines are asked not to index it. It has no canonical link and is not in sitemap.xml. -->
+  <meta name="robots" content="noindex">
+  <meta name="color-scheme" content="light dark">
+  <meta name="theme-color" content="#f6f6fb" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#0b0a12" media="(prefers-color-scheme: dark)">
+  <link rel="icon" type="image/svg+xml" href="/vibekit/favicon.svg">
+  <link rel="apple-touch-icon" href="/vibekit/images/icon.png" sizes="512x512">
+  <link rel="manifest" href="/vibekit/site.webmanifest">
+  <style>
+    :root {
+      --bg: #f6f6fb;
+      --surface: #ffffff;
+      --ink: #12111a;
+      --muted: #4b4a5e;
+      --accent: #5b3ce6;
+      --accent-hover: #492cc9;
+      --accent-ink: #ffffff;
+      --border: rgba(18, 17, 26, 0.16);
+      --focus: #4628c4;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #0b0a12;
+        --surface: #14131f;
+        --ink: #f4f4f8;
+        --muted: #b4b3c8;
+        --accent: #7c5cff;
+        --accent-hover: #8d71ff;
+        --accent-ink: #ffffff;
+        --border: rgba(255, 255, 255, 0.2);
+        --focus: #a78bfa;
+      }
+    }
+    * { box-sizing: border-box; }
+    html, body { margin: 0; background: var(--bg); color: var(--ink); }
+    body {
+      min-height: 100vh;
+      min-height: 100svh;
+      display: grid;
+      place-items: center;
+      padding: max(32px, env(safe-area-inset-top, 0px)) max(20px, env(safe-area-inset-right, 0px)) max(32px, env(safe-area-inset-bottom, 0px)) max(20px, env(safe-area-inset-left, 0px));
+      font: 1rem/1.55 -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      overflow-wrap: break-word;
+    }
+    main {
+      width: 100%;
+      max-width: 32rem;
+      text-align: center;
+    }
+    .mark {
+      display: block;
+      width: 48px;
+      height: 48px;
+      margin: 0 auto 20px;
+    }
+    .code {
+      display: inline-block;
+      margin-bottom: 10px;
+      font-family: "SF Mono", ui-monospace, Menlo, Monaco, Consolas, monospace;
+      font-size: 0.875rem;
+      font-weight: 600;
+      color: var(--muted);
+    }
+    h1 {
+      font-size: 1.75rem;
+      line-height: 1.2;
+      letter-spacing: -0.02em;
+      margin: 0 0 12px;
+      font-weight: 700;
+    }
+    p {
+      margin: 0 0 24px;
+      color: var(--muted);
+    }
+    .links {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      justify-content: center;
+    }
+    a {
+      color: var(--ink);
+    }
+    .button {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      max-width: 100%;
+      min-height: 44px;
+      min-width: 44px;
+      padding: 10px 20px;
+      border-radius: 999px;
+      background: var(--accent);
+      color: var(--accent-ink);
+      text-decoration: none;
+      font-weight: 600;
+    }
+    .button:hover {
+      background: var(--accent-hover);
+    }
+    .plain {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-height: 44px;
+      min-width: 44px;
+      padding: 10px 14px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      text-decoration: none;
+      font-weight: 500;
+    }
+    a:focus-visible {
+      outline: 2px solid var(--focus);
+      outline-offset: 3px;
+    }
+    @media (forced-colors: active) {
+      .button, .plain { border: 1px solid ButtonText; }
+      a:focus-visible { outline-color: Highlight; }
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <img class="mark" src="/vibekit/favicon.svg" alt="" width="48" height="48" aria-hidden="true">
+    <div class="code">404</div>
+    <h1>This page does not exist</h1>
+    <p>The link may be old or mistyped. Vibe Kit is a free, open-source macOS menu bar app for finding and managing local dev servers.</p>
+    <div class="links">
+      <a class="button" href="/vibekit/">Go to the Vibe Kit home page</a>
+      <a class="plain" href="https://github.com/aryarashid/vibekit/releases/latest/download/Vibe-Kit.dmg">Download macOS (.dmg)</a>
+      <a class="plain" href="https://github.com/aryarashid/vibekit">GitHub</a>
+    </div>
+  </main>
+</body>
+</html>

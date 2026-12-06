@@ -1,0 +1,521 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Vibe Kit: Every dev server on your Mac, one click away in the menu bar</title>
+  <meta name="description" content="Find and manage local dev servers, databases, containers, and coding-agent prompts from the macOS menu bar. Native Swift, CLI and MCP server, free and open source.">
+  <meta name="color-scheme" content="light dark">
+  <meta name="theme-color" content="#f6f6fb" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#0b0a12" media="(prefers-color-scheme: dark)">
+  <link rel="canonical" href="https://aryarashid.github.io/vibekit/">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Vibe Kit">
+  <meta property="og:locale" content="en_US">
+  <meta property="og:url" content="https://aryarashid.github.io/vibekit/">
+  <meta property="og:title" content="Vibe Kit: Every dev server on your Mac, one click away in the menu bar">
+  <meta property="og:description" content="Find and manage local dev servers, databases, containers, and coding-agent prompts from the macOS menu bar. Native Swift, CLI and MCP server, free and open source.">
+  <meta property="og:image" content="https://aryarashid.github.io/vibekit/images/social-preview.png">
+  <meta property="og:image:type" content="image/png">
+  <meta property="og:image:width" content="1280">
+  <meta property="og:image:height" content="640">
+  <meta property="og:image:alt" content="Vibe Kit menu bar panel showing local dev servers, port numbers, status lights, and live CPU traces">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Vibe Kit: Every dev server on your Mac, one click away in the menu bar">
+  <meta name="twitter:description" content="Find and manage local dev servers, databases, containers, and coding-agent prompts from the macOS menu bar. Native Swift, free and open source.">
+  <meta name="twitter:image" content="https://aryarashid.github.io/vibekit/images/social-preview.png">
+  <meta name="twitter:image:alt" content="Vibe Kit menu bar panel showing local dev servers, port numbers, status lights, and live CPU traces">
+  <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@type": "SoftwareApplication",
+      "@id": "https://aryarashid.github.io/vibekit/#software",
+      "name": "Vibe Kit",
+      "url": "https://aryarashid.github.io/vibekit/",
+      "mainEntityOfPage": {
+        "@type": "WebPage",
+        "@id": "https://aryarashid.github.io/vibekit/#webpage",
+        "url": "https://aryarashid.github.io/vibekit/",
+        "isPartOf": {
+          "@id": "https://aryarashid.github.io/vibekit/#website"
+        },
+        "dateModified": "2026-12-06"
+      },
+      "description": "Find and manage your local dev servers from the macOS menu bar. Shows what is listening, which project and branch it belongs to, and lets you open, restart, or stop servers from one native Swift panel.",
+      "inLanguage": "en",
+      "author": {
+        "@type": "Person",
+        "name": "Arya Rashid",
+        "url": "https://github.com/aryarashid"
+      },
+      "publisher": {
+        "@type": "Person",
+        "name": "Arya Rashid",
+        "url": "https://github.com/aryarashid"
+      },
+      "applicationCategory": "DeveloperApplication",
+      "applicationSubCategory": "Local Dev Server Manager",
+      "softwareVersion": "1.4.9",
+      "operatingSystem": "macOS",
+      "softwareRequirements": "macOS 14 or later (Apple silicon and Intel)",
+      "permissions": "Runs locally with no analytics. Optional Accessibility access for prompt pasting and optional administrator setup for lid-sleep helper.",
+      "featureList": [
+        "Discovers local dev servers, databases, and services directly via libproc",
+        "Unpacks published Docker and OrbStack containers over the local Docker Unix socket",
+        "Names servers by git repository, branch, worktree slug, and launcher app or agent",
+        "One-click and keyboard control to open, copy URL, restart with live logs, or stop servers",
+        "Prompts tab for coding agents with context variables and local JSON storage",
+        "Command line interface and stdio MCP server with 7 tools for coding agents",
+        "Optional lid-sleep timer with low-battery cutoff"
+      ],
+      "image": "https://aryarashid.github.io/vibekit/images/social-preview.png",
+      "screenshot": "https://aryarashid.github.io/vibekit/images/hero-dark.png",
+      "downloadUrl": "https://github.com/aryarashid/vibekit/releases/latest/download/Vibe-Kit.dmg",
+      "installUrl": "https://github.com/aryarashid/vibekit/releases/latest/download/Vibe-Kit.dmg",
+      "releaseNotes": "https://github.com/aryarashid/vibekit/releases/latest",
+      "softwareHelp": {
+        "@type": "WebPage",
+        "url": "https://github.com/aryarashid/vibekit#troubleshooting"
+      },
+      "sameAs": "https://github.com/aryarashid/vibekit",
+      "license": "https://github.com/aryarashid/vibekit/blob/main/LICENSE",
+      "isAccessibleForFree": true,
+      "offers": {
+        "@type": "Offer",
+        "price": 0,
+        "priceCurrency": "USD",
+        "availability": "https://schema.org/InStock",
+        "url": "https://github.com/aryarashid/vibekit/releases/latest/download/Vibe-Kit.dmg"
+      }
+    }
+  </script>
+  <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@type": "WebSite",
+      "@id": "https://aryarashid.github.io/vibekit/#website",
+      "url": "https://aryarashid.github.io/vibekit/",
+      "name": "Vibe Kit",
+      "description": "Every dev server on your Mac, one click away in the menu bar. Native, tiny, open source.",
+      "inLanguage": "en",
+      "publisher": {
+        "@type": "Person",
+        "name": "Arya Rashid",
+        "url": "https://github.com/aryarashid"
+      },
+      "mainEntity": {
+        "@id": "https://aryarashid.github.io/vibekit/#software"
+      }
+    }
+  </script>
+  <link rel="icon" type="image/svg+xml" href="./favicon.svg">
+  <link rel="apple-touch-icon" href="./images/icon.png" sizes="512x512">
+  <link rel="manifest" href="./site.webmanifest">
+  <link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+
+  <header class="site-header">
+    <div class="wrap header-inner">
+      <a class="brand" href="./">
+        <img class="brand-mark" src="./favicon.svg" alt="" width="28" height="28" aria-hidden="true">
+        <span>Vibe Kit</span>
+      </a>
+      <nav class="site-nav" aria-label="Primary">
+        <ul class="nav-links">
+          <li><a class="nav-link" href="#features">Features</a></li>
+          <li><a class="nav-link" href="#lights">Status lights</a></li>
+          <li><a class="nav-link" href="#prompts">Prompts</a></li>
+          <li><a class="nav-link" href="#cli-mcp">CLI &amp; MCP</a></li>
+          <li><a class="nav-link" href="#install">Install</a></li>
+        </ul>
+      </nav>
+      <div class="header-actions">
+        <a class="nav-link" href="https://github.com/aryarashid/vibekit">GitHub</a>
+        <a class="btn btn-primary btn-compact" href="https://github.com/aryarashid/vibekit/releases/latest/download/Vibe-Kit.dmg">Download</a>
+      </div>
+    </div>
+  </header>
+
+  <main id="main">
+    <section class="hero" aria-labelledby="hero-title">
+      <div class="wrap hero-grid">
+        <div class="hero-copy">
+          <div class="eyebrow">
+            <span class="eyebrow-dot" aria-hidden="true"></span>
+            <span>macOS 14+ · Apple silicon &amp; Intel · Free &amp; MIT</span>
+          </div>
+          <h1 id="hero-title">Every dev server on your Mac, one click away in the menu bar.</h1>
+          <p class="hero-lead">
+            For developers juggling several projects, terminals, or coding agents. Vibe Kit shows what is listening,
+            which project and branch it belongs to, and whether it is answering, so you can open, restart, or stop it
+            from one native Swift panel.
+          </p>
+          <div class="hero-cta">
+            <a class="btn btn-primary btn-lg" href="https://github.com/aryarashid/vibekit/releases/latest/download/Vibe-Kit.dmg">
+              Download for macOS (.dmg)
+            </a>
+            <a class="btn btn-secondary btn-lg" href="https://github.com/aryarashid/vibekit">
+              View source on GitHub
+            </a>
+          </div>
+          <div class="hero-meta">
+            <span>Signed and notarized · Automatic updates</span>
+            <a class="meta-link" href="https://github.com/aryarashid/vibekit/releases/latest">Release notes</a>
+          </div>
+          <div class="shortcut-strip" aria-label="Global keyboard shortcuts">
+            <span class="shortcut-item"><kbd>⌃⌥⌘V</kbd> Open Servers</span>
+            <span class="shortcut-item"><kbd>⌃⌥⌘P</kbd> Open Prompts</span>
+            <span class="shortcut-item"><kbd>↩</kbd> Open in browser</span>
+          </div>
+        </div>
+
+        <figure class="hero-media">
+          <div class="shot-frame">
+            <picture>
+              <source media="(prefers-color-scheme: dark)" srcset="./images/hero-dark.png">
+              <img src="./images/hero-light.png" width="1400" height="1464" alt="Vibe Kit menu bar panel listing running dev servers, databases, services, port numbers, status lights, and live CPU traces">
+            </picture>
+          </div>
+          <figcaption class="shot-caption">Native menu bar panel shown with demo data. Adapts to macOS light and dark mode.</figcaption>
+        </figure>
+      </div>
+    </section>
+
+    <section class="proof-strip" aria-label="Technical highlights">
+      <div class="wrap proof-grid">
+        <div class="proof-card">
+          <div class="proof-value">libproc</div>
+          <div class="proof-label">Reads listeners straight from the kernel without shelling out to <code>lsof</code> or <code>ps</code>.</div>
+        </div>
+        <div class="proof-card">
+          <div class="proof-value">7 MCP tools</div>
+          <div class="proof-label">Built-in CLI and stdio MCP server so scripts and coding agents can inspect ports and logs.</div>
+        </div>
+        <div class="proof-card">
+          <div class="proof-value">Zero analytics</div>
+          <div class="proof-label">Runs locally on your Mac. Environment variables stay in memory only and are never written to disk.</div>
+        </div>
+        <div class="proof-card">
+          <div class="proof-value">Accessible</div>
+          <div class="proof-label">Keyboard-first navigation with VoiceOver custom actions, Reduce Motion, and Increase Contrast.</div>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="features" aria-labelledby="features-title">
+      <div class="wrap">
+        <div class="section-head">
+          <h2 id="features-title">Built for multi-project workflows</h2>
+          <p class="section-lead">
+            Open the panel, find the port in under two seconds, and act in one click or one keystroke without noticing Vibe Kit in Activity Monitor.
+          </p>
+        </div>
+
+        <div class="feature-grid">
+          <article class="card">
+            <span class="card-tag">Discovery</span>
+            <h3>Finds servers by port</h3>
+            <p>
+              Recognises Vite, Next.js, Astro, Django, FastAPI, Rails, Phoenix, Go, Rust, Swift, local AI servers
+              (Ollama, llama.cpp, vLLM, MLX LM, LiteLLM), workflow engines (Inngest, Temporal), databases, and services.
+            </p>
+          </article>
+
+          <article class="card">
+            <span class="card-tag">Containers</span>
+            <h3>Unpacks Docker &amp; OrbStack</h3>
+            <p>
+              Queries the local Docker Unix socket while the panel is open or on <code>--list</code> so published ports
+              show up as PostgreSQL, Redis, or the service running inside each container with its container name.
+            </p>
+          </article>
+
+          <article class="card">
+            <span class="card-tag">Context</span>
+            <h3>Project, branch &amp; launcher</h3>
+            <p>
+              Shows each server's git repository, subfolder, branch, linked worktree slug (including bare repositories),
+              and which app or coding agent started it, such as Claude Code, Ghostty, or launchd.
+            </p>
+          </article>
+
+          <article class="card">
+            <span class="card-tag">Control</span>
+            <h3>Safe restart &amp; live logs</h3>
+            <p>
+              Groups runner and watcher wrappers (<code>npm run dev</code>, <code>node --watch</code>, Python reloaders)
+              with their listener, replays the watch command in a detached session, and streams color logs in the panel.
+            </p>
+          </article>
+
+          <article class="card">
+            <span class="card-tag">Diagnostics</span>
+            <h3>Crash notices &amp; shared ports</h3>
+            <p>
+              Flags crashed servers with exit codes and a jump-to-log badge. Spots IPv4/IPv6 port conflicts (including
+              macOS AirPlay Receiver on 5000 and 7000) and generates a QR code for LAN servers.
+            </p>
+          </article>
+
+          <article class="card">
+            <span class="card-tag">MacBook</span>
+            <h3>Stay awake with lid closed</h3>
+            <p>
+              Optional 15, 30, 45, or 60 minute timer keeps builds and agents running after you shut the lid, with a 15%
+              low-battery cutoff, docked safety, and optional iPhone Personal Hotspot reconnect.
+            </p>
+          </article>
+        </div>
+
+        <figure class="showcase-figure">
+          <div class="shot-frame">
+            <picture>
+              <source media="(prefers-color-scheme: dark)" srcset="./images/details-dark.png">
+              <img src="./images/details-light.png" width="1808" height="1472" loading="lazy" alt="Expanded server details panel showing URL, project path, launch command, launcher app, and resource usage beside the Settings view">
+            </picture>
+          </div>
+          <figcaption class="shot-caption">Expanded server details with one-click editor, terminal, and log actions alongside Settings.</figcaption>
+        </figure>
+      </div>
+    </section>
+
+    <section class="section" id="lights" aria-labelledby="lights-title">
+      <div class="wrap">
+        <div class="section-head">
+          <h2 id="lights-title">What the status lights mean</h2>
+          <p class="section-lead">
+            Every row starts with one clear signal so a glance down the port column tells you what is healthy, busy,
+            starting, or broken.
+          </p>
+        </div>
+
+        <div class="lights-grid">
+          <div class="light-card">
+            <div class="light-swatch" aria-hidden="true"><span class="dot dot-green"></span></div>
+            <div>
+              <div class="light-name">Steady green</div>
+              <p class="light-desc">Up and answering HTTP requests normally.</p>
+            </div>
+          </div>
+
+          <div class="light-card">
+            <div class="light-swatch" aria-hidden="true"><span class="dot dot-ripple"></span></div>
+            <div>
+              <div class="light-name">Green with a ripple</div>
+              <p class="light-desc">Busy right now, using 10% CPU or more, such as compiling or reloading.</p>
+            </div>
+          </div>
+
+          <div class="light-card">
+            <div class="light-swatch" aria-hidden="true"><span class="dot dot-flash"></span></div>
+            <div>
+              <div class="light-name">One green flash</div>
+              <p class="light-desc">Just became ready. Reload your browser.</p>
+            </div>
+          </div>
+
+          <div class="light-card">
+            <div class="light-swatch" aria-hidden="true"><span class="dot dot-amber-breathe"></span></div>
+            <div>
+              <div class="light-name">Amber, breathing</div>
+              <p class="light-desc">Listening, but has not answered its first request yet.</p>
+            </div>
+          </div>
+
+          <div class="light-card">
+            <div class="light-swatch" aria-hidden="true"><span class="dot dot-amber"></span></div>
+            <div>
+              <div class="light-name">Steady amber</div>
+              <p class="light-desc">Listening on the port, not answering HTTP.</p>
+            </div>
+          </div>
+
+          <div class="light-card">
+            <div class="light-swatch" aria-hidden="true"><span class="dot dot-red"></span></div>
+            <div>
+              <div class="light-name">Red</div>
+              <p class="light-desc">Answering with server errors (5xx).</p>
+            </div>
+          </div>
+
+          <div class="light-card">
+            <div class="light-swatch" aria-hidden="true"><span class="dot dot-grey"></span></div>
+            <div>
+              <div class="light-name">Dim grey</div>
+              <p class="light-desc">App or system listener folded under Other Listeners.</p>
+            </div>
+          </div>
+
+          <div class="light-card">
+            <div class="light-swatch" aria-hidden="true"><span class="dot dot-ring-grey"></span></div>
+            <div>
+              <div class="light-name">Hollow grey ring</div>
+              <p class="light-desc">Stopped. Start it again with one click.</p>
+            </div>
+          </div>
+
+          <div class="light-card">
+            <div class="light-swatch" aria-hidden="true"><span class="dot dot-ring-red"></span></div>
+            <div>
+              <div class="light-name">Hollow red ring</div>
+              <p class="light-desc">Crashed, with its exit code. Click the badge to jump straight to its log.</p>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="prompts" aria-labelledby="prompts-title">
+      <div class="wrap">
+        <div class="section-head">
+          <h2 id="prompts-title">Reusable prompts for coding agents</h2>
+          <p class="section-lead">
+            Press <kbd>Tab</kbd> in the panel or <kbd>⌃⌥⌘P</kbd> from anywhere to keep the prompts you send to agents
+            one keystroke away.
+          </p>
+        </div>
+
+        <div class="prompts-layout">
+          <ul class="prompts-points">
+            <li>
+              <strong>Use in a keystroke</strong>
+              <span>Press <kbd>↩</kbd> or <kbd>⌘1</kbd> to <kbd>⌘9</kbd> to copy, or paste into the front app and restore your clipboard.</span>
+            </li>
+            <li>
+              <strong>Live context variables</strong>
+              <span>Fill <code>{{url}}</code>, <code>{{port}}</code>, <code>{{branch}}</code>, <code>{{project}}</code>, and <code>{{clipboard}}</code> from your active server.</span>
+            </li>
+            <li>
+              <strong>Best ones float up</strong>
+              <span>Pin favorites on top. The rest sort by how often and how recently you used them.</span>
+            </li>
+            <li>
+              <strong>A file you own</strong>
+              <span>Stored as readable JSON in <code>~/Library/Application Support/VibeKit/prompts.json</code> so it fits in your dotfiles.</span>
+            </li>
+          </ul>
+
+          <figure class="showcase-figure">
+            <div class="shot-frame">
+              <picture>
+                <source media="(prefers-color-scheme: dark)" srcset="./images/prompts-dark.png">
+                <img src="./images/prompts-light.png" width="1808" height="1134" loading="lazy" alt="Vibe Kit Prompts tab listing pinned and most-used prompts next to the prompt editor">
+              </picture>
+            </div>
+            <figcaption class="shot-caption">Pinned and most-used prompts beside the inline editor with context variable hints.</figcaption>
+          </figure>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="cli-mcp" aria-labelledby="cli-mcp-title">
+      <div class="wrap">
+        <div class="section-head">
+          <h2 id="cli-mcp-title">Command line &amp; MCP server</h2>
+          <p class="section-lead">
+            The app binary doubles as the <code>vibekit</code> CLI and a stdio MCP server, so your terminal scripts and
+            coding agents see the same servers and logs you do.
+          </p>
+        </div>
+
+        <div class="two-col">
+          <article class="code-card">
+            <h3>Command line</h3>
+            <p>Install the <code>vibekit</code> symlink from Settings › Command line, or call the app binary directly.</p>
+            <pre><code>vibekit --list --json       <span class="code-comment"># servers, repo, branch</span>
+vibekit port 3000           <span class="code-comment"># exit 0 free, 1 taken</span>
+vibekit port --next 3000    <span class="code-comment"># next free port</span>
+vibekit restart 3000        <span class="code-comment"># restart + log capture</span>
+vibekit logs 3000 --tail 50 <span class="code-comment"># recent clean logs</span>
+vibekit prompt review       <span class="code-comment"># expand saved prompt</span></code></pre>
+          </article>
+
+          <article class="code-card">
+            <h3>MCP server for coding agents</h3>
+            <p>Connect Claude Code, Codex, Cursor, or any stdio MCP client. Add <code>--allow-control</code> to enable stopping and restarting servers.</p>
+            <pre><code>claude mcp add vibekit -- \
+  "/Applications/Vibe Kit.app/Contents/MacOS/VibeKit" \
+  --mcp
+
+codex mcp add vibekit -- \
+  "/Applications/Vibe Kit.app/Contents/MacOS/VibeKit" \
+  --mcp</code></pre>
+            <ul class="tool-pills" aria-label="Available MCP tools">
+              <li>list_servers</li>
+              <li>check_port</li>
+              <li>probe_server</li>
+              <li>read_server_logs</li>
+              <li>list_prompts</li>
+              <li>stop_server</li>
+              <li>restart_server</li>
+            </ul>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="install" aria-labelledby="install-title">
+      <div class="wrap">
+        <div class="section-head">
+          <h2 id="install-title">Install in seconds</h2>
+          <p class="section-lead">Requires macOS 14 or later. Signed and notarized for Apple silicon and Intel.</p>
+        </div>
+
+        <div class="install-box">
+          <div>
+            <h3>Download the app</h3>
+            <ol class="install-steps">
+              <li>Open <code>Vibe-Kit.dmg</code> and drag <strong>Vibe Kit</strong> into <strong>Applications</strong> (enables automatic updates, lid-sleep setup, and launch at login).</li>
+              <li>Open <strong>Vibe Kit</strong> from Applications, then click the <strong>V</strong> in the menu bar or press <kbd>⌃⌥⌘V</kbd>.</li>
+              <li>Type a project name or port to filter, then press <kbd>↩</kbd> to open it in your browser.</li>
+            </ol>
+            <div class="hero-cta">
+              <a class="btn btn-primary btn-lg" href="https://github.com/aryarashid/vibekit/releases/latest/download/Vibe-Kit.dmg">
+                Download Vibe-Kit.dmg
+              </a>
+              <a class="btn btn-secondary btn-lg" href="https://github.com/aryarashid/vibekit#troubleshooting">
+                Read troubleshooting
+              </a>
+            </div>
+          </div>
+
+          <div class="install-source">
+            <div>
+              <h3>Or build from source</h3>
+              <p>Requires macOS 14 or later and Swift 6 (Xcode 16+ or Command Line Tools). Source builds never check for updates.</p>
+            </div>
+            <pre><code>git clone \
+  https://github.com/aryarashid/vibekit.git
+cd vibekit
+./scripts/install.sh</code></pre>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="wrap">
+      <div class="footer-top">
+        <a class="brand" href="./">
+          <img class="brand-mark" src="./favicon.svg" alt="" width="28" height="28" aria-hidden="true">
+          <span>Vibe Kit</span>
+        </a>
+        <ul class="footer-links">
+          <li><a href="https://github.com/aryarashid/vibekit/releases/latest/download/Vibe-Kit.dmg">Download DMG</a></li>
+          <li><a href="https://github.com/aryarashid/vibekit">GitHub</a></li>
+          <li><a href="https://github.com/aryarashid/vibekit/releases/latest">Releases</a></li>
+          <li><a href="https://github.com/aryarashid/vibekit#troubleshooting">Troubleshooting</a></li>
+          <li><a href="https://github.com/aryarashid/vibekit/blob/main/LICENSE">MIT License</a></li>
+          <li><a href="./llms.txt">llms.txt</a></li>
+        </ul>
+      </div>
+      <p class="footer-note">
+        Free and open source under the MIT License. Native Swift app for macOS 14 or later. Runs locally and sends no analytics.
+      </p>
+    </div>
+  </footer>
+</body>
+</html>
