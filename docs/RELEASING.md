@@ -12,7 +12,7 @@ The README download link uses GitHub’s latest-release asset URL. Keep the DMG 
 
 ## Shipping a version
 
-Bump `VERSION` (for example `1.3.0` to `1.4.0`) in a PR and merge it. The **Release** workflow then:
+Bump `VERSION` (for example `1.3.0` to `1.4.0`) and update the matching version in `site/index.html` and `site/llms.txt` (enforced by CI) in a PR and merge it. The **Release** workflow then:
 
 1. checks that `v1.4.0` has no release yet and that the secrets are set up,
 2. runs the tests,

@@ -9,7 +9,8 @@ tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
 
 python3 - "$tmp" <<'EOF'
-import glob, os, plistlib, re, struct, subprocess, sys, urllib.parse
+import glob, json, os, plistlib, re, struct, subprocess, sys, urllib.parse, xml.etree.ElementTree as ET
+from html.parser import HTMLParser
 
 tmp = sys.argv[1]
 fails = 0
@@ -525,6 +526,222 @@ check("release page rejects a malformed version", bad.returncode != 0)
 workflow = open(".github/workflows/release.yml").read()
 check("release workflow publishes the release page body", "--notes-file build/release-page.md" in workflow)
 check("update window still gets the plain notes", "RELEASE_NOTES_FILE: build/release-notes.md" in workflow)
+
+# Static GitHub Pages site: build output, SEO/OG/JSON-LD, VERSION parity, links, onboarding, and WCAG contrast.
+site_out = os.path.join(tmp, "site")
+build_site = subprocess.run(["./scripts/build-site.sh", site_out], capture_output=True, text=True)
+check("build-site.sh succeeds", build_site.returncode == 0, build_site.stderr.strip())
+site_origin = "https://aryarashid.github.io/vibekit/"
+check("README links to the public landing site", site_origin in readme, f"missing {site_origin} in README.md")
+
+if build_site.returncode == 0:
+    site_index = open(os.path.join(site_out, "index.html"), encoding="utf-8").read()
+    site_404 = open(os.path.join(site_out, "404.html"), encoding="utf-8").read()
+    site_css = open(os.path.join(site_out, "styles.css"), encoding="utf-8").read()
+    site_robots = open(os.path.join(site_out, "robots.txt"), encoding="utf-8").read()
+    site_sitemap = open(os.path.join(site_out, "sitemap.xml"), encoding="utf-8").read()
+    site_manifest_raw = open(os.path.join(site_out, "site.webmanifest"), encoding="utf-8").read()
+    site_llms = open(os.path.join(site_out, "llms.txt"), encoding="utf-8").read()
+
+    for name, text in (("site/index.html", site_index), ("site/404.html", site_404), ("site/llms.txt", site_llms)):
+        check(f"{name} has no em dashes", "\u2014" not in text, f"found em dash in {name}")
+
+    class SiteHTMLParser(HTMLParser):
+        def __init__(self):
+            super().__init__()
+            self.headings = []
+            self.cur_h = None
+            self.ids = set()
+            self.dup_ids = []
+            self.hrefs = []
+            self.srcs = []
+            self.imgs = []
+            self.metas = []
+            self.links = []
+            self.title = ""
+            self.in_title = False
+
+        def handle_starttag(self, tag, attrs):
+            d = dict(attrs)
+            if "id" in d:
+                if d["id"] in self.ids:
+                    self.dup_ids.append(d["id"])
+                self.ids.add(d["id"])
+            if tag in ("h1", "h2", "h3", "h4", "h5", "h6"):
+                self.cur_h = int(tag[1])
+                self.headings.append(self.cur_h)
+            if tag == "title":
+                self.in_title = True
+            if tag == "a" and "href" in d:
+                self.hrefs.append(d["href"])
+            if "src" in d:
+                self.srcs.append(d["src"])
+            if "srcset" in d:
+                for part in d["srcset"].split(","):
+                    url = part.strip().split(" ")[0]
+                    if url:
+                        self.srcs.append(url)
+            if tag == "img":
+                self.imgs.append(d)
+            if tag == "meta":
+                self.metas.append(d)
+            if tag == "link":
+                self.links.append(d)
+
+        def handle_endtag(self, tag):
+            if tag == "title":
+                self.in_title = False
+
+        def handle_data(self, data):
+            if self.in_title:
+                self.title += data
+
+    idx_p = SiteHTMLParser()
+    idx_p.feed(site_index)
+    check("site/index.html has non-empty <title>", bool(idx_p.title.strip()))
+    check("site/index.html has no duplicate IDs", not idx_p.dup_ids, str(idx_p.dup_ids))
+    check("site/index.html has a single H1", idx_p.headings.count(1) == 1, str(idx_p.headings))
+    idx_skips = [(a, b) for a, b in zip(idx_p.headings, idx_p.headings[1:]) if b > a + 1]
+    check("site/index.html heading hierarchy does not skip levels", not idx_skips, str(idx_skips))
+
+    meta_by_name = {m.get("name"): m.get("content", "") for m in idx_p.metas if m.get("name")}
+    meta_by_prop = {m.get("property"): m.get("content", "") for m in idx_p.metas if m.get("property")}
+    check("site/index.html has meta description", len(meta_by_name.get("description", "").strip()) >= 50)
+    check("site/index.html has mobile viewport", "width=device-width" in meta_by_name.get("viewport", ""))
+    canonical_links = [l.get("href") for l in idx_p.links if l.get("rel") == "canonical"]
+    check("site/index.html canonical matches GitHub Pages URL", canonical_links == [site_origin], str(canonical_links))
+    for prop in ("og:type", "og:url", "og:title", "og:description", "og:image", "og:image:alt"):
+        check(f"site/index.html defines {prop}", bool(meta_by_prop.get(prop, "").strip()))
+    for name in ("twitter:card", "twitter:title", "twitter:description", "twitter:image", "twitter:image:alt"):
+        check(f"site/index.html defines {name}", bool(meta_by_name.get(name, "").strip()))
+    for img_key, val in (("og:image", meta_by_prop.get("og:image", "")), ("twitter:image", meta_by_name.get("twitter:image", ""))):
+        rel = val[len(site_origin):] if val.startswith(site_origin) else ""
+        check(f"site/index.html {img_key} points to built asset", bool(rel) and os.path.exists(os.path.join(site_out, rel)), val)
+
+    icon_types = {(l.get("rel"), l.get("type", ""), l.get("href", "")) for l in idx_p.links}
+    check("site/index.html has SVG and PNG favicons + apple-touch-icon",
+          any(r == "icon" and t == "image/svg+xml" for r, t, _ in icon_types)
+          and any(r == "icon" and t == "image/png" for r, t, _ in icon_types)
+          and any(r == "apple-touch-icon" for r, _, _ in icon_types),
+          str(icon_types))
+
+    # Local assets and anchors in site/index.html
+    for link_el in idx_p.links:
+        href = link_el.get("href", "")
+        if href.startswith("./"):
+            check(f"site/index.html link {href} exists in built site", os.path.exists(os.path.join(site_out, href[2:])))
+    for src in idx_p.srcs:
+        if src.startswith("./"):
+            check(f"site/index.html asset {src} exists in built site", os.path.exists(os.path.join(site_out, src[2:])))
+    for href in idx_p.hrefs:
+        if href.startswith("#"):
+            check(f"site/index.html anchor {href} exists", href[1:] in idx_p.ids)
+        elif href.startswith("./") and href != "./":
+            check(f"site/index.html local href {href} exists in built site", os.path.exists(os.path.join(site_out, href[2:])))
+
+    for img in idx_p.imgs:
+        decorative = img.get("aria-hidden") == "true" and img.get("alt") == ""
+        check(f"site/index.html img {img.get('src')} has alt text or is decorative",
+              decorative or bool(img.get("alt", "").strip()), str(img))
+
+    # JSON-LD SoftwareApplication and WebSite schemas + VERSION parity
+    ld_blocks = re.findall(r'<script type="application/ld\+json">(.*?)</script>', site_index, flags=re.S)
+    check("site/index.html embeds JSON-LD blocks", len(ld_blocks) >= 2, f"found {len(ld_blocks)}")
+    sw_schema = None
+    ws_schema = None
+    for idx_i, blk in enumerate(ld_blocks, 1):
+        try:
+            obj = json.loads(blk)
+            check(f"site/index.html JSON-LD block {idx_i} is valid JSON", True)
+            if obj.get("@type") == "SoftwareApplication":
+                sw_schema = obj
+            elif obj.get("@type") == "WebSite":
+                ws_schema = obj
+        except json.JSONDecodeError as exc:
+            check(f"site/index.html JSON-LD block {idx_i} is valid JSON", False, str(exc))
+    check("site/index.html defines SoftwareApplication and WebSite JSON-LD", bool(sw_schema and ws_schema))
+    if sw_schema:
+        check("site/index.html JSON-LD softwareVersion matches VERSION",
+              sw_schema.get("softwareVersion") == version,
+              f"JSON-LD={sw_schema.get('softwareVersion')} VERSION={version}")
+        check(f"site/index.html JSON-LD softwareRequirements mentions macOS {min_os_major}",
+              f"macOS {min_os_major}" in str(sw_schema.get("softwareRequirements", "")),
+              str(sw_schema.get("softwareRequirements")))
+        if dmg_match:
+            expected_dmg_url = f"https://github.com/aryarashid/vibekit/releases/latest/download/{dmg_match.group(1)}"
+            check("site/index.html JSON-LD downloadUrl uses latest DMG",
+                  sw_schema.get("downloadUrl") == expected_dmg_url and sw_schema.get("installUrl") == expected_dmg_url,
+                  str(sw_schema.get("downloadUrl")))
+            check("site/index.html CTAs link to latest DMG", expected_dmg_url in site_index)
+
+    check("site/index.html displays current VERSION in download copy",
+          f"v{version}" in site_index and f"Vibe Kit {version}" in site_index,
+          f"expected v{version} and 'Vibe Kit {version}' in site/index.html")
+    check("site/index.html links Privacy, Support/Issues, Troubleshooting, and CLI & MCP docs",
+          "https://github.com/aryarashid/vibekit#privacy" in site_index
+          and "https://github.com/aryarashid/vibekit/issues" in site_index
+          and "https://github.com/aryarashid/vibekit#troubleshooting" in site_index
+          and "https://github.com/aryarashid/vibekit#command-line--mcp" in site_index)
+    for src_name, src_text in (("site/index.html", site_index), ("site/llms.txt", site_llms)):
+        for anchor in sorted(set(re.findall(r"github\.com/aryarashid/vibekit#([\w-]+)", src_text))):
+            check(f"{src_name} GitHub anchor #{anchor} exists in README", anchor in anchors, "no heading makes this anchor")
+
+    # 404.html checks
+    check("site/404.html asks search engines not to index it", '<meta name="robots" content="noindex">' in site_404)
+    check("site/404.html has no canonical link", 'rel="canonical"' not in site_404)
+    check("site/404.html has SVG and PNG favicons", 'favicon.svg' in site_404 and 'type="image/png"' in site_404)
+
+    # robots.txt, sitemap.xml, site.webmanifest, llms.txt checks
+    check("site/robots.txt points to sitemap.xml", f"Sitemap: {site_origin}sitemap.xml" in site_robots)
+    try:
+        sm_root = ET.fromstring(site_sitemap)
+        locs = [el.text.strip() for el in sm_root.iter() if el.tag.endswith("loc") and el.text]
+        check("site/sitemap.xml is valid XML listing the canonical URL", site_origin in locs, str(locs))
+    except ET.ParseError as exc:
+        check("site/sitemap.xml is valid XML", False, str(exc))
+    try:
+        manifest = json.loads(site_manifest_raw)
+        check("site/site.webmanifest is valid JSON", True)
+        for icon in manifest.get("icons", []):
+            isrc = icon.get("src", "")
+            if isrc.startswith("./"):
+                check(f"site/site.webmanifest icon {isrc} exists", os.path.exists(os.path.join(site_out, isrc[2:])))
+    except json.JSONDecodeError as exc:
+        check("site/site.webmanifest is valid JSON", False, str(exc))
+    check("site/llms.txt matches current VERSION", f"Latest version: {version}" in site_llms)
+    check("site/llms.txt links Privacy and Support/Issues",
+          "https://github.com/aryarashid/vibekit#privacy" in site_llms
+          and "https://github.com/aryarashid/vibekit/issues" in site_llms)
+
+    # CSS accessibility: hide whole mobile nav landmark (not only .nav-links) and keep CTA contrast >= 4.5:1 (WCAG AA).
+    check("site/styles.css hides .site-nav landmark on narrow viewports",
+          bool(re.search(r"@media\s*\(max-width:\s*680px\)\s*\{\s*\.site-nav\s*\{\s*display:\s*none;", site_css)))
+
+    def rel_lum(hex_c):
+        hex_c = hex_c.lstrip("#")
+        rgb = [int(hex_c[i:i+2], 16) / 255.0 for i in (0, 2, 4)]
+        lin = [c / 12.92 if c <= 0.03928 else ((c + 0.055) / 1.055) ** 2.4 for c in rgb]
+        return 0.2126 * lin[0] + 0.7152 * lin[1] + 0.0722 * lin[2]
+
+    def contrast_ratio(c1, c2):
+        l1, l2 = rel_lum(c1), rel_lum(c2)
+        return (max(l1, l2) + 0.05) / (min(l1, l2) + 0.05)
+
+    for css_name, css_text in (("site/styles.css", site_css), ("site/404.html", site_404)):
+        dark_match = re.search(r"@media\s*\(prefers-color-scheme:\s*dark\)\s*\{\s*:root\s*\{([^}]+)\}", css_text, flags=re.S)
+        light_match = re.search(r":root\s*\{([^}]+)\}", css_text, flags=re.S)
+        for mode, blk in (("light", light_match.group(1) if light_match else ""), ("dark", dark_match.group(1) if dark_match else "")):
+            ink = re.search(r"--accent-ink:\s*(#[0-9a-fA-F]{6})", blk)
+            acc = re.search(r"--accent:\s*(#[0-9a-fA-F]{6})", blk)
+            hov = re.search(r"--accent-hover:\s*(#[0-9a-fA-F]{6})", blk)
+            if ink and acc and hov:
+                r_base = contrast_ratio(ink.group(1), acc.group(1))
+                r_hov = contrast_ratio(ink.group(1), hov.group(1))
+                check(f"{css_name} {mode} primary CTA contrast >= 4.5:1",
+                      r_base >= 4.5 and r_hov >= 4.5,
+                      f"base={r_base:.2f}:1 hover={r_hov:.2f}:1")
+            else:
+                check(f"{css_name} {mode} defines --accent, --accent-hover, --accent-ink", False, "missing custom property")
 
 if fails:
     print(f"{fails} failed")
