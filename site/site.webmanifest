@@ -1,0 +1,22 @@
+{
+  "name": "Vibe Kit",
+  "short_name": "Vibe Kit",
+  "description": "Every dev server on your Mac, one click away in the menu bar. Native, tiny, open source.",
+  "start_url": "/vibekit/",
+  "scope": "/vibekit/",
+  "display": "standalone",
+  "background_color": "#0b0a12",
+  "theme_color": "#0b0a12",
+  "icons": [
+    {
+      "src": "./images/icon.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    },
+    {
+      "src": "./favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml"
+    }
+  ]
+}

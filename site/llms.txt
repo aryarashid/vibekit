@@ -1,0 +1,63 @@
+# Vibe Kit
+
+> Find and manage your local dev servers from the macOS menu bar. Native Swift, tiny, free, and open source (MIT).
+
+- Website: https://aryarashid.github.io/vibekit/
+- GitHub repository: https://github.com/aryarashid/vibekit
+- Latest macOS download (DMG, signed and notarized, Apple silicon and Intel): https://github.com/aryarashid/vibekit/releases/latest/download/Vibe-Kit.dmg
+- Latest release notes: https://github.com/aryarashid/vibekit/releases/latest
+- License: MIT (https://github.com/aryarashid/vibekit/blob/main/LICENSE)
+
+## Requirements
+
+- macOS 14 or later (Apple silicon and Intel)
+- Runs locally on your Mac with no telemetry or analytics
+- Automatic updates via Sparkle when installed in `/Applications` or `~/Applications` (can be disabled in Settings)
+
+## What Vibe Kit Does
+
+- **Dev server discovery:** Reads local listeners directly from the kernel via `libproc` (no shelling out to `lsof` or `ps`). Recognises Vite, Next.js, Astro, Django, FastAPI, Rails, Phoenix, Go, Rust, Swift, local AI servers (Ollama, llama.cpp, vLLM, MLX LM, LiteLLM), workflow engines (Inngest, Temporal), databases (PostgreSQL, Redis, MySQL, MongoDB, MinIO), and services (Docker, OrbStack, Mailpit, RabbitMQ, ngrok, Cloudflare Tunnel).
+- **Docker and OrbStack containers:** Queries the local Docker Unix socket (`DOCKER_HOST`, `~/.orbstack/run/docker.sock`, `/var/run/docker.sock`, `~/.docker/run/docker.sock`) to display published container ports as the service running inside each container.
+- **Project, branch, and worktree naming:** Shows git repository, subfolder, branch, linked worktree slug (including bare repositories), and the launcher app or coding agent (such as Claude Code, Ghostty, or launchd).
+- **One-click and keyboard control:** Open in browser, copy URL or database connection URL, restart in a detached session with live color logs, stop or force quit, stop all dev servers, open folder in editor or terminal, and view LAN QR codes.
+- **Crash notices and shared port warnings:** Surfaces crashed servers with exit codes and logs, and flags IPv4/IPv6 port conflicts (including macOS AirPlay Receiver on ports 5000 and 7000) with explicit `127.0.0.1` or `[::1]` URLs.
+- **Prompts tab (`⌃⌥⌘P`):** Stores reusable prompts for coding agents in `~/Library/Application Support/VibeKit/prompts.json` with `{{url}}`, `{{port}}`, `{{branch}}`, `{{project}}`, and `{{clipboard}}` variables, pinning, and optional paste-into-front-app.
+- **Lid-sleep timer:** Optional 15, 30, 45, or 60 minute timer to keep a MacBook awake after closing the lid, with a 15% low-battery cutoff and optional iPhone Personal Hotspot reconnect.
+- **Accessibility:** Full keyboard navigation (`⌃⌥⌘V` / `⌃⌥⌘P`), VoiceOver custom actions and announcements, Reduce Motion support, and macOS Increase Contrast support.
+
+## Command Line (`vibekit`)
+
+Install the symlink from **Settings › Command line**, or invoke `/Applications/Vibe Kit.app/Contents/MacOS/VibeKit` directly:
+
+- `vibekit --list [--all] [--cpu] [--json]`
+- `vibekit port <N> [--json]` (exit 0 free, exit 1 taken)
+- `vibekit port --next <N> [--json]`
+- `vibekit stop <target> [--json]`
+- `vibekit restart <target> [--json]`
+- `vibekit logs <target> [--tail N]`
+- `vibekit prompt [query] [--json]`
+- `vibekit --toggle [servers|prompts] [--query <text>]`
+- `vibekit --mcp [--allow-control]`
+
+## MCP Server
+
+Register the binary as a stdio MCP server for Claude Code, Codex, Cursor, or other MCP clients:
+
+- `claude mcp add vibekit -- "/Applications/Vibe Kit.app/Contents/MacOS/VibeKit" --mcp`
+- `codex mcp add vibekit -- "/Applications/Vibe Kit.app/Contents/MacOS/VibeKit" --mcp`
+
+Tools:
+- `list_servers` (`include_other`, `include_cpu`)
+- `check_port` (`port`, `next_free`)
+- `probe_server` (`port`, `host`)
+- `read_server_logs` (`target`, `tail_lines`)
+- `list_prompts` (`query`)
+- `stop_server` (requires `--allow-control`)
+- `restart_server` (requires `--allow-control`)
+
+## Documentation Links
+
+- [README and Install Guide](https://github.com/aryarashid/vibekit#install-and-try-it)
+- [Troubleshooting](https://github.com/aryarashid/vibekit#troubleshooting)
+- [Command Line and MCP Reference](https://github.com/aryarashid/vibekit#command-line--mcp)
+- [Design Brief](https://github.com/aryarashid/vibekit/blob/main/docs/design/BRIEF.md)
