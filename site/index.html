@@ -139,7 +139,7 @@
     </div>
   </header>
 
-  <main id="main">
+  <main id="main" tabindex="-1">
     <section class="hero" aria-labelledby="hero-title">
       <div class="wrap hero-grid">
         <div class="hero-copy">
@@ -165,11 +165,11 @@
             <span>v1.4.9 · Signed and notarized · Automatic updates</span>
             <a class="meta-link" href="https://github.com/aryarashid/vibekit/releases/latest">Release notes</a>
           </div>
-          <div class="shortcut-strip" aria-label="Global keyboard shortcuts">
-            <span class="shortcut-item"><kbd>⌃⌥⌘V</kbd> Open Servers</span>
-            <span class="shortcut-item"><kbd>⌃⌥⌘P</kbd> Open Prompts</span>
-            <span class="shortcut-item"><kbd>↩</kbd> Open in browser</span>
-          </div>
+          <ul class="shortcut-strip" role="list" aria-label="Global keyboard shortcuts">
+            <li class="shortcut-item"><kbd>⌃⌥⌘V</kbd> Open Servers</li>
+            <li class="shortcut-item"><kbd>⌃⌥⌘P</kbd> Open Prompts</li>
+            <li class="shortcut-item"><kbd>↩</kbd> Open in browser</li>
+          </ul>
         </div>
 
         <figure class="hero-media">
@@ -426,7 +426,7 @@
           <article class="code-card">
             <h3>Command line</h3>
             <p>Install the <code>vibekit</code> symlink from Settings › Command line, or call the app binary directly.</p>
-            <pre><code>vibekit --list --json       <span class="code-comment"># servers, repo, branch</span>
+            <pre tabindex="0"><code>vibekit --list --json       <span class="code-comment"># servers, repo, branch</span>
 vibekit port 3000           <span class="code-comment"># exit 0 free, 1 taken</span>
 vibekit port --next 3000    <span class="code-comment"># next free port</span>
 vibekit restart 3000        <span class="code-comment"># restart + log capture</span>
@@ -437,7 +437,7 @@ vibekit prompt review       <span class="code-comment"># expand saved prompt</sp
           <article class="code-card">
             <h3>MCP server for coding agents</h3>
             <p>Connect Claude Code, Codex, Cursor, or any stdio MCP client. Add <code>--allow-control</code> to enable stopping and restarting servers.</p>
-            <pre><code>claude mcp add vibekit -- \
+            <pre tabindex="0"><code>claude mcp add vibekit -- \
   "/Applications/Vibe Kit.app/Contents/MacOS/VibeKit" \
   --mcp
 
@@ -488,7 +488,7 @@ codex mcp add vibekit -- \
               <h3>Or build from source</h3>
               <p>Requires macOS 14 or later and Swift 6 (Xcode 16+ or Command Line Tools). Source builds never check for updates.</p>
             </div>
-            <pre><code>git clone \
+            <pre tabindex="0"><code>git clone \
   https://github.com/aryarashid/vibekit.git
 cd vibekit
 ./scripts/install.sh</code></pre>
