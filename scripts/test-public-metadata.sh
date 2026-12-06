@@ -525,6 +525,9 @@ if build_site.returncode == 0:
             self.mains = []
             self.prohibited_aria = []
             self.shortcut_lists = []
+            self.faq_questions = []
+            self.in_faq_q = False
+            self.cur_faq_q = ""
             self.title = ""
             self.in_title = False
 
@@ -562,14 +565,22 @@ if build_site.returncode == 0:
                 self.prohibited_aria.append((tag, d))
             if tag == "ul" and "shortcut-strip" in d.get("class", "").split():
                 self.shortcut_lists.append(d)
+            if tag == "summary" and "faq-q" in d.get("class", "").split():
+                self.in_faq_q = True
+                self.cur_faq_q = ""
 
         def handle_endtag(self, tag):
             if tag == "title":
                 self.in_title = False
+            if tag == "summary" and self.in_faq_q:
+                self.in_faq_q = False
+                self.faq_questions.append(" ".join(self.cur_faq_q.split()))
 
         def handle_data(self, data):
             if self.in_title:
                 self.title += data
+            if self.in_faq_q:
+                self.cur_faq_q += data
 
     idx_p = SiteHTMLParser()
     idx_p.feed(site_index)
@@ -585,6 +596,8 @@ if build_site.returncode == 0:
     check("site/index.html has mobile viewport", "width=device-width" in meta_by_name.get("viewport", ""))
     canonical_links = [l.get("href") for l in idx_p.links if l.get("rel") == "canonical"]
     check("site/index.html canonical matches GitHub Pages URL", canonical_links == [site_origin], str(canonical_links))
+    llms_alt = [l for l in idx_p.links if l.get("rel") == "alternate" and l.get("type") == "text/plain" and l.get("href") == "./llms.txt"]
+    check("site/index.html exposes <link rel=\"alternate\" type=\"text/plain\" href=\"./llms.txt\">", bool(llms_alt))
     for prop in ("og:type", "og:url", "og:title", "og:description", "og:image", "og:image:alt"):
         check(f"site/index.html defines {prop}", bool(meta_by_prop.get(prop, "").strip()))
     for name in ("twitter:card", "twitter:title", "twitter:description", "twitter:image", "twitter:image:alt"):
@@ -619,11 +632,12 @@ if build_site.returncode == 0:
         check(f"site/index.html img {img.get('src')} has alt text or is decorative",
               decorative or bool(img.get("alt", "").strip()), str(img))
 
-    # JSON-LD SoftwareApplication and WebSite schemas + VERSION parity
+    # JSON-LD SoftwareApplication, WebSite, and FAQPage schemas + VERSION parity
     ld_blocks = re.findall(r'<script type="application/ld\+json">(.*?)</script>', site_index, flags=re.S)
-    check("site/index.html embeds JSON-LD blocks", len(ld_blocks) >= 2, f"found {len(ld_blocks)}")
+    check("site/index.html embeds JSON-LD blocks", len(ld_blocks) >= 3, f"found {len(ld_blocks)}")
     sw_schema = None
     ws_schema = None
+    faq_schema = None
     for idx_i, blk in enumerate(ld_blocks, 1):
         try:
             obj = json.loads(blk)
@@ -632,9 +646,23 @@ if build_site.returncode == 0:
                 sw_schema = obj
             elif obj.get("@type") == "WebSite":
                 ws_schema = obj
+            elif obj.get("@type") == "FAQPage":
+                faq_schema = obj
         except json.JSONDecodeError as exc:
             check(f"site/index.html JSON-LD block {idx_i} is valid JSON", False, str(exc))
-    check("site/index.html defines SoftwareApplication and WebSite JSON-LD", bool(sw_schema and ws_schema))
+    check("site/index.html defines SoftwareApplication, WebSite, and FAQPage JSON-LD",
+          bool(sw_schema and ws_schema and faq_schema))
+    if faq_schema:
+        schema_qs = [
+            " ".join(str(item.get("name", "")).split())
+            for item in faq_schema.get("mainEntity", [])
+            if item.get("@type") == "Question"
+        ]
+        check("site/index.html FAQPage JSON-LD matches visible FAQ questions 1:1",
+              bool(idx_p.faq_questions) and schema_qs == idx_p.faq_questions,
+              f"visible={len(idx_p.faq_questions)} schema={len(schema_qs)}")
+    check("site/index.html keeps OS-aware notice hidden by default and includes polite live status region",
+          'id="os-notice" hidden' in site_index and 'aria-live="polite"' in site_index)
     if sw_schema:
         check("site/index.html JSON-LD softwareVersion matches VERSION",
               sw_schema.get("softwareVersion") == version,
@@ -708,8 +736,8 @@ if build_site.returncode == 0:
     check("site/styles.css uses a single sticky header scroll offset (scroll-padding-top without double scroll-margin-top on .section)",
           bool(re.search(r"html\s*\{[^}]*scroll-padding-top:", site_css_live, flags=re.S))
           and not bool(re.search(r"\.section\s*\{[^}]*scroll-margin-top:", site_css_live, flags=re.S)))
-    check("site/styles.css styles pre:focus-visible and main:focus-visible",
-          "pre:focus-visible" in site_css_live and "main:focus-visible" in site_css_live)
+    check("site/styles.css styles summary:focus-visible, pre:focus-visible, and main:focus-visible",
+          "summary:focus-visible" in site_css_live and "pre:focus-visible" in site_css_live and "main:focus-visible" in site_css_live)
     check("site/index.html makes every scrollable <pre> block keyboard-focusable (tabindex=\"0\")",
           bool(idx_p.pres) and all(p.get("tabindex") == "0" for p in idx_p.pres),
           str(idx_p.pres))
