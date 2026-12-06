@@ -95,7 +95,7 @@ for name in "${REQUIRED_SECRETS[@]}"; do
 done
 if (( ${#MISSING[@]} )); then
   list="$(printf '`%s`, ' "${MISSING[@]}")"
-  message="these release secrets are not set up: ${list%, }. See docs/RELEASING.md, or run scripts/setup-release-secrets.sh."
+  message="these release secrets are not set up: ${list%, }. Run scripts/setup-release-secrets.sh."
   if (( STRICT )); then fail "Can't release Vibe Kit $VERSION: $message"; fi
   skip "Vibe Kit $VERSION would be released, but $message"
 fi

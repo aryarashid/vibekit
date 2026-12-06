@@ -1,7 +1,7 @@
 name: Release
 
 # Publishes a signed, notarized release with a Sparkle update when the VERSION file names a
-# version that has no release yet. See docs/RELEASING.md.
+# version that has no release yet.
 #
 # - Push to main: releases if VERSION was bumped. Otherwise, or if the secrets aren't set up yet,
 #   it skips with a note in the job summary and stays green.

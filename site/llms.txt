@@ -63,4 +63,3 @@ Tools:
 - [Privacy](https://github.com/aryarashid/vibekit#privacy)
 - [Command Line and MCP Reference](https://github.com/aryarashid/vibekit#command-line--mcp)
 - [Support and Issues](https://github.com/aryarashid/vibekit/issues)
-- [Design Brief](https://github.com/aryarashid/vibekit/blob/main/docs/design/BRIEF.md)
