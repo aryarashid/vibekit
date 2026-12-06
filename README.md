@@ -120,7 +120,7 @@ Agents and builds stop when a MacBook sleeps, and it sleeps the moment the lid c
 - **Low-battery cutoff.** On battery at 15% or less, it stops holding the Mac awake (sleeping at once if the lid is closed). A wake later with the lid still closed does not start the timer again.
 - **Sleeps when idle with the lid open.** While the lid is open, Vibe Kit still lets macOS sleep on its own idle timer when nothing else keeps the Mac awake.
 - **Docked stays docked.** With an external display, the Mac works with the lid closed as before, and the timer never sends it to sleep.
-- **Optional hotspot reconnect.** Turn on **Reconnect to my iPhone's hotspot** while lid-sleep stay-awake is enabled so Vibe Kit can try to reconnect through your own iPhone's Personal Hotspot if Wi-Fi is on but disconnected with no wired network and at least 2 minutes left. While on that hotspot, the panel footer shows an indicator and Settings includes a **Wi-Fi Settings** shortcut to switch back. This is off by default, can use cellular data and relies on a private macOS interface that may change.
+- **Optional hotspot reconnect.** Turn on **Reconnect to my iPhone's hotspot** while lid-sleep stay-awake is enabled so Vibe Kit can try to reconnect through your own iPhone's Personal Hotspot if Wi-Fi is on but disconnected with no wired network and at least 2 minutes left. While on that hotspot, the panel footer shows an indicator and Settings includes a **Wi-Fi Settings** shortcut to switch back. This is off by default and can use cellular data. Optional experimental feature; availability depends on macOS version.
 - **Administrator setup.** Move Vibe Kit to Applications first, then turn the setting on to install the privileged helper (asks once for an administrator password). If an app update includes a newer helper, **Settings › Lid sleep** shows **Update** while the previous helper keeps working. To uninstall the helper, switch the setting off and choose **Remove** before deleting the app.
 
 ## Updates and source builds
@@ -312,9 +312,9 @@ swift run VibeKit              # run from the terminal
 swift scripts/make-icon.swift build   # redraw the app icon (copy build/icon-512.png to assets/icon.png)
 ```
 
-`VibeKitCore` holds the scanner, classifier and process control, with no UI. `VibeKit` is the AppKit and SwiftUI app. `VibeKitLidCore` and `VibeKitLidHelper` implement the optional lid-sleep daemon. See the [design brief](docs/design/BRIEF.md) and [release guide](docs/RELEASING.md).
+`VibeKitCore` holds the scanner, classifier and process control, with no UI. `VibeKit` is the AppKit and SwiftUI app. `VibeKitLidCore` and `VibeKitLidHelper` implement the optional lid-sleep daemon.
 
-`docs/images/social-preview.png` is the card shown when someone shares a link to this repository. After you regenerate it, upload it under the repository's **Settings › General › Social preview**, because GitHub has no API for that. `scripts/test-public-metadata.sh` checks its size along with docs links, image alt text, app metadata, and CLI/MCP/Settings/prompt documentation sync.
+`docs/images/social-preview.png` is the card shown when someone shares a link to this repository. `scripts/test-public-metadata.sh` checks its size along with docs links, image alt text, app metadata, and CLI/MCP/Settings/prompt documentation sync.
 
 Issues and pull requests are welcome. If Vibe Kit does not recognise your framework, open an issue describing how you start that server. If you include CLI output, redact private paths and project names.
 

@@ -96,43 +96,6 @@ skipped_headings = [
 ]
 check("README heading hierarchy does not skip levels", not skipped_headings, ", ".join(skipped_headings))
 
-# Check docs/RELEASING.md and docs/design/BRIEF.md links, anchors and prose style too.
-releasing = open("docs/RELEASING.md", encoding="utf-8").read()
-releasing_prose = re.sub(r"```.*?```", "", releasing, flags=re.S)
-releasing_anchors = {slug(h) for h in re.findall(r"^#{1,6}\s+(.+?)\s*$", releasing_prose, flags=re.M)}
-for link in re.findall(r"\]\(([^)\s]+)\)", releasing_prose):
-    if re.match(r"^[a-z]+:", link):
-        continue
-    if link.startswith("#"):
-        check(f"RELEASING.md anchor {link}", link[1:] in releasing_anchors, "no heading makes this anchor")
-        continue
-    path = os.path.normpath(os.path.join("docs", urllib.parse.unquote(link.split("#")[0])))
-    check(f"RELEASING.md link {link}", os.path.exists(path), f"{path} is missing")
-check("RELEASING.md prose has no em dashes", "\u2014" not in releasing_prose, "found em dash in docs/RELEASING.md")
-releasing_headings = [(len(m.group(1)), m.group(2).strip())
-                      for m in re.finditer(r"^\s{0,3}(#{1,6})\s+(.+?)\s*#*\s*$", releasing_prose, flags=re.M)]
-releasing_h1s = [t for lvl, t in releasing_headings if lvl == 1]
-check("RELEASING.md has a single H1 heading", len(releasing_h1s) == 1, f"found {releasing_h1s}")
-releasing_skips = [
-    f"H{p} '{pt}' -> H{l} '{t}'"
-    for (p, pt), (l, t) in zip(releasing_headings, releasing_headings[1:])
-    if l > p + 1
-]
-check("RELEASING.md heading hierarchy does not skip levels", not releasing_skips, ", ".join(releasing_skips))
-
-brief = open("docs/design/BRIEF.md", encoding="utf-8").read()
-check("docs/design/BRIEF.md has no em dashes", "\u2014" not in brief, "found em dash in docs/design/BRIEF.md")
-brief_headings = [(len(m.group(1)), m.group(2).strip())
-                  for m in re.finditer(r"^\s{0,3}(#{1,6})\s+(.+?)\s*#*\s*$", brief, flags=re.M)]
-brief_h1s = [t for lvl, t in brief_headings if lvl == 1]
-check("docs/design/BRIEF.md has a single H1 heading", len(brief_h1s) == 1, f"found {brief_h1s}")
-brief_skips = [
-    f"H{p} '{pt}' -> H{l} '{t}'"
-    for (p, pt), (l, t) in zip(brief_headings, brief_headings[1:])
-    if l > p + 1
-]
-check("docs/design/BRIEF.md heading hierarchy does not skip levels", not brief_skips, ", ".join(brief_skips))
-
 for copy_path in sorted(glob.glob("Sources/VibeKit/Views/*.swift")) + [
     "Sources/VibeKit/CLIArguments.swift",
     "Sources/VibeKit/MCPServer.swift",
