@@ -36,6 +36,8 @@ def build(version: str, repo: str, notes: str) -> str:
         "Requires macOS 14 or later. Signed and notarized, for Apple silicon and Intel. "
         "Free and open source (MIT). Installed copies update themselves.",
         "",
+        "Or install with Homebrew: `brew install --cask rubix-labs-hq/tap/vibekit`",
+        "",
         f"[Install guide]({base}#install-and-try-it) · [All features]({base}#what-it-does) · "
         f"[Command line & MCP]({base}#command-line--mcp) · [Troubleshooting]({base}#troubleshooting)",
     ]

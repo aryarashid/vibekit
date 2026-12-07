@@ -1058,6 +1058,13 @@ pre code {
   min-width: 0;
 }
 
+.install-alt {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+}
+
 .install-source p {
   margin: 0;
   font-size: 0.875rem;

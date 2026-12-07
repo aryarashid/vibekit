@@ -161,7 +161,7 @@
           "name": "How do automatic updates and uninstalling work?",
           "acceptedAnswer": {
             "@type": "Answer",
-            "text": "Release builds installed in /Applications or ~/Applications check GitHub once a day via Sparkle and install updates on your next quit or restart. To uninstall cleanly, remove the optional lid-sleep helper and vibekit command-line link in Settings first if enabled, then quit and delete the app. Local state and prompts live in ~/Library/Application Support/VibeKit and server logs live in ~/Library/Logs/VibeKit."
+            "text": "Release builds installed in /Applications or ~/Applications check GitHub once a day via Sparkle and install updates on your next quit or restart. Homebrew installs update the same way. To uninstall cleanly, remove the optional lid-sleep helper and vibekit command-line link in Settings first if enabled, then quit and delete the app. Local state and prompts live in ~/Library/Application Support/VibeKit and server logs live in ~/Library/Logs/VibeKit."
           }
         }
       ]
@@ -246,7 +246,7 @@
           </div>
           <div class="hero-meta">
             <span>v1.4.10 · Signed and notarized · Automatic updates</span>
-            <a class="meta-link" href="#install">Install guide</a>
+            <a class="meta-link" href="#homebrew">Install with Homebrew</a>
             <a class="meta-link" href="https://github.com/aryarashid/vibekit/releases/latest">Release notes &amp; assets</a>
           </div>
           <ul class="shortcut-strip" role="list" aria-label="Global keyboard shortcuts">
@@ -581,20 +581,37 @@ vibekit prompt review       <span class="code-comment"># expand saved prompt</sp
             </div>
           </div>
 
-          <div class="install-source">
-            <div>
-              <h3>Or build from source</h3>
-              <p>Requires macOS 14 or later and Swift 6 (Xcode 16+ or Command Line Tools). Source builds never check for updates.</p>
-            </div>
-            <div class="code-block">
-              <div class="code-block-head">
-                <span class="code-block-label">Terminal</span>
-                <button type="button" class="copy-btn" hidden data-copy-text="git clone https://github.com/aryarashid/vibekit.git&#10;cd vibekit&#10;./scripts/install.sh" data-copied-announcement="Build from source commands copied." data-copied-aria-label="Copied build from source commands" aria-label="Copy build from source commands">Copy</button>
+          <div class="install-alt">
+            <div class="install-source" id="homebrew">
+              <div>
+                <h3>Or install with Homebrew</h3>
+                <p>Installs the same signed release into Applications. Vibe Kit then keeps itself up to date.</p>
               </div>
-              <pre tabindex="0"><code>git clone \
+              <div class="code-block">
+                <div class="code-block-head">
+                  <span class="code-block-label">Terminal</span>
+                  <button type="button" class="copy-btn" hidden data-copy-text="brew install --cask rubix-labs-hq/tap/vibekit" data-copied-announcement="Homebrew install command copied." data-copied-aria-label="Copied Homebrew install command" aria-label="Copy Homebrew install command">Copy</button>
+                </div>
+                <pre tabindex="0"><code>brew install --cask \
+  rubix-labs-hq/tap/vibekit</code></pre>
+              </div>
+            </div>
+
+            <div class="install-source">
+              <div>
+                <h3>Or build from source</h3>
+                <p>Requires macOS 14 or later and Swift 6 (Xcode 16+ or Command Line Tools). Source builds never check for updates.</p>
+              </div>
+              <div class="code-block">
+                <div class="code-block-head">
+                  <span class="code-block-label">Terminal</span>
+                  <button type="button" class="copy-btn" hidden data-copy-text="git clone https://github.com/aryarashid/vibekit.git&#10;cd vibekit&#10;./scripts/install.sh" data-copied-announcement="Build from source commands copied." data-copied-aria-label="Copied build from source commands" aria-label="Copy build from source commands">Copy</button>
+                </div>
+                <pre tabindex="0"><code>git clone \
   https://github.com/aryarashid/vibekit.git
 cd vibekit
 ./scripts/install.sh</code></pre>
+              </div>
             </div>
           </div>
         </div>
@@ -677,7 +694,7 @@ cd vibekit
             <div class="faq-a">
               <p>
                 Release builds installed in <code>/Applications</code> or <code>~/Applications</code> check GitHub once
-                a day via Sparkle and install updates on your next quit or restart. To uninstall cleanly, remove the
+                a day via Sparkle and install updates on your next quit or restart. Homebrew installs update the same way. To uninstall cleanly, remove the
                 optional lid-sleep helper and <code>vibekit</code> command-line link in Settings first if enabled, then
                 quit and delete the app. Local state and prompts live in
                 <code>~/Library/Application Support/VibeKit</code> and server logs live in
