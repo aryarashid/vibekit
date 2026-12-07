@@ -10,6 +10,8 @@ public final class PortScanner: @unchecked Sendable {
     private var classified: [pid_t: (start: Date, framework: Framework)] = [:]
     private var cpuSamples: [pid_t: (cpu: UInt64, wall: UInt64)] = [:]
     private let sockets = LibProc.SocketLister()
+    /// Monotonic time for the scan's sweep and young-process windows. Replaced in tests.
+    var clock: () -> UInt64 = { clock_gettime_nsec_np(CLOCK_UPTIME_RAW) }
 
     public init(classifier: Classifier = Classifier()) {
         self.classifier = classifier
@@ -21,6 +23,8 @@ public final class PortScanner: @unchecked Sendable {
         var ports: [PortBinding]
         /// Apps and tools are hidden by default, so their sockets only get rechecked on a sweep.
         var isOther = false
+        /// When its sockets last showed a listening port, 0 if never.
+        var lastListened: UInt64 = 0
     }
 
     private var known: [pid_t: Known] = [:]
@@ -31,6 +35,10 @@ public final class PortScanner: @unchecked Sendable {
     private static let youngWindow: UInt64 = 120 * NSEC_PER_SEC
     /// Older processes are only rechecked on a periodic full sweep, which is what keeps idle scans cheap.
     private static let sweepInterval: UInt64 = 30 * NSEC_PER_SEC
+    /// A server that closes its port and opens it again in the same process (Vite after a config change, `deno
+    /// --watch`) is still checked on every scan for this long, so one scan between the two does not hide it until the
+    /// next sweep.
+    private static let rebindWindow: UInt64 = 60 * NSEC_PER_SEC
 
     /// When a process already running at the first scan counts as first seen: its real start if that was within
     /// the young window, else long ago.
@@ -46,7 +54,7 @@ public final class PortScanner: @unchecked Sendable {
     ///   - usageFor: categories whose process trees get CPU and memory totals.
     ///   - fullSweep: check every process's sockets now instead of only new ones and known listeners.
     public func scan(usageFor categories: Set<ServerCategory>, fullSweep: Bool = false) -> [Server] {
-        let now = clock_gettime_nsec_np(CLOCK_UPTIME_RAW)
+        let now = clock()
         let firstScan = known.isEmpty
         let sweep = fullSweep || firstScan || now &- lastSweep >= Self.sweepInterval
         if sweep { lastSweep = now }
@@ -63,13 +71,16 @@ public final class PortScanner: @unchecked Sendable {
                 // Everything already running at launch counts as old, so the first two minutes stay cheap, except
                 // processes started just before, such as a server still compiling when Vibe Kit opens at login.
                 let firstSeen = known[pid]?.firstSeen ?? (firstScan ? Self.launchAge(pid, now: now) : now)
-                entry = Known(info: info, firstSeen: firstSeen, ports: known[pid]?.ports ?? [])
+                entry = Known(info: info, firstSeen: firstSeen, ports: known[pid]?.ports ?? [],
+                              lastListened: known[pid]?.lastListened ?? 0)
             } else {
                 continue
             }
-            if sweep || now &- entry.firstSeen < Self.youngWindow || (!entry.ports.isEmpty && !entry.isOther) {
+            let listenedLately = entry.lastListened != 0 && now &- entry.lastListened < Self.rebindWindow
+            if sweep || now &- entry.firstSeen < Self.youngWindow || (listenedLately && !entry.isOther) {
                 entry.ports = sockets.listeningSockets(pid)
                 stats.socketChecks += 1
+                if !entry.ports.isEmpty { entry.lastListened = now }
             }
             next[pid] = entry
         }
@@ -195,7 +206,8 @@ public final class PortScanner: @unchecked Sendable {
 
     struct Inspected {
         let pid: pid_t
-        let ppid: pid_t
+        /// Read again on every `inspect`: it changes to 1 when the parent exits, and the old PID can be reused.
+        var ppid: pid_t
         let start: Date
         let facts: ProcessFacts
         let environment: [String]
@@ -218,15 +230,25 @@ public final class PortScanner: @unchecked Sendable {
         var exeName: String { (facts.executable as NSString).lastPathComponent }
     }
 
-    private func inspect(_ pid: pid_t) -> Inspected? {
-        guard let start = LibProc.startDate(pid) else { return nil }
-        if let cached = cache[pid], cached.start == start { return cached }
+    func inspect(_ pid: pid_t) -> Inspected? {
+        // Start time and parent come from one read. Only what a process cannot change about itself is cached: launchd
+        // adopts it when its parent exits, and a parent PID kept from the first look would later name whatever process
+        // reuses that PID.
+        guard let live = LibProc.processInfo(pid) else { return nil }
+        let start = live.start
+        if var cached = cache[pid], cached.start == start {
+            if cached.ppid != live.ppid {
+                cached.ppid = live.ppid
+                cache[pid] = cached
+            }
+            return cached
+        }
         guard let info = LibProc.shortInfo(pid) else { return nil }
         let args = LibProc.arguments(pid)
         let executable = LibProc.executablePath(pid) ?? args?.executable ?? info.comm
         let facts = ProcessFacts(pid: pid, comm: info.comm, executable: executable,
                                  argv: args?.argv ?? [info.comm], cwd: LibProc.currentDirectory(pid))
-        let inspected = Inspected(pid: pid, ppid: info.ppid, start: start, facts: facts, environment: args?.environment ?? [])
+        let inspected = Inspected(pid: pid, ppid: live.ppid, start: start, facts: facts, environment: args?.environment ?? [])
         cache[pid] = inspected
         return inspected
     }
@@ -243,8 +265,10 @@ public final class PortScanner: @unchecked Sendable {
     /// Walks up from a listener through the wrappers that launched it (`npm run dev`, `pnpm --filter`,
     /// a Django autoreloader) and stops at a shell, terminal, agent or anything that also runs another server.
     /// Returns the chain from the topmost wrapper down to the listener.
-    private func launchChain(from listener: Inspected, table: [pid_t: LibProc.ShortInfo],
-                             children: [pid_t: [pid_t]], listeners: [pid_t: [PortBinding]]) -> [Inspected] {
+    /// `lookup` reads a process, `inspect` unless a test passes its own.
+    func launchChain(from listener: Inspected, table: [pid_t: LibProc.ShortInfo], children: [pid_t: [pid_t]],
+                     listeners: [pid_t: [PortBinding]], lookup: ((pid_t) -> Inspected?)? = nil) -> [Inspected] {
+        let inspect = lookup ?? { self.inspect($0) }
         var chain = [listener]
         var current = listener
         let listenerDir = listener.facts.cwd ?? ""
@@ -262,6 +286,9 @@ public final class PortScanner: @unchecked Sendable {
         }
 
         while current.ppid > 1, table[current.ppid] != nil, chain.count < 8, let parent = inspect(current.ppid) {
+            // A parent that started after its child is a reused PID: the real parent exited. Joining it would make Stop
+            // signal an unrelated process and leave the server running.
+            guard parent.start <= current.start else { break }
             // Something that runs several servers (turbo, concurrently) is not part of this one. Wrangler's CLI is one
             // server made of several listeners: its proxy, and a workerd for the worker and one for its internals.
             if !Self.isWranglerCLI(parent.facts.argv), runsAnotherServer(parent.pid, besides: current.pid) { break }
@@ -285,7 +312,7 @@ public final class PortScanner: @unchecked Sendable {
                 continue
             }
             // `sh -c "vite"` spawned by npm is transparent; a shell started by a person or an agent is not.
-            if isScriptShell(parent), parent.ppid > 1, let grandparent = inspect(parent.ppid),
+            if isScriptShell(parent), parent.ppid > 1, let grandparent = inspect(parent.ppid), grandparent.start <= parent.start,
                isRunner(grandparent, child: parent), !runsAnotherServer(grandparent.pid, besides: parent.pid) {
                 chain.insert(parent, at: 0)
                 current = parent
