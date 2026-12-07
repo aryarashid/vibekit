@@ -47,11 +47,27 @@ final class SingleInstanceTests: XCTestCase {
         XCTAssertEqual(SingleInstance.decide(bundlePath: translocated, holdsLock: false, others: [dmg]), .handOff(dmg))
     }
 
+    /// 1.4.11 and older hold no lock, so a new copy gets it even while an older copy runs. A copy that is done
+    /// launching is that older copy, so the new one hands off to it.
+    func testAnOlderCopyThatHoldsNoLockIsStillFound() {
+        let installed = copy(50, applications)
+        // Opening the new version from its disk image while 1.4.11 runs from Applications.
+        XCTAssertEqual(SingleInstance.decide(bundlePath: diskImage, holdsLock: true, others: [installed]), .handOff(installed))
+        // Opening a second installed copy while 1.4.11 runs.
+        XCTAssertEqual(SingleInstance.decide(bundlePath: userApplications, holdsLock: true, others: [installed]),
+                       .handOff(installed))
+        // An installed new copy still takes over from an older disk image copy first.
+        XCTAssertEqual(SingleInstance.decide(bundlePath: applications, holdsLock: true, others: [copy(51, diskImage)]),
+                       .replace([51]))
+    }
+
     /// Exiting when no other copy is alive would leave the user with no Vibe Kit, which is worse than two.
     func testItNeverExitsWithoutALiveCopyToShow() {
-        // Holding the lock means any listed copy is older or about to hand off to this one.
-        XCTAssertEqual(SingleInstance.decide(bundlePath: applications, holdsLock: true, others: [copy(40, userApplications)]), .run)
-        XCTAssertEqual(SingleInstance.decide(bundlePath: diskImage, holdsLock: true, others: [copy(40, applications)]), .run)
+        // Holding the lock, a copy still launching started at the same moment and will hand off to this one.
+        let launching = SingleInstance.Copy(pid: 40, bundlePath: userApplications, launched: false)
+        XCTAssertEqual(SingleInstance.decide(bundlePath: applications, holdsLock: true, others: [launching]), .run)
+        XCTAssertEqual(SingleInstance.decide(bundlePath: diskImage, holdsLock: true,
+                                             others: [.init(pid: 41, bundlePath: applications, launched: false)]), .run)
         // The lock is held but the holder is not visible yet.
         XCTAssertEqual(SingleInstance.decide(bundlePath: applications, holdsLock: false, others: []), .run)
         XCTAssertEqual(SingleInstance.decide(bundlePath: diskImage, holdsLock: false, others: []), .run)

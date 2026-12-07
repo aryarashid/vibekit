@@ -17,6 +17,8 @@ enum SingleInstance {
     struct Copy: Equatable, Sendable {
         let pid: pid_t
         let bundlePath: String
+        /// Done launching. A copy still deciding in `claim()` has not started its app yet.
+        var launched = true
     }
 
     enum Decision: Equatable {
@@ -36,13 +38,15 @@ enum SingleInstance {
         if Settings.isInstalled(at: bundlePath) && !temporary.isEmpty {
             if holdsLock || temporary.count == others.count { return .replace(temporary.map(\.pid)) }
         }
-        // Holding the lock means no other copy from 1.4.12 on is running. Anything listed is an older copy or one
-        // that started at the same moment and will hand off to this one. Handing off here could leave none running.
-        if holdsLock { return .run }
-        if let target = others.first(where: { Settings.isInstalled(at: $0.bundlePath) }) ?? others.first {
+        // Holding the lock means no other copy from 1.4.12 on is running, so a copy that is done launching is an older
+        // one, such as 1.4.11 still running while the new version opens from its disk image. One still launching
+        // started at the same moment and will hand off to this one, so handing off to it could leave none running.
+        let candidates = holdsLock ? others.filter(\.launched) : others
+        if let target = candidates.first(where: { Settings.isInstalled(at: $0.bundlePath) }) ?? candidates.first {
             return .handOff(target)
         }
-        // The lock is held but no copy is visible yet. Run rather than risk having no Vibe Kit at all.
+        // Nothing to show: no copy is visible yet, or the only one is still launching. Run rather than risk having no
+        // Vibe Kit at all.
         return .run
     }
 
@@ -112,7 +116,7 @@ enum SingleInstance {
             guard app.bundleIdentifier == bundleID, app.processIdentifier != me, !app.isTerminated,
                   app.activationPolicy != .prohibited, isAlive(app.processIdentifier),
                   let path = app.bundleURL?.path else { return nil }
-            return Copy(pid: app.processIdentifier, bundlePath: path)
+            return Copy(pid: app.processIdentifier, bundlePath: path, launched: app.isFinishedLaunching)
         }
     }
 
