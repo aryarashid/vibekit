@@ -194,7 +194,7 @@
       </nav>
       <div class="header-actions">
         <a class="nav-link" href="https://github.com/aryarashid/vibekit">GitHub</a>
-        <a class="btn btn-primary btn-compact" href="https://github.com/aryarashid/vibekit/releases/latest/download/Vibe-Kit.dmg">Download</a>
+        <a class="btn btn-primary btn-compact" data-download-cta href="https://github.com/aryarashid/vibekit/releases/latest/download/Vibe-Kit.dmg">Download</a>
       </div>
     </div>
   </header>
@@ -230,8 +230,23 @@
               <a class="meta-link" href="#install">Install guide</a>
             </div>
           </div>
+          <div class="download-next" id="download-next-steps" hidden>
+            <div class="download-next-head">
+              <strong class="download-next-title">Downloading Vibe-Kit.dmg: next steps</strong>
+              <button type="button" class="download-next-dismiss" id="download-next-dismiss" aria-label="Dismiss next steps">Dismiss</button>
+            </div>
+            <ol class="download-next-list">
+              <li>Open <code>Vibe-Kit.dmg</code> and drag <strong>Vibe Kit</strong> into <strong>Applications</strong> (enables automatic updates, launch at login, and the <code>vibekit</code> CLI).</li>
+              <li>Launch <strong>Vibe Kit</strong> from Applications, click <strong>Open</strong> if macOS asks once, then press <kbd>⌃⌥⌘V</kbd> or click the <strong>V</strong> in the menu bar.</li>
+            </ol>
+            <div class="download-next-links">
+              <a class="meta-link" href="#install">Full install guide</a>
+              <a class="meta-link" href="#cli-mcp">CLI &amp; MCP setup</a>
+            </div>
+          </div>
           <div class="hero-meta">
             <span>v1.4.10 · Signed and notarized · Automatic updates</span>
+            <a class="meta-link" href="#install">Install guide</a>
             <a class="meta-link" href="https://github.com/aryarashid/vibekit/releases/latest">Release notes &amp; assets</a>
           </div>
           <ul class="shortcut-strip" role="list" aria-label="Global keyboard shortcuts">
@@ -720,6 +735,9 @@ cd vibekit
       }
 
       var statusEl = document.getElementById("copy-status");
+      var downloadNext = document.getElementById("download-next-steps");
+      var downloadNextDismiss = document.getElementById("download-next-dismiss");
+      var downloadCtas = document.querySelectorAll("[data-download-cta]");
       var copyButtons = document.querySelectorAll("[data-copy-text]");
       var canCopy = Boolean(navigator.clipboard && navigator.clipboard.writeText) || (typeof document.queryCommandSupported === "function" && document.queryCommandSupported("copy"));
 
@@ -763,6 +781,20 @@ cd vibekit
           statusFrame = requestAnimationFrame(commit);
         } else {
           statusFrame = setTimeout(commit, 0);
+        }
+      }
+
+      if (downloadNext) {
+        downloadCtas.forEach(function (cta) {
+          cta.addEventListener("click", function () {
+            downloadNext.hidden = false;
+            announceStatus("Download started. Drag Vibe Kit into Applications, then open it.");
+          });
+        });
+        if (downloadNextDismiss) {
+          downloadNextDismiss.addEventListener("click", function () {
+            downloadNext.hidden = true;
+          });
         }
       }
 

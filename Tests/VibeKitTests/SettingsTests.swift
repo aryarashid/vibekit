@@ -13,6 +13,44 @@ final class SettingsTests: XCTestCase {
         XCTAssertFalse(Settings.isInstalled(at: "/Users/me/vibekit/.build/debug"))
     }
 
+    @MainActor
+    func testTemporaryLocationAndFirstRunPanelOpenPolicy() {
+        XCTAssertFalse(Settings.isRunningFromTemporaryLocation(bundlePath: "/Applications/Vibe Kit.app"))
+        XCTAssertFalse(Settings.isRunningFromTemporaryLocation(bundlePath: "/Users/me/Applications/Vibe Kit.app"))
+        XCTAssertFalse(Settings.isRunningFromTemporaryLocation(bundlePath: "/Users/me/vibekit/.build/debug"))
+        XCTAssertTrue(Settings.isRunningFromTemporaryLocation(bundlePath: "/Volumes/Vibe Kit/Vibe Kit.app"))
+        XCTAssertTrue(Settings.isRunningFromTemporaryLocation(bundlePath: "/private/var/folders/x/T/AppTranslocation/0A1B/d/Vibe Kit.app"))
+
+        // Brand-new user running from DMG opens every time and shows the move-to-Applications banner
+        // without consuming the installed first-run flag.
+        let suite = "VibeKitTests.firstrun.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suite)!
+        defer { defaults.removePersistentDomain(forName: suite) }
+
+        let dmg = Settings(defaults: defaults, bundlePath: "/Volumes/Vibe Kit/Vibe Kit.app")
+        XCTAssertTrue(dmg.isRunningFromTemporaryLocation)
+        XCTAssertTrue(dmg.showsInstallLocationNotice)
+        XCTAssertTrue(dmg.consumeFirstRunPanelOpen())
+        XCTAssertTrue(dmg.consumeFirstRunPanelOpen())
+        dmg.dismissedInstallLocationNotice = true
+        XCTAssertFalse(dmg.showsInstallLocationNotice)
+
+        // After dragging to Applications, the first installed launch opens once, then stays quiet.
+        let installed = Settings(defaults: defaults, bundlePath: "/Applications/Vibe Kit.app")
+        XCTAssertFalse(installed.isRunningFromTemporaryLocation)
+        XCTAssertFalse(installed.showsInstallLocationNotice)
+        XCTAssertTrue(installed.consumeFirstRunPanelOpen())
+        XCTAssertFalse(installed.consumeFirstRunPanelOpen())
+
+        // Existing users who already ran an installed version (didOfferLaunchAtLogin == true) stay quiet.
+        let existingSuite = "VibeKitTests.existing.\(UUID().uuidString)"
+        let existingDefaults = UserDefaults(suiteName: existingSuite)!
+        defer { existingDefaults.removePersistentDomain(forName: existingSuite) }
+        existingDefaults.set(true, forKey: "didOfferLaunchAtLogin")
+        let existing = Settings(defaults: existingDefaults, bundlePath: "/Applications/Vibe Kit.app")
+        XCTAssertFalse(existing.consumeFirstRunPanelOpen())
+    }
+
     func testLidSleepConfigOnlyAcceptsTheOfferedChoices() {
         XCTAssertEqual(LidSleep.parseMinutes("45\n"), 45)
         XCTAssertEqual(LidSleep.parseMinutes("  30 "), 30)

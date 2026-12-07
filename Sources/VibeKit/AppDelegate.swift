@@ -31,6 +31,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             self?.statusItem.button?.highlight(visible)
         }
         store.start()
+        // Decide before `enableLaunchAtLoginOnFirstRun` marks the first installed launch.
+        let openPanelOnLaunch = settings.consumeFirstRunPanelOpen()
         settings.enableLaunchAtLoginOnFirstRun()
         // A `vibekit` link made before the app was moved points at nothing. Point it here again.
         CLIInstaller().repairIfStale()
@@ -51,8 +53,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // Sparkle only runs in a signed, installed release; other builds stay quiet. See Updater.swift.
         updater.willShowUpdateUI = { [weak self] in self?.panel.close() }
         updater.start()
-        // Load SwiftUI before the first click, once launch has settled.
-        DispatchQueue.main.async { [weak self] in self?.panel.prewarm() }
+        // Open the panel on first launch (or from a disk image / Downloads) so a new user sees
+        // Vibe Kit right away even if the menu bar icon hides behind a notch; otherwise prewarm silently.
+        DispatchQueue.main.async { [weak self] in
+            guard let self else { return }
+            if openPanelOnLaunch {
+                if !self.panel.isVisible { self.panel.show(from: self.statusItem.button) }
+            } else {
+                self.panel.prewarm()
+            }
+        }
     }
 
     /// Launching Vibe Kit again from Spotlight or Finder opens the panel (helpful when the icon hides behind a notch).

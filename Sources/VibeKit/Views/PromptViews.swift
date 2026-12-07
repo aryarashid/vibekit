@@ -138,6 +138,9 @@ struct PromptListPage: View {
     @ViewBuilder
     private func content(_ list: [Prompt]) -> some View {
         VStack(spacing: 0) {
+            if !store.isDemo && store.settings.showsInstallLocationNotice {
+                InstallLocationBanner(settings: store.settings, onClose: close)
+            }
             if prompts.prompts.isEmpty {
                 emptyState
             } else if list.isEmpty {
