@@ -403,6 +403,13 @@ check("ListCommand, MCPServer, and README stay in sync on PR #58 AirPlay Receive
 app_delegate_src = open("Sources/VibeKit/AppDelegate.swift", encoding="utf-8").read()
 check("AppDelegate sets initial accessibilityLabel on status bar button",
       'button.setAccessibilityLabel("Vibe Kit")' in app_delegate_src)
+check("AppDelegate opens the panel on first run before marking launch-at-login",
+      "settings.consumeFirstRunPanelOpen()" in app_delegate_src
+      and app_delegate_src.index("settings.consumeFirstRunPanelOpen()") < app_delegate_src.index("settings.enableLaunchAtLoginOnFirstRun()"))
+check("ServerListPage and PromptListPage show InstallLocationBanner when running from a temporary folder",
+      "InstallLocationBanner(settings: store.settings, onClose: close)" in panel_root_src
+      and "InstallLocationBanner(settings: store.settings, onClose: close)" in prompt_views_src
+      and "struct InstallLocationBanner: View" in components_src)
 menu_titles = [
     re.sub(r"\s*\(.*\)$", "", m.group(1)).strip()
     for m in re.finditer(r'NSMenuItem\(title:\s*"([^"]+)"', app_delegate_src)
@@ -674,6 +681,11 @@ if build_site.returncode == 0:
               f"visible={len(idx_p.faq_questions)} schema={len(schema_qs)}")
     check("site/index.html keeps OS-aware notice hidden by default and includes polite live status region",
           'id="os-notice" hidden' in site_index and 'aria-live="polite"' in site_index)
+    check("site/index.html includes hidden post-download next steps wired to download CTAs",
+          'id="download-next-steps" hidden' in site_index
+          and 'id="download-next-dismiss"' in site_index
+          and 'querySelectorAll("[data-download-cta]")' in site_index
+          and "downloadNext.hidden = false;" in site_index)
     check("site/index.html copy buttons define distinct data-copied-announcement messages",
           bool(idx_p.copy_buttons) and all(bool(b.get("data-copied-announcement", "").strip()) for b in idx_p.copy_buttons)
           and "announceStatus(" in site_index,

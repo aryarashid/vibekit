@@ -162,6 +162,7 @@ private enum Item: Identifiable {
 
 struct ServerListPage: View {
     static let clearRecentsLabel = "Clear recently stopped servers"
+    static let emptyStateShortcutAccessibilityLabel = "Press Control Option Command V anytime to open"
 
     let store: ServerStore
     @Binding var tab: PanelTab
@@ -299,6 +300,9 @@ struct ServerListPage: View {
     @ViewBuilder
     private func content(_ sections: [Section], active: String?) -> some View {
         VStack(spacing: 0) {
+            if !store.isDemo && store.settings.showsInstallLocationNotice {
+                InstallLocationBanner(settings: store.settings, onClose: close)
+            }
             if !store.hasScanned {
                 HStack(spacing: 8) {
                     ProgressView().controlSize(.small)
@@ -310,7 +314,7 @@ struct ServerListPage: View {
                 noMatches
             } else {
                 if query.isEmpty && !sections.contains(where: { $0.id == ServerCategory.dev.rawValue }) {
-                    emptyState
+                    emptyState(hasOtherContent: sections.contains { !$0.items.isEmpty })
                 }
                 ForEach(sections) { section in
                     sectionView(section, active: active)
@@ -384,20 +388,42 @@ struct ServerListPage: View {
         }
     }
 
-    private var emptyState: some View {
-        VStack(spacing: 8) {
+    private func emptyState(hasOtherContent: Bool) -> some View {
+        let canUseGlobalShortcut = store.settings.hotKeyEnabled && !store.settings.takenShortcuts.contains("⌃⌥⌘V")
+        return VStack(spacing: 8) {
             VibeMark(size: 34)
                 .padding(.bottom, 4)
             Text("No dev servers running")
                 .font(.system(size: 13, weight: .semibold))
-            Text("Start one in your terminal and it appears here within a few seconds.")
+            Text("Start one in your terminal and it appears here automatically. Type a port above to check if it is free.")
                 .font(Theme.metaFont)
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
-                .frame(maxWidth: 240)
+                .frame(maxWidth: 268)
+            if !hasOtherContent {
+                HStack(spacing: 6) {
+                    PillButton(title: "Prompts", symbol: "text.bubble") { tab = .prompts }
+                        .help("Switch to saved coding-agent prompts (Tab)")
+                    PillButton(title: "CLI & Settings", symbol: "gearshape") { route = .settings }
+                        .help("Install the vibekit CLI, pick your editor and terminal, or change shortcuts")
+                }
+                .padding(.top, 4)
+            }
+            if canUseGlobalShortcut {
+                HStack(spacing: 5) {
+                    Text("Press")
+                    KeyCap("⌃⌥⌘V")
+                    Text("anytime to open")
+                }
+                .font(Theme.metaFont)
+                .foregroundStyle(Theme.readout)
+                .padding(.top, hasOtherContent ? 2 : 4)
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(Self.emptyStateShortcutAccessibilityLabel)
+            }
         }
         .frame(maxWidth: .infinity)
-        .padding(.top, 26)
+        .padding(.top, 24)
         .padding(.bottom, 18)
     }
 

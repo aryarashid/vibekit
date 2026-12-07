@@ -18,9 +18,9 @@ It is a free, open source (MIT) native Swift app. It runs on your Mac and sends 
 
 Requires macOS 14 or later. The signed, notarized download supports Apple silicon and Intel.
 
-1. Open `Vibe-Kit.dmg` and drag **Vibe Kit** into **Applications** (running from Applications enables automatic updates, lid-sleep setup, launch at login, and installing the `vibekit` link).
-2. Open **Vibe Kit** from Applications, then click the **V** in the menu bar or press **⌃⌥⌘V**.
-3. Type a project name or port to find a running server. Select it and press **Return** to open it. If no dev servers appear, start one as you normally would, then open the panel again. Still missing? See [Troubleshooting](#troubleshooting).
+1. Open `Vibe-Kit.dmg` and drag **Vibe Kit** into **Applications** (running from Applications enables automatic updates, lid-sleep setup, launch at login, and installing the `vibekit` link; opening directly from the disk image or Downloads shows an in-panel reminder to move it).
+2. Open **Vibe Kit** from Applications. The panel opens automatically on first launch; click the **V** in the menu bar or press **⌃⌥⌘V** anytime after.
+3. Type a project name or port to find a running server, or type any port number to check if it is free. Select a server and press **Return** to open it. If no dev servers appear yet, start one as you normally would and it appears automatically. Still missing? See [Troubleshooting](#troubleshooting).
 
 ### Try it from the terminal
 

@@ -9,6 +9,10 @@ enum PanelTab: String {
 @MainActor @Observable
 final class Settings {
     private let defaults: UserDefaults
+    /// Where this copy is running from, captured once (injectable for tests).
+    @ObservationIgnored let bundlePath: String
+    /// Set when the user dismisses the temporary-location banner for this launch. Not saved.
+    var dismissedInstallLocationNotice = false
 
     /// Show apps and system services that listen on a port, not only dev servers.
     var showOtherListeners: Bool { didSet { defaults.set(showOtherListeners, forKey: "showOtherListeners") } }
@@ -54,8 +58,9 @@ final class Settings {
     /// Shortcuts that are on but owned by another app, so Settings can say so. Not saved.
     var takenShortcuts: Set<String> = []
 
-    init(defaults: UserDefaults = .standard) {
+    init(defaults: UserDefaults = .standard, bundlePath: String = Bundle.main.bundlePath) {
         self.defaults = defaults
+        self.bundlePath = bundlePath
         defaults.register(defaults: [
             "showCountInMenuBar": true,
             "hotKeyEnabled": true,
@@ -207,9 +212,37 @@ final class Settings {
 
     /// Turn on launch at login the first time the app runs from where it is installed.
     func enableLaunchAtLoginOnFirstRun() {
-        guard !defaults.bool(forKey: "didOfferLaunchAtLogin"), Self.isInstalled(at: Bundle.main.bundlePath) else { return }
+        guard !defaults.bool(forKey: "didOfferLaunchAtLogin"), Self.isInstalled(at: bundlePath) else { return }
         defaults.set(true, forKey: "didOfferLaunchAtLogin")
         setLaunchAtLogin(true)
+    }
+
+    /// Whether this launch should open the panel immediately instead of starting silently in the menu bar.
+    ///
+    /// Opens once on a brand-new user's first run (so the panel is immediately visible even when the
+    /// menu bar icon hides behind a MacBook notch), and whenever an `.app` bundle opens directly from
+    /// a mounted disk image or Gatekeeper's translocated folder so the user sees the move-to-Applications
+    /// notice. Existing users (`didOfferLaunchAtLogin` already set) and login-item launches stay quiet.
+    func consumeFirstRunPanelOpen() -> Bool {
+        if isRunningFromTemporaryLocation { return true }
+        guard !defaults.bool(forKey: "didOpenPanelOnFirstRun"),
+              !defaults.bool(forKey: "didOfferLaunchAtLogin") else { return false }
+        defaults.set(true, forKey: "didOpenPanelOnFirstRun")
+        return true
+    }
+
+    /// True when the app is running as an `.app` bundle from a disk image or Gatekeeper's translocated
+    /// folder rather than an installed location such as `/Applications` or `~/Applications`.
+    var isRunningFromTemporaryLocation: Bool {
+        Self.isRunningFromTemporaryLocation(bundlePath: bundlePath)
+    }
+
+    var showsInstallLocationNotice: Bool {
+        isRunningFromTemporaryLocation && !dismissedInstallLocationNotice
+    }
+
+    nonisolated static func isRunningFromTemporaryLocation(bundlePath: String = Bundle.main.bundlePath) -> Bool {
+        bundlePath.hasSuffix(".app") && !isInstalled(at: bundlePath)
     }
 
     /// False for a copy opened straight from the disk image, or one macOS runs from a randomized

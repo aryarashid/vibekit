@@ -455,6 +455,70 @@ struct ToastLabel: View {
     }
 }
 
+/// Shown inside the panel when a release `.app` bundle was opened directly from a disk image or Downloads
+/// (AppTranslocation), where automatic updates, launch at login, lid sleep, and the CLI symlink are disabled.
+struct InstallLocationBanner: View {
+    let settings: Settings
+    let onClose: () -> Void
+    var openApplications: () -> Void = {
+        NSWorkspace.shared.open(URL(fileURLWithPath: "/Applications", isDirectory: true))
+    }
+    @Environment(\.colorSchemeContrast) private var contrast
+
+    static func detail(for bundlePath: String) -> String {
+        if bundlePath.hasPrefix("/Volumes/") {
+            return "Running from the disk image disables updates, launch at login, and the CLI."
+        }
+        return "Running from a temporary folder disables updates, launch at login, and the CLI."
+    }
+
+    var body: some View {
+        let highContrast = contrast == .increased
+        VStack(alignment: .leading, spacing: 7) {
+            HStack(alignment: .top, spacing: 7) {
+                Image(systemName: "exclamationmark.triangle.fill")
+                    .font(.system(size: 11.5))
+                    .foregroundStyle(Theme.warningChip)
+                    .padding(.top, 1)
+                    .accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Move Vibe Kit to Applications")
+                        .font(.system(size: 12, weight: .semibold))
+                        .fixedSize(horizontal: false, vertical: true)
+                    Text(Self.detail(for: settings.bundlePath))
+                        .font(Theme.metaFont)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                Spacer(minLength: 4)
+                IconButton(symbol: "xmark", help: "Dismiss for now", size: 22) {
+                    settings.dismissedInstallLocationNotice = true
+                }
+            }
+            HStack(spacing: 6) {
+                PillButton(title: "Open Applications", symbol: "folder") {
+                    openApplications()
+                    onClose()
+                }
+                .help("Open the Applications folder in Finder")
+                .accessibilityLabel("Open Applications folder in Finder")
+            }
+            .padding(.leading, 18)
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 9)
+        .background(RoundedRectangle(cornerRadius: 9, style: .continuous).fill(Color.primary.opacity(Theme.cardShade)))
+        .overlay(
+            RoundedRectangle(cornerRadius: 9, style: .continuous)
+                .strokeBorder(Theme.warningChip.opacity(highContrast ? 0.72 : 0.34), lineWidth: highContrast ? 1 : 0.75)
+                .allowsHitTesting(false)
+        )
+        .padding(.horizontal, 8)
+        .padding(.top, 8)
+        .padding(.bottom, 2)
+    }
+}
+
 /// The arrow keys move a highlight through a list while focus stays in the search field. VoiceOver follows focus,
 /// so it hears nothing about the move unless the list says where the highlight went.
 enum ListSelection {

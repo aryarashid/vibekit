@@ -239,4 +239,15 @@ final class AccessibilityTests: XCTestCase {
         XCTAssertNil(ServerDetail.detailAccessibilityLabel(prefix: nil))
         XCTAssertNil(ServerDetail.detailAccessibilityLabel(prefix: "   "))
     }
+
+    /// Temporary-location banner copy distinguishes disk images from translocated folders, and the empty-state
+    /// shortcut hint speaks the shortcut in plain English for VoiceOver.
+    func testOnboardingBannerAndEmptyStateAccessibilityCopy() {
+        XCTAssertEqual(InstallLocationBanner.detail(for: "/Volumes/Vibe Kit/Vibe Kit.app"),
+                       "Running from the disk image disables updates, launch at login, and the CLI.")
+        XCTAssertEqual(InstallLocationBanner.detail(for: "/private/var/folders/x/T/AppTranslocation/1/d/Vibe Kit.app"),
+                       "Running from a temporary folder disables updates, launch at login, and the CLI.")
+        XCTAssertEqual(ServerListPage.emptyStateShortcutAccessibilityLabel,
+                       "Press Control Option Command V anytime to open")
+    }
 }

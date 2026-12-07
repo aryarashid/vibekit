@@ -410,6 +410,79 @@ h1 {
   gap: 6px 14px;
 }
 
+.download-next {
+  margin-bottom: 18px;
+  padding: 14px 16px 10px;
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  border: 1px solid var(--accent);
+  box-shadow: var(--shadow-card);
+}
+
+.download-next[hidden] {
+  display: none;
+}
+
+.download-next-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 6px;
+}
+
+.download-next-title {
+  font-size: 0.9375rem;
+  line-height: 1.35;
+  color: var(--ink);
+}
+
+.download-next-dismiss {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  min-width: 44px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  border: 1px solid var(--border-strong);
+  background: var(--surface);
+  color: var(--ink);
+  font-family: var(--font-sans);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background-color 0.15s ease;
+}
+
+.download-next-dismiss:hover {
+  background: var(--surface-2);
+}
+
+.download-next-list {
+  margin: 0 0 6px;
+  padding-left: 20px;
+  font-size: 0.9375rem;
+  line-height: 1.5;
+  color: var(--muted);
+}
+
+.download-next-list li {
+  margin-bottom: 6px;
+}
+
+.download-next-list strong {
+  color: var(--ink);
+}
+
+.download-next-links {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 14px;
+}
+
 .hero-meta {
   display: flex;
   flex-wrap: wrap;
@@ -1151,6 +1224,8 @@ pre code {
   .code-card,
   .install-box,
   .os-notice,
+  .download-next,
+  .download-next-dismiss,
   .faq-item,
   .eyebrow,
   pre,

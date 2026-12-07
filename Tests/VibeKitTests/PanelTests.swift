@@ -567,6 +567,35 @@ final class PanelTests: XCTestCase {
         XCTAssertFalse(singleController.isVisible, "Second Escape after details collapse must close the panel")
     }
 
+    /// Opening the panel from a disk image adds the move-to-Applications banner and resizes cleanly when dismissed.
+    func testTemporaryLocationBannerResizesPanelAndDismisses() throws {
+        _ = NSApplication.shared
+        let name = "VibeKitTests.dmgbanner.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: name)!
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(name)
+        defer {
+            defaults.removePersistentDomain(forName: name)
+            try? FileManager.default.removeItem(at: directory)
+        }
+        let settings = Settings(defaults: defaults, bundlePath: "/Volumes/Vibe Kit/Vibe Kit.app")
+        let store = ServerStore(settings: settings, persistenceDirectory: directory)
+        let prompts = PromptStore(persists: false)
+        let controller = PanelController(store: store, prompts: prompts)
+        defer { controller.close() }
+
+        controller.show(from: nil, tab: .prompts)
+        pump(0.15)
+        let panel = try XCTUnwrap(NSApp.windows.compactMap { $0 as? Panel }.first { $0.isVisible })
+        let heightWithBanner = panel.frame.height
+        XCTAssertTrue(settings.showsInstallLocationNotice)
+
+        settings.dismissedInstallLocationNotice = true
+        let deadline = Date().addingTimeInterval(2)
+        while panel.frame.height >= heightWithBanner - 20 && Date() < deadline { pump(0.01) }
+        XCTAssertLessThan(panel.frame.height, heightWithBanner - 20,
+                          "Dismissing the install-location banner must shrink the panel height")
+    }
+
     private func pump(_ seconds: TimeInterval) {
         let end = Date().addingTimeInterval(seconds)
         while Date() < end { RunLoop.main.run(until: Date().addingTimeInterval(0.005)) }
