@@ -652,6 +652,35 @@ if build_site.returncode == 0:
         elif href.startswith("./") and href != "./":
             check(f"site/index.html local href {href} exists in built site", os.path.exists(os.path.join(site_out, href[2:])))
 
+    # Screenshots ship as WebP next to their PNG source. Same pixel size, and the page uses the WebP:
+    # the PNGs are 1.0 to 1.4 MB each and made mobile LCP 7 to 11 s. Regenerate a stale one with
+    # cwebp -q 90 -sharp_yuv docs/images/NAME.png -o docs/images/NAME.webp
+    def webp_size(path):
+        d = open(path, "rb").read(40)
+        if d[:4] != b"RIFF" or d[8:12] != b"WEBP":
+            return None
+        kind = d[12:16]
+        if kind == b"VP8X":
+            return (1 + int.from_bytes(d[24:27], "little"), 1 + int.from_bytes(d[27:30], "little"))
+        if kind == b"VP8 ":
+            return (struct.unpack("<H", d[26:28])[0] & 0x3FFF, struct.unpack("<H", d[28:30])[0] & 0x3FFF)
+        if kind == b"VP8L":
+            b = int.from_bytes(d[21:25], "little")
+            return ((b & 0x3FFF) + 1, ((b >> 14) & 0x3FFF) + 1)
+        return None
+    for shot in ("hero-light", "hero-dark", "details-light", "details-dark", "prompts-light", "prompts-dark"):
+        png, webp = f"docs/images/{shot}.png", f"docs/images/{shot}.webp"
+        png_size = struct.unpack(">II", open(png, "rb").read(24)[16:24]) if os.path.exists(png) else None
+        got = webp_size(webp) if os.path.exists(webp) else None
+        check(f"{webp} matches {png} pixel size", got is not None and got == png_size, f"webp={got} png={png_size}")
+        check(f"{webp} is under 300 KB", os.path.exists(webp) and os.path.getsize(webp) < 300_000,
+              f"{os.path.getsize(webp) if os.path.exists(webp) else 0} bytes")
+        check(f"site/index.html shows {shot}.webp, not the PNG",
+              f"./images/{shot}.webp" in idx_p.srcs and f"./images/{shot}.png" not in idx_p.srcs)
+    hero_imgs = [i for i in idx_p.imgs if i.get("src", "").startswith("./images/hero-")]
+    check("site/index.html hero screenshot loads with high priority and not lazily",
+          len(hero_imgs) == 1 and hero_imgs[0].get("fetchpriority") == "high" and "loading" not in hero_imgs[0], str(hero_imgs))
+
     for img in idx_p.imgs:
         decorative = img.get("aria-hidden") == "true" and img.get("alt") == ""
         check(f"site/index.html img {img.get('src')} has alt text or is decorative",
@@ -763,6 +792,9 @@ if build_site.returncode == 0:
     check("site/index.html offers the Homebrew cask with a copy button",
           f'data-copy-text="{BREW_INSTALL}"' in site_index and 'id="homebrew"' in site_index
           and 'href="#homebrew"' in site_index)
+    hero_html = site_index.split('id="hero-title"', 1)[-1].split("</section>", 1)[0]
+    check("site/index.html hero offers the Homebrew command with a copy button",
+          f'data-copy-text="{BREW_INSTALL}"' in hero_html and f">{BREW_INSTALL}</code>" in hero_html)
     check("site/llms.txt offers the Homebrew cask", BREW_INSTALL in site_llms)
     check("site/llms.txt matches current VERSION", f"Latest version: {version}" in site_llms)
     check("site/llms.txt links Privacy, Terms, and Support/Issues",

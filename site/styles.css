@@ -383,6 +383,33 @@ h1 {
   margin-bottom: 18px;
 }
 
+.hero-brew {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 34rem;
+  margin-bottom: 18px;
+  padding: 4px 4px 4px 14px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+}
+
+.hero-brew-cmd {
+  flex: 1;
+  min-width: 0;
+  font-family: var(--font-mono);
+  font-size: 0.8125rem;
+  padding: 0;
+  background: none;
+  color: var(--ink);
+}
+
+.hero-brew-cmd::before {
+  content: "$ ";
+  color: var(--muted);
+}
+
 .os-notice {
   margin-bottom: 18px;
   padding: 14px 16px;
@@ -1233,6 +1260,7 @@ pre code {
   .os-notice,
   .download-next,
   .download-next-dismiss,
+  .hero-brew,
   .faq-item,
   .eyebrow,
   pre,
