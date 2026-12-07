@@ -567,6 +567,105 @@ final class PanelTests: XCTestCase {
         XCTAssertFalse(singleController.isVisible, "Second Escape after details collapse must close the panel")
     }
 
+    /// Tab switches pages from the search field, unless macOS Keyboard Navigation is on: then it moves focus to the
+    /// next control, as everywhere else in macOS. ⌃Tab switches pages either way.
+    func testTabSwitchesPagesOnlyWithoutKeyboardNavigationAndControlTabAlwaysDoes() throws {
+        let (controller, store, name) = fixture()
+        defer { UserDefaults.standard.removePersistentDomain(forName: name) }
+        defer { controller.close() }
+
+        func open(_ tab: PanelTab) throws -> Panel {
+            controller.close()
+            pump(0.05)
+            controller.show(from: nil, tab: tab)
+            let panel = try XCTUnwrap(NSApp.windows.compactMap { $0 as? Panel }.first { $0.isVisible })
+            let deadline = Date().addingTimeInterval(3)
+            while !((panel.firstResponder as? NSTextView)?.isFieldEditor == true) && Date() < deadline { pump(0.01) }
+            XCTAssertTrue((panel.firstResponder as? NSTextView)?.isFieldEditor == true, "Search should have focus on \(tab)")
+            return panel
+        }
+        // Through NSApp, as a real key press goes, so ⌃Tab gets the key-equivalent pass that a bare window send skips.
+        func press(_ flags: NSEvent.ModifierFlags, in panel: Panel) throws {
+            NSApp.sendEvent(try XCTUnwrap(NSEvent.keyEvent(
+                with: .keyDown, location: .zero, modifierFlags: flags, timestamp: 0, windowNumber: panel.windowNumber,
+                context: nil, characters: "\t", charactersIgnoringModifiers: "\t", isARepeat: false, keyCode: 48)))
+            pump(0.15)
+        }
+
+        // Key presses go through NSApp, which needs the panel to be key. See testEditShortcutsWorkInsideThePanel.
+        let first = try open(.servers)
+        let keyDeadline = Date().addingTimeInterval(3)
+        while !first.isKeyWindow && Date() < keyDeadline { pump(0.01) }
+        if !first.isKeyWindow {
+            let message = "The panel never became the key window, so key presses cannot reach it"
+            if ProcessInfo.processInfo.environment["CI"] != nil { XCTFail(message); return }
+            throw XCTSkip(message + ". Run this test while the Mac is idle.")
+        }
+
+        // Keyboard Navigation off: Tab switches pages both ways.
+        store.fullKeyboardAccess = { false }
+        try press([], in: try open(.servers))
+        XCTAssertEqual(store.settings.lastTab, .prompts)
+        try press([], in: try open(.prompts))
+        XCTAssertEqual(store.settings.lastTab, .servers)
+
+        // Keyboard Navigation on: Tab stays a focus key and never switches pages.
+        store.fullKeyboardAccess = { true }
+        try press([], in: try open(.servers))
+        XCTAssertEqual(store.settings.lastTab, .servers, "Tab must not switch pages with Keyboard Navigation on")
+        try press([], in: try open(.prompts))
+        XCTAssertEqual(store.settings.lastTab, .prompts, "Tab must not switch pages with Keyboard Navigation on")
+
+        // ⌃Tab switches pages with Keyboard Navigation on or off.
+        for access in [true, false] {
+            store.fullKeyboardAccess = { access }
+            try press(.control, in: try open(.prompts))
+            XCTAssertEqual(store.settings.lastTab, .servers, "⌃Tab from Prompts, Keyboard Navigation \(access)")
+            try press(.control, in: try open(.servers))
+            XCTAssertEqual(store.settings.lastTab, .prompts, "⌃Tab from Servers, Keyboard Navigation \(access)")
+        }
+    }
+
+    /// With macOS Keyboard Navigation really on, Tab walks from the search field through the panel's visible buttons
+    /// and back. It used to be taken to switch pages, the hidden shortcut buttons were stops too, and after a reopen
+    /// the loop still pointed at the last opening's views. Skipped when the setting is off, since AppKit reads it for
+    /// the whole session. Run locally with System Settings › Keyboard › Keyboard navigation on.
+    func testTabWalksVisibleControlsUnderKeyboardNavigation() throws {
+        let (controller, store, name) = fixture()
+        defer { UserDefaults.standard.removePersistentDomain(forName: name) }
+        defer { controller.close() }
+        guard NSApp.isFullKeyboardAccessEnabled else {
+            throw XCTSkip("Keyboard Navigation is off in System Settings, so Tab has no focus loop to move through")
+        }
+        func inSearch(_ panel: Panel) -> Bool { (panel.firstResponder as? NSTextView)?.isFieldEditor == true }
+        // Presses until focus is back in the search field. The servers page shows 6 buttons with demo data;
+        // the 17 hidden shortcut buttons would push this past 20.
+        func loopLength(_ tab: PanelTab) throws -> Int? {
+            controller.show(from: nil, tab: tab)
+            let panel = try XCTUnwrap(NSApp.windows.compactMap { $0 as? Panel }.first { $0.isVisible })
+            let deadline = Date().addingTimeInterval(3)
+            while !inSearch(panel) && Date() < deadline { pump(0.01) }
+            let press = try XCTUnwrap(NSEvent.keyEvent(
+                with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: panel.windowNumber,
+                context: nil, characters: "\t", charactersIgnoringModifiers: "\t", isARepeat: false, keyCode: 48))
+            var left = false
+            for count in 1...30 {
+                NSApp.sendEvent(press)
+                pump(0.2)
+                if !inSearch(panel) { left = true } else if left { return count }
+            }
+            return nil
+        }
+        for (tab, label) in [(PanelTab.servers, "first open"), (.servers, "reopen"), (.prompts, "prompts")] {
+            let length = try loopLength(tab)
+            XCTAssertNotNil(length, "Tab should leave search and come back on \(label)")
+            XCTAssertLessThan(length ?? .max, 12, "Tab should stop only on visible controls on \(label)")
+            XCTAssertEqual(store.settings.lastTab, tab, "Tab must not switch pages on \(label)")
+            controller.close()
+            pump(0.1)
+        }
+    }
+
     /// Opening the panel from a disk image adds the move-to-Applications banner and resizes cleanly when dismissed.
     func testTemporaryLocationBannerResizesPanelAndDismisses() throws {
         _ = NSApplication.shared

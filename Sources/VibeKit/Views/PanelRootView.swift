@@ -69,7 +69,7 @@ struct PanelRootView: View {
         // ⌘Q quits from every page, not only the two lists.
         .background {
             Button("") { NSApp.terminate(nil) }.keyboardShortcut("q", modifiers: .command)
-                .opacity(0).frame(width: 0, height: 0).accessibilityHidden(true)
+                .opacity(0).frame(width: 0, height: 0).accessibilityHidden(true).focusable(false)
         }
         .transaction { if reduceMotion { $0.animation = nil; $0.disablesAnimations = true } }
         .onChange(of: tab) { _, tab in store.settings.lastTab = tab }
@@ -177,6 +177,9 @@ struct ServerListPage: View {
     @State private var expanded: String?
     @State private var confirmStopAll = false
     @State private var stopAllResetTask: Task<Void, Never>?
+    /// Clear wiped every recently stopped server, and their saved start commands, on one click with no undo.
+    @State private var confirmClearRecents = false
+    @State private var clearRecentsResetTask: Task<Void, Never>?
     /// Where the pointer was when the keyboard last moved the selection or changed the search. Rows that scroll,
     /// expand or filter under a still pointer must not take the selection, or a shortcut would act on a server
     /// you did not pick.
@@ -247,7 +250,11 @@ struct ServerListPage: View {
                     collapseDetails()
                     return .handled
                 }
-                .onKeyPress(.tab) { tab = .prompts; return .handled }
+                .onKeyPress(.tab) {
+                    guard TabSwitch.tabKeySwitchesPages(fullKeyboardAccess: store.fullKeyboardAccess()) else { return .ignored }
+                    tab = .prompts
+                    return .handled
+                }
                 .onChange(of: query) { _, _ in
                     selection = nil
                     hoverLock = NSEvent.mouseLocation
@@ -258,7 +265,7 @@ struct ServerListPage: View {
             if !query.isEmpty {
                 IconButton(symbol: "xmark.circle.fill", help: "Clear search", size: 22) { query = "" }
             }
-            TabSwitch(tab: $tab)
+            TabSwitch(tab: $tab, fullKeyboardAccess: store.fullKeyboardAccess())
             IconButton(symbol: "gearshape", help: "Settings") { route = .settings }
         }
         .padding(.leading, 15)
@@ -346,19 +353,26 @@ struct ServerListPage: View {
             .accessibilityHint(hint)
             .accessibilityAddTraits(.isHeader)
         } else if section.id == "recents" {
+            // Clear removes every recent server, not only the ones a search shows, so the prompt counts them all.
+            let count = store.recents.count
             SectionHeader(title: section.title, count: section.items.count, trailing: AnyView(
-                Button { store.clearRecents() } label: {
-                    Text("Clear")
+                Button { pressClearRecents(count: count) } label: {
+                    Text(confirmClearRecents ? "Clear \(count)?" : "Clear")
                         .font(.system(size: 11, weight: .medium))
+                        .monospacedDigit()
                         .lineLimit(1)
                         .fixedSize()
                         .padding(.horizontal, 7)
                         .frame(height: 20)
                 }
-                .buttonStyle(PanelButtonStyle(hoverInk: Theme.dangerChip, tint: Theme.dangerChip))
-                .help(Self.clearRecentsLabel)
+                .buttonStyle(PanelButtonStyle(ink: confirmClearRecents ? Theme.dangerChip : Theme.readout,
+                                             hoverInk: Theme.dangerChip, tint: Theme.dangerChip,
+                                             restingFill: confirmClearRecents ? Theme.Chip.stopAllConfirmFill : 0))
+                .animation(reduceMotion ? nil : .easeOut(duration: 0.15), value: confirmClearRecents)
+                .help(confirmClearRecents ? Self.clearRecentsConfirmPrompt(count: count) : Self.clearRecentsLabel)
                 // Without this VoiceOver said only "Clear".
-                .accessibilityLabel(Self.clearRecentsLabel)
+                .accessibilityLabel(confirmClearRecents ? Self.clearRecentsConfirmPrompt(count: count) : Self.clearRecentsLabel)
+                .accessibilityHint(confirmClearRecents ? "" : "Asks you to press again to confirm")
             ))
         } else {
             SectionHeader(title: section.title, count: section.items.count)
@@ -403,7 +417,7 @@ struct ServerListPage: View {
             if !hasOtherContent {
                 HStack(spacing: 6) {
                     PillButton(title: "Prompts", symbol: "text.bubble") { tab = .prompts }
-                        .help("Switch to saved coding-agent prompts (Tab)")
+                        .help("Switch to saved coding-agent prompts (\(TabSwitch.switchKeyName(fullKeyboardAccess: store.fullKeyboardAccess())))")
                     PillButton(title: "CLI & Settings", symbol: "gearshape") { route = .settings }
                         .help("Install the vibekit CLI, pick your editor and terminal, or change shortcuts")
                 }
@@ -479,20 +493,26 @@ struct ServerListPage: View {
         return VStack(spacing: 0) {
             Divider().opacity(0.6)
             HStack(spacing: 8) {
-                if let toast = store.toast {
-                    ToastLabel(toast: toast).transition(.opacity)
-                } else {
-                    summary(dev)
-                }
-                Spacer(minLength: 6)
-                if store.toast == nil && store.settings.hotspotJoinedAt != nil {
-                    HotspotIndicator(settings: store.settings) { route = .settings }
-                }
-                if store.toast == nil && (store.settings.lidStayAwake || store.settings.lidHelperPaused) {
-                    LidSleepIndicator(settings: store.settings) { route = .settings }
-                }
-                if !dev.isEmpty && store.toast == nil {
-                    stopAllButton(count: dev.count)
+                let items = FooterItem.servers(toast: store.toast != nil, devCount: dev.count,
+                                               hotspot: store.settings.hotspotJoinedAt != nil,
+                                               lidSleep: store.settings.lidStayAwake || store.settings.lidHelperPaused)
+                ForEach(items, id: \.self) { item in
+                    switch item {
+                    case .toast:
+                        if let toast = store.toast { ToastLabel(toast: toast).transition(.opacity) }
+                        Spacer(minLength: 6)
+                    case .summary:
+                        summary(dev)
+                        Spacer(minLength: 6)
+                    case .hotspot:
+                        HotspotIndicator(settings: store.settings) { route = .settings }
+                    case .lidSleep:
+                        LidSleepIndicator(settings: store.settings) { route = .settings }
+                    case .stopAll:
+                        stopAllButton(count: dev.count)
+                    case .newFromClipboard, .newPrompt:
+                        EmptyView()
+                    }
                 }
             }
             .padding(.horizontal, 16)
@@ -570,6 +590,30 @@ struct ServerListPage: View {
         .accessibilityHint(confirmStopAll ? "" : "Asks you to press again to confirm")
     }
 
+    private func pressClearRecents(count: Int) {
+        clearRecentsResetTask?.cancel()
+        clearRecentsResetTask = nil
+        if confirmClearRecents {
+            store.clearRecents()
+            confirmClearRecents = false
+            AccessibilityNotification.Announcement(Self.clearedRecentsAnnouncement).post()
+            return
+        }
+        confirmClearRecents = true
+        let voiceOver = NSWorkspace.shared.isVoiceOverEnabled
+        if voiceOver { AccessibilityNotification.Announcement(Self.clearRecentsConfirmPrompt(count: count)).post() }
+        clearRecentsResetTask = Task {
+            try? await Task.sleep(for: Self.stopAllConfirmWindow(voiceOver: voiceOver))
+            if !Task.isCancelled { confirmClearRecents = false }
+        }
+    }
+
+    static func clearRecentsConfirmPrompt(count: Int) -> String {
+        "Press again to clear \(count == 1 ? "1 recently stopped server" : "all \(count) recently stopped servers")"
+    }
+
+    static let clearedRecentsAnnouncement = "Cleared recently stopped servers"
+
     static func stopAllConfirmPrompt(count: Int) -> String {
         "Press again to stop \(count == 1 ? "1 dev server" : "all \(count) dev servers")"
     }
@@ -591,29 +635,32 @@ struct ServerListPage: View {
     }
 
     private var shortcuts: some View {
+        // Only their keys reach these buttons. Each is unfocusable, or Keyboard Navigation's Tab stops on all of them.
         ZStack {
             // Page-wide rather than on the search field, so Esc still clears, collapses details,
             // or closes the panel after focus moves to a button or selectable detail text.
             Button("") {
                 if !query.isEmpty { query = "" } else if expanded != nil { collapseDetails() } else { close() }
-            }.keyboardShortcut(.cancelAction)
-            Button("") { if let server = shortcutServer() { store.restart(server) } }.keyboardShortcut("r", modifiers: .command)
+            }.keyboardShortcut(.cancelAction).focusable(false)
+            Button("") { if let server = shortcutServer() { store.restart(server) } }.keyboardShortcut("r", modifiers: .command).focusable(false)
             // While you type, ⌘⌫ deletes to the start of the line, as in any text field. It stops only a row you
             // picked, never the fallback, so pressing it once more after the search clears stops nothing.
             Button("") {
                 if query.isEmpty, let picked = shortcutServer(explicitSelection: true), !picked.isContainerControlled {
                     store.stop(picked)
                 }
-            }.keyboardShortcut(.delete, modifiers: .command)
+            }.keyboardShortcut(.delete, modifiers: .command).focusable(false)
                 .disabled(!query.isEmpty)
-            Button("") { if let server = shortcutServer() { store.copyURL(server) } }.keyboardShortcut("c", modifiers: [.command, .shift])
-            Button("") { if let server = shortcutServer() { store.openInEditor(server); close() } }.keyboardShortcut("o", modifiers: .command)
-            Button("") { if let server = shortcutServer() { store.openInTerminal(server); close() } }.keyboardShortcut("t", modifiers: .command)
-            Button("") { route = .settings }.keyboardShortcut(",", modifiers: .command)
+            Button("") { if let server = shortcutServer() { store.copyURL(server) } }.keyboardShortcut("c", modifiers: [.command, .shift]).focusable(false)
+            Button("") { if let server = shortcutServer() { store.openInEditor(server); close() } }.keyboardShortcut("o", modifiers: .command).focusable(false)
+            Button("") { if let server = shortcutServer() { store.openInTerminal(server); close() } }.keyboardShortcut("t", modifiers: .command).focusable(false)
+            Button("") { route = .settings }.keyboardShortcut(",", modifiers: .command).focusable(false)
+            // Works whether or not Tab moves focus, so Keyboard Navigation users can still switch pages.
+            Button("") { tab = .prompts }.keyboardShortcut(.tab, modifiers: .control).focusable(false)
             // ⌘1 to ⌘9 open the servers in list order.
             ForEach(1..<10) { number in
                 Button("") { openNumbered(number, in: visibleItems) }
-                    .keyboardShortcut(KeyEquivalent(Character(String(number))), modifiers: .command)
+                    .keyboardShortcut(KeyEquivalent(Character(String(number))), modifiers: .command).focusable(false)
             }
         }
         .opacity(0)

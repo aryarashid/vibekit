@@ -186,6 +186,9 @@ final class ServerStore {
     @ObservationIgnored private var toastTask: Task<Void, Never>?
     /// Tells VoiceOver about each toast, which otherwise shows only in the footer for a moment. Replaced in tests.
     @ObservationIgnored var announceToast: (Toast) -> Void = { $0.announce() }
+    /// Whether macOS Keyboard Navigation is on, read at each key press so a change in System Settings applies at once.
+    /// Replaced in tests.
+    @ObservationIgnored var fullKeyboardAccess: () -> Bool = { NSApp.isFullKeyboardAccessEnabled }
     @ObservationIgnored private var lastCount = -1
     /// Recently stopped servers that Vibe Kit started, by PID, until their exit code arrives.
     @ObservationIgnored private var recentPids: [Int32: String] = [:]

@@ -455,6 +455,29 @@ struct ToastLabel: View {
     }
 }
 
+/// What a list page's footer shows, left to right. A toast takes the place of the summary text only. The buttons stay,
+/// so a "Copied" message never pulls Stop All or New out from under the pointer or keyboard focus for a few seconds.
+enum FooterItem: Equatable {
+    case toast, summary, hotspot, lidSleep, stopAll, newFromClipboard, newPrompt
+
+    static func servers(toast: Bool, devCount: Int, hotspot: Bool, lidSleep: Bool) -> [FooterItem] {
+        var items: [FooterItem] = [toast ? .toast : .summary]
+        if hotspot { items.append(.hotspot) }
+        if lidSleep { items.append(.lidSleep) }
+        if devCount > 0 { items.append(.stopAll) }
+        return items
+    }
+
+    static func prompts(toast: Bool, promptCount: Int, clipboard: Bool, hotspot: Bool, lidSleep: Bool) -> [FooterItem] {
+        var items: [FooterItem] = [toast ? .toast : .summary]
+        if hotspot { items.append(.hotspot) }
+        if lidSleep { items.append(.lidSleep) }
+        if clipboard && promptCount > 0 { items.append(.newFromClipboard) }
+        if promptCount > 0 { items.append(.newPrompt) }
+        return items
+    }
+}
+
 /// Shown inside the panel when a release `.app` bundle was opened directly from a disk image or Downloads
 /// (AppTranslocation), where automatic updates, launch at login, lid sleep, and the CLI symlink are disabled.
 struct InstallLocationBanner: View {
