@@ -146,6 +146,9 @@ final class PanelController: NSObject, NSWindowDelegate {
         panel.alphaValue = 1
         frontApp = NSWorkspace.shared.frontmostApplication
         panel.makeKeyAndOrderFront(nil)
+        // The window outlives each opening's views. Without this, reopening on the same page left AppKit's Tab
+        // loop pointing at the last opening's controls, so with Keyboard Navigation on, Tab never left the search.
+        panel.recalculateKeyViewLoop()
         // Scanning stays off the critical path and never blocks showing the cached list.
         store.isPanelOpen = true
         if Self.pointerIsInMenuBar() { watchMenuBar(front: frontApp) }

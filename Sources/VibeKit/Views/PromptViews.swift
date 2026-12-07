@@ -1,10 +1,18 @@
 import SwiftUI
 import VibeKitCore
 
-/// Switches the panel between servers and prompts. Tab switches from the keyboard.
+/// Switches the panel between servers and prompts. Tab switches from the keyboard, and ⌃Tab always does.
 struct TabSwitch: View {
     @Binding var tab: PanelTab
+    var fullKeyboardAccess = false
     @Environment(\.colorSchemeContrast) private var contrast
+
+    /// With macOS Keyboard Navigation on, Tab must move focus to the next control, as everywhere else in macOS.
+    /// Taking it in the search field left keyboard users unable to reach any button in the panel.
+    static func tabKeySwitchesPages(fullKeyboardAccess: Bool) -> Bool { !fullKeyboardAccess }
+
+    /// The key named in tooltips for switching pages: whichever one does it right now.
+    static func switchKeyName(fullKeyboardAccess: Bool) -> String { fullKeyboardAccess ? "⌃Tab" : "Tab" }
 
     var body: some View {
         let highContrast = contrast == .increased
@@ -27,7 +35,7 @@ struct TabSwitch: View {
         }
         .buttonStyle(PanelButtonStyle(ink: selected ? ink : Theme.readout, hoverInk: ink,
                                      tint: ink, restingFill: selected ? 0.12 : 0))
-        .help("\(help)  (Tab switches)")
+        .help("\(help)  (\(Self.switchKeyName(fullKeyboardAccess: fullKeyboardAccess)) switches)")
         .accessibilityLabel(help)
         .accessibilityAddTraits(selected ? .isSelected : [])
     }
@@ -117,7 +125,11 @@ struct PromptListPage: View {
                 .onKeyPress(.downArrow) { move(1, in: list); return .handled }
                 .onKeyPress(.upArrow) { move(-1, in: list); return .handled }
                 .onKeyPress(.return) { use(active(in: list)); return .handled }
-                .onKeyPress(.tab) { tab = .servers; return .handled }
+                .onKeyPress(.tab) {
+                    guard TabSwitch.tabKeySwitchesPages(fullKeyboardAccess: store.fullKeyboardAccess()) else { return .ignored }
+                    tab = .servers
+                    return .handled
+                }
                 .onChange(of: query) { _, _ in
                     selection = nil
                     hoverLock = NSEvent.mouseLocation
@@ -125,7 +137,7 @@ struct PromptListPage: View {
             if !query.isEmpty {
                 IconButton(symbol: "xmark.circle.fill", help: "Clear search", size: 22) { query = "" }
             }
-            TabSwitch(tab: $tab)
+            TabSwitch(tab: $tab, fullKeyboardAccess: store.fullKeyboardAccess())
             IconButton(symbol: "gearshape", help: "Settings") { route = .settings }
         }
         .padding(.leading, 15)
@@ -260,23 +272,30 @@ struct PromptListPage: View {
                         .buttonStyle(PanelButtonStyle(ink: Theme.violetChip, hoverInk: Theme.violetChip, tint: Theme.violetChip))
                         .help("Show prompts.json in Finder")
                         .accessibilityLabel("Show prompts.json in Finder")
-                } else if let toast = store.toast {
-                    ToastLabel(toast: toast)
-                    Spacer(minLength: 6)
                 } else {
-                    summary
-                    Spacer(minLength: 6)
-                    if store.settings.hotspotJoinedAt != nil {
-                        HotspotIndicator(settings: store.settings) { route = .settings }
-                    }
-                    if store.settings.lidStayAwake || store.settings.lidHelperPaused {
-                        LidSleepIndicator(settings: store.settings) { route = .settings }
-                    }
-                    if clipboardText != nil && !prompts.prompts.isEmpty {
-                        IconButton(symbol: "doc.on.clipboard", help: "New prompt from the clipboard", size: 24) { addFromClipboard() }
-                    }
-                    if !prompts.prompts.isEmpty {
-                        PillButton(title: "New", symbol: "plus") { route = .prompt(nil) }
+                    let items = FooterItem.prompts(toast: store.toast != nil, promptCount: prompts.prompts.count,
+                                                   clipboard: clipboardText != nil,
+                                                   hotspot: store.settings.hotspotJoinedAt != nil,
+                                                   lidSleep: store.settings.lidStayAwake || store.settings.lidHelperPaused)
+                    ForEach(items, id: \.self) { item in
+                        switch item {
+                        case .toast:
+                            if let toast = store.toast { ToastLabel(toast: toast).transition(.opacity) }
+                            Spacer(minLength: 6)
+                        case .summary:
+                            summary
+                            Spacer(minLength: 6)
+                        case .hotspot:
+                            HotspotIndicator(settings: store.settings) { route = .settings }
+                        case .lidSleep:
+                            LidSleepIndicator(settings: store.settings) { route = .settings }
+                        case .newFromClipboard:
+                            IconButton(symbol: "doc.on.clipboard", help: "New prompt from the clipboard", size: 24) { addFromClipboard() }
+                        case .newPrompt:
+                            PillButton(title: "New", symbol: "plus") { route = .prompt(nil) }
+                        case .stopAll:
+                            EmptyView()
+                        }
                     }
                 }
             }
@@ -395,27 +414,30 @@ struct PromptListPage: View {
     private var visiblePrompts: [Prompt] { PromptLibrary.search(prompts.prompts, query: query) }
 
     private var shortcuts: some View {
+        // Only their keys reach these buttons. Each is unfocusable, or Keyboard Navigation's Tab stops on all of them.
         ZStack {
             // Page-wide rather than on the search field, so Esc still clears or closes after focus moves elsewhere.
             Button("") {
                 if !query.isEmpty { query = "" } else { close() }
-            }.keyboardShortcut(.cancelAction)
-            Button("") { route = .prompt(nil) }.keyboardShortcut("n", modifiers: .command)
-            Button("") { if let selected = active(in: visiblePrompts) { route = .prompt(selected.id) } }.keyboardShortcut("e", modifiers: .command)
-            Button("") { if let selected = active(in: visiblePrompts) { togglePin(selected) } }.keyboardShortcut("p", modifiers: .command)
-            Button("") { if let selected = active(in: visiblePrompts) { copyOnly(selected) } }.keyboardShortcut("c", modifiers: [.command, .shift])
+            }.keyboardShortcut(.cancelAction).focusable(false)
+            Button("") { route = .prompt(nil) }.keyboardShortcut("n", modifiers: .command).focusable(false)
+            Button("") { if let selected = active(in: visiblePrompts) { route = .prompt(selected.id) } }.keyboardShortcut("e", modifiers: .command).focusable(false)
+            Button("") { if let selected = active(in: visiblePrompts) { togglePin(selected) } }.keyboardShortcut("p", modifiers: .command).focusable(false)
+            Button("") { if let selected = active(in: visiblePrompts) { copyOnly(selected) } }.keyboardShortcut("c", modifiers: [.command, .shift]).focusable(false)
             // While you type, ⌘⌫ deletes to the start of the line, as in any text field. It deletes only a prompt
             // you picked, never the fallback, so pressing it once more after the search clears deletes nothing.
             Button("") { if query.isEmpty, let picked = visiblePrompts.first(where: { $0.id == selection }) { prompts.delete(picked) } }
-                .keyboardShortcut(.delete, modifiers: .command)
+                .keyboardShortcut(.delete, modifiers: .command).focusable(false)
                 .disabled(!query.isEmpty)
-            Button("") { route = .settings }.keyboardShortcut(",", modifiers: .command)
+            Button("") { route = .settings }.keyboardShortcut(",", modifiers: .command).focusable(false)
+            // Works whether or not Tab moves focus, so Keyboard Navigation users can still switch pages.
+            Button("") { tab = .servers }.keyboardShortcut(.tab, modifiers: .control).focusable(false)
             ForEach(1..<10) { number in
                 Button("") {
                     let list = visiblePrompts
                     if number <= list.count { selection = list[number - 1].id; use(list[number - 1]) }
                 }
-                    .keyboardShortcut(KeyEquivalent(Character(String(number))), modifiers: .command)
+                    .keyboardShortcut(KeyEquivalent(Character(String(number))), modifiers: .command).focusable(false)
             }
         }
         .opacity(0)

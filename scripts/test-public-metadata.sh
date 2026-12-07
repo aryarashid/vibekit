@@ -377,7 +377,7 @@ prompt_footer_block = re.search(r"private var footer: some View \{.*?\n    \}", 
 check("ServerDetail includes narrow-width stacked action fallback and footer/Settings buttons prevent wrapping",
       bool(re.search(r"VStack\(alignment:\s*\.leading,\s*spacing:\s*6\)\s*\{\s*projectActions\s*\n\s*if\s+!server\.isContainerControlled", server_detail_src))
       and bool(stop_all_block) and ".lineLimit(1)" in stop_all_block.group(0) and ".fixedSize()" in stop_all_block.group(0)
-      and bool(re.search(r'Text\("Clear"\).*?\.lineLimit\(1\).*?\.fixedSize\(\)', panel_root_src, flags=re.S))
+      and bool(re.search(r'Text\([^\n]*"Clear"\).*?\.lineLimit\(1\).*?\.fixedSize\(\)', panel_root_src, flags=re.S))
       and bool(prompt_footer_block)
       and bool(re.search(r'Text\("Undo"\).*?\.lineLimit\(1\).*?\.fixedSize\(\)', prompt_footer_block.group(0), flags=re.S))
       and bool(re.search(r'Text\("Show"\).*?\.lineLimit\(1\).*?\.fixedSize\(\)', prompt_footer_block.group(0), flags=re.S))

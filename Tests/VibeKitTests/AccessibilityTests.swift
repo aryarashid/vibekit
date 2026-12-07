@@ -250,4 +250,33 @@ final class AccessibilityTests: XCTestCase {
         XCTAssertEqual(ServerListPage.emptyStateShortcutAccessibilityLabel,
                        "Press Control Option Command V anytime to open")
     }
+
+    /// With macOS Keyboard Navigation on, Tab moves focus like everywhere else in macOS, and tooltips name ⌃Tab instead.
+    func testTabKeyLeavesFocusMovementToKeyboardNavigation() {
+        XCTAssertTrue(TabSwitch.tabKeySwitchesPages(fullKeyboardAccess: false))
+        XCTAssertFalse(TabSwitch.tabKeySwitchesPages(fullKeyboardAccess: true))
+        XCTAssertEqual(TabSwitch.switchKeyName(fullKeyboardAccess: false), "Tab")
+        XCTAssertEqual(TabSwitch.switchKeyName(fullKeyboardAccess: true), "⌃Tab")
+    }
+
+    /// A toast takes the summary's place only. Stop All, New and the footer indicators stay where they were.
+    func testFooterToastReplacesOnlyTheSummary() {
+        XCTAssertEqual(FooterItem.servers(toast: false, devCount: 3, hotspot: true, lidSleep: true),
+                       [.summary, .hotspot, .lidSleep, .stopAll])
+        XCTAssertEqual(FooterItem.servers(toast: true, devCount: 3, hotspot: true, lidSleep: true),
+                       [.toast, .hotspot, .lidSleep, .stopAll])
+        XCTAssertEqual(FooterItem.servers(toast: true, devCount: 0, hotspot: false, lidSleep: false), [.toast])
+        XCTAssertEqual(FooterItem.prompts(toast: false, promptCount: 4, clipboard: true, hotspot: false, lidSleep: true),
+                       [.summary, .lidSleep, .newFromClipboard, .newPrompt])
+        XCTAssertEqual(FooterItem.prompts(toast: true, promptCount: 4, clipboard: true, hotspot: false, lidSleep: true),
+                       [.toast, .lidSleep, .newFromClipboard, .newPrompt])
+        XCTAssertEqual(FooterItem.prompts(toast: true, promptCount: 0, clipboard: true, hotspot: false, lidSleep: false), [.toast])
+    }
+
+    /// Clear on Recently Stopped asks for a second press, and says what it will clear.
+    func testClearRecentsAsksForASecondPress() {
+        XCTAssertEqual(ServerListPage.clearRecentsConfirmPrompt(count: 1), "Press again to clear 1 recently stopped server")
+        XCTAssertEqual(ServerListPage.clearRecentsConfirmPrompt(count: 5), "Press again to clear all 5 recently stopped servers")
+        XCTAssertEqual(ServerListPage.clearedRecentsAnnouncement, "Cleared recently stopped servers")
+    }
 }

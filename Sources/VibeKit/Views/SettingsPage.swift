@@ -110,7 +110,7 @@ struct SettingsPage: View {
                         shortcut("⌘O  ⌘T", "Open in editor or terminal")
                         shortcut("Esc", "Clear filter, collapse, or close")
                         Divider().padding(.horizontal, 10).padding(.vertical, 4)
-                        shortcut("Tab", "Switch between servers and prompts")
+                        shortcut("Tab", "Switch between servers and prompts (or ⌃Tab)")
                         shortcut("↩  ⌘1–⌘9", "Use a prompt")
                         shortcut("⌘N  ⌘E", "New or edit prompt")
                         shortcut("⌘P", "Pin or unpin a prompt")
