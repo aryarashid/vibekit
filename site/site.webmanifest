@@ -1,7 +1,7 @@
 {
   "name": "Vibe Kit",
   "short_name": "Vibe Kit",
-  "description": "Every dev server on your Mac, one click away in the menu bar. Native, tiny, open source.",
+  "description": "Find and manage local dev servers, databases, Docker containers, and agent prompts from the macOS menu bar.",
   "start_url": "/vibekit/",
   "scope": "/vibekit/",
   "display": "standalone",

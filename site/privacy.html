@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Privacy Policy · Vibe Kit</title>
+  <meta name="description" content="How Rubix Labs, Inc. handles information for the Vibe Kit macOS app and website.">
+  <meta name="color-scheme" content="light dark">
+  <meta name="theme-color" content="#f6f6fb" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#0b0a12" media="(prefers-color-scheme: dark)">
+  <link rel="canonical" href="https://aryarashid.github.io/vibekit/privacy.html">
+  <link rel="icon" type="image/svg+xml" href="./favicon.svg">
+  <link rel="icon" type="image/png" sizes="512x512" href="./images/icon.png">
+  <link rel="apple-touch-icon" href="./images/icon.png" sizes="512x512">
+  <link rel="manifest" href="./site.webmanifest">
+  <style>
+    :root {
+      --bg: #f6f6fb;
+      --surface: #ffffff;
+      --ink: #12111a;
+      --muted: #4b4a5e;
+      --accent: #5b3ce6;
+      --accent-hover: #492cc9;
+      --accent-ink: #ffffff;
+      --border: rgba(18, 17, 26, 0.16);
+      --focus: #4628c4;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #0b0a12;
+        --surface: #14131f;
+        --ink: #f4f4f8;
+        --muted: #b4b3c8;
+        --accent: #6b47f5;
+        --accent-hover: #7654f5;
+        --accent-ink: #ffffff;
+        --border: rgba(255, 255, 255, 0.2);
+        --focus: #a78bfa;
+      }
+    }
+    * { box-sizing: border-box; }
+    html, body { margin: 0; background: var(--bg); color: var(--ink); }
+    body {
+      padding: max(32px, env(safe-area-inset-top, 0px)) max(20px, env(safe-area-inset-right, 0px)) max(48px, env(safe-area-inset-bottom, 0px)) max(20px, env(safe-area-inset-left, 0px));
+      font: 1rem/1.6 -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      overflow-wrap: break-word;
+    }
+    main { width: 100%; max-width: 44rem; margin: 0 auto; }
+    nav { display: flex; flex-wrap: wrap; gap: 16px; align-items: center; padding-bottom: 18px; margin-bottom: 28px; border-bottom: 1px solid var(--border); }
+    nav a { color: var(--ink); text-decoration: none; font-weight: 600; min-height: 44px; display: inline-flex; align-items: center; }
+    nav a:hover { text-decoration: underline; }
+    h1 { font-size: 1.875rem; line-height: 1.2; letter-spacing: -0.02em; margin: 0 0 8px; font-weight: 700; }
+    h2 { font-size: 1.2rem; line-height: 1.3; margin: 28px 0 8px; font-weight: 600; }
+    p, li { color: var(--muted); margin: 0 0 14px; }
+    ul { padding-left: 1.25rem; margin: 0 0 16px; }
+    .meta { font-size: 0.9375rem; margin-bottom: 24px; }
+    a { color: var(--ink); }
+    a:focus-visible { outline: 2px solid var(--focus); outline-offset: 3px; }
+    footer { margin-top: 40px; padding-top: 20px; border-top: 1px solid var(--border); font-size: 0.9375rem; color: var(--muted); display: flex; flex-wrap: wrap; gap: 16px; justify-content: space-between; }
+    @media (forced-colors: active) {
+      a:focus-visible { outline-color: Highlight; }
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <nav aria-label="Breadcrumb">
+      <a href="./">Vibe Kit</a>
+      <a href="./terms.html">Terms of use</a>
+      <a href="https://github.com/aryarashid/vibekit">GitHub</a>
+    </nav>
+    <h1>Privacy Policy</h1>
+    <p class="meta">Effective date: December 7, 2026. Operated by Rubix Labs, Inc.</p>
+
+    <h2>Local-only operation</h2>
+    <p>Vibe Kit inspects local processes, ports, Docker sockets, and prompt files on your Mac. Your server list, logs, environment variables, and saved prompts stay on your device and are not sent to Rubix Labs, Inc.</p>
+
+    <h2>Analytics and tracking</h2>
+    <p>Vibe Kit is designed to run without user accounts, advertising scripts, tracking cookies, or behavioral analytics in the macOS app or on this website.</p>
+
+    <h2>Software updates and hosting</h2>
+    <p>When automatic updates are enabled in release builds, Vibe Kit checks GitHub for newer releases without sending a system profile or personal identifiers. You can disable update checks in Settings. Source builds do not check for updates.</p>
+    <p>This website and release downloads are served by GitHub Pages and GitHub Releases, which process standard request metadata under GitHub's privacy policy.</p>
+
+    <h2>Environment variables and local data</h2>
+    <p>When restarting a local server, Vibe Kit reads process environment variables in memory only and does not write them to disk, log them, or display them. Saved prompts, state, and server logs are stored locally in your macOS user Library folders.</p>
+
+    <h2>Contact</h2>
+    <p>Material updates to this policy will be posted on this page with an updated effective date. For privacy questions, contact Rubix Labs, Inc. at <a href="mailto:support@rubixlabs.org">support@rubixlabs.org</a>.</p>
+
+    <footer>
+      <span>&copy; 2026 Rubix Labs, Inc.</span>
+      <a href="./terms.html">Terms of use</a>
+    </footer>
+  </main>
+</body>
+</html>

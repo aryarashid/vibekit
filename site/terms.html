@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Terms of Use · Vibe Kit</title>
+  <meta name="description" content="Terms of use for the Vibe Kit website and software provided by Rubix Labs, Inc.">
+  <meta name="color-scheme" content="light dark">
+  <meta name="theme-color" content="#f6f6fb" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#0b0a12" media="(prefers-color-scheme: dark)">
+  <link rel="canonical" href="https://aryarashid.github.io/vibekit/terms.html">
+  <link rel="icon" type="image/svg+xml" href="./favicon.svg">
+  <link rel="icon" type="image/png" sizes="512x512" href="./images/icon.png">
+  <link rel="apple-touch-icon" href="./images/icon.png" sizes="512x512">
+  <link rel="manifest" href="./site.webmanifest">
+  <style>
+    :root {
+      --bg: #f6f6fb;
+      --surface: #ffffff;
+      --ink: #12111a;
+      --muted: #4b4a5e;
+      --accent: #5b3ce6;
+      --accent-hover: #492cc9;
+      --accent-ink: #ffffff;
+      --border: rgba(18, 17, 26, 0.16);
+      --focus: #4628c4;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #0b0a12;
+        --surface: #14131f;
+        --ink: #f4f4f8;
+        --muted: #b4b3c8;
+        --accent: #6b47f5;
+        --accent-hover: #7654f5;
+        --accent-ink: #ffffff;
+        --border: rgba(255, 255, 255, 0.2);
+        --focus: #a78bfa;
+      }
+    }
+    * { box-sizing: border-box; }
+    html, body { margin: 0; background: var(--bg); color: var(--ink); }
+    body {
+      padding: max(32px, env(safe-area-inset-top, 0px)) max(20px, env(safe-area-inset-right, 0px)) max(48px, env(safe-area-inset-bottom, 0px)) max(20px, env(safe-area-inset-left, 0px));
+      font: 1rem/1.6 -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      overflow-wrap: break-word;
+    }
+    main { width: 100%; max-width: 44rem; margin: 0 auto; }
+    nav { display: flex; flex-wrap: wrap; gap: 16px; align-items: center; padding-bottom: 18px; margin-bottom: 28px; border-bottom: 1px solid var(--border); }
+    nav a { color: var(--ink); text-decoration: none; font-weight: 600; min-height: 44px; display: inline-flex; align-items: center; }
+    nav a:hover { text-decoration: underline; }
+    h1 { font-size: 1.875rem; line-height: 1.2; letter-spacing: -0.02em; margin: 0 0 8px; font-weight: 700; }
+    h2 { font-size: 1.2rem; line-height: 1.3; margin: 28px 0 8px; font-weight: 600; }
+    p { color: var(--muted); margin: 0 0 14px; }
+    .meta { font-size: 0.9375rem; margin-bottom: 24px; }
+    a { color: var(--ink); }
+    a:focus-visible { outline: 2px solid var(--focus); outline-offset: 3px; }
+    footer { margin-top: 40px; padding-top: 20px; border-top: 1px solid var(--border); font-size: 0.9375rem; color: var(--muted); display: flex; flex-wrap: wrap; gap: 16px; justify-content: space-between; }
+    @media (forced-colors: active) {
+      a:focus-visible { outline-color: Highlight; }
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <nav aria-label="Breadcrumb">
+      <a href="./">Vibe Kit</a>
+      <a href="./privacy.html">Privacy policy</a>
+      <a href="https://github.com/aryarashid/vibekit">GitHub</a>
+    </nav>
+    <h1>Terms of Use</h1>
+    <p class="meta">Effective date: December 7, 2026. Operated by Rubix Labs, Inc.</p>
+
+    <h2>License and scope</h2>
+    <p>Vibe Kit is open-source software licensed under the MIT License in its public repository. Third-party dependencies remain subject to their respective licenses. These terms govern your use of this website and software provided by Rubix Labs, Inc.</p>
+
+    <h2>System controls and responsibility</h2>
+    <p>Vibe Kit can stop or restart local processes, run optional MCP control tools, and manage macOS lid-sleep settings when you explicitly enable those features. You are solely responsible for the servers, processes, and third-party coding agents you control on your computer.</p>
+
+    <h2>Disclaimer of warranties</h2>
+    <p>This website and the Vibe Kit software are provided "as is" and "as available," without warranties of any kind, whether express, implied, or statutory, including implied warranties of merchantability, fitness for a particular purpose, and non-infringement.</p>
+
+    <h2>Limitation of liability</h2>
+    <p>To the fullest extent permitted by law, Rubix Labs, Inc. and its contributors will not be liable for any indirect, incidental, special, consequential, or punitive damages, or any loss of data, revenue, or profits arising from your use of Vibe Kit or this website. Where liability cannot be excluded, Rubix Labs, Inc.'s total liability will not exceed fifty US dollars.</p>
+
+    <h2>Governing law and contact</h2>
+    <p>These terms are governed by the laws of the State of California, without regard to conflict-of-law principles. Questions about these terms may be sent to <a href="mailto:support@rubixlabs.org">support@rubixlabs.org</a>.</p>
+
+    <footer>
+      <span>&copy; 2026 Rubix Labs, Inc.</span>
+      <a href="./privacy.html">Privacy policy</a>
+    </footer>
+  </main>
+</body>
+</html>

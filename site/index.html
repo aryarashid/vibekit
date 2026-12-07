@@ -40,19 +40,19 @@
         "isPartOf": {
           "@id": "https://aryarashid.github.io/vibekit/#website"
         },
-        "dateModified": "2026-12-06"
+        "dateModified": "2026-12-07"
       },
       "description": "Find and manage your local dev servers from the macOS menu bar. Shows what is listening, which project and branch it belongs to, and lets you open, restart, or stop servers from one native Swift panel.",
       "inLanguage": "en",
       "author": {
-        "@type": "Person",
-        "name": "Arya Rashid",
-        "url": "https://github.com/aryarashid"
+        "@type": "Organization",
+        "name": "Rubix Labs, Inc.",
+        "url": "https://rubixlabs.org"
       },
       "publisher": {
-        "@type": "Person",
-        "name": "Arya Rashid",
-        "url": "https://github.com/aryarashid"
+        "@type": "Organization",
+        "name": "Rubix Labs, Inc.",
+        "url": "https://rubixlabs.org"
       },
       "applicationCategory": "DeveloperApplication",
       "applicationSubCategory": "Local Dev Server Manager",
@@ -65,7 +65,7 @@
         "Discovers local dev servers, databases, and services directly via libproc",
         "Unpacks published Docker and OrbStack containers over the local Docker Unix socket",
         "Names servers by git repository, branch, worktree slug, and launcher app or agent",
-        "One-click and keyboard control to open, copy URL, restart with live logs, or stop servers",
+        "Open, copy URLs, restart with live logs, or stop servers by click or keyboard",
         "Prompts tab for coding agents with context variables and local JSON storage",
         "Command line interface and stdio MCP server with 7 tools for coding agents",
         "Optional lid-sleep timer with low-battery cutoff"
@@ -98,12 +98,12 @@
       "@id": "https://aryarashid.github.io/vibekit/#website",
       "url": "https://aryarashid.github.io/vibekit/",
       "name": "Vibe Kit",
-      "description": "Every dev server on your Mac, one click away in the menu bar. Native, tiny, open source.",
+      "description": "Find and manage local dev servers, databases, Docker containers, and agent prompts from the macOS menu bar.",
       "inLanguage": "en",
       "publisher": {
-        "@type": "Person",
-        "name": "Arya Rashid",
-        "url": "https://github.com/aryarashid"
+        "@type": "Organization",
+        "name": "Rubix Labs, Inc.",
+        "url": "https://rubixlabs.org"
       },
       "mainEntity": {
         "@id": "https://aryarashid.github.io/vibekit/#software"
@@ -121,7 +121,7 @@
           "name": "Does Vibe Kit send telemetry or store my environment variables?",
           "acceptedAnswer": {
             "@type": "Answer",
-            "text": "No. Vibe Kit runs locally on your Mac with zero analytics or telemetry. When restarting a server, environment variables are kept in memory only and are never written to disk, logged, or shown. Release builds fetch appcast.xml from GitHub once a day for Sparkle updates with no system profile or identifiers, and you can turn update checks off in Settings › Updates. Source builds never check for updates."
+            "text": "No. Vibe Kit runs locally on your Mac with no analytics or usage tracking. When restarting a server, environment variables stay in memory only and are not written to disk, logged, or shown. Release builds check GitHub once a day for Sparkle updates without sending a system profile or personal identifiers. You can turn update checks off in Settings › Updates, and source builds do not check for updates."
           }
         },
         {
@@ -279,8 +279,8 @@
           <div class="proof-label">Built-in CLI and stdio MCP server so scripts and coding agents can inspect ports and logs.</div>
         </div>
         <div class="proof-card">
-          <div class="proof-value">Zero analytics</div>
-          <div class="proof-label">Runs locally on your Mac. Environment variables stay in memory only and are never written to disk.</div>
+          <div class="proof-value">No analytics</div>
+          <div class="proof-label">Runs locally on your Mac. Environment variables stay in memory only and are not written to disk.</div>
         </div>
         <div class="proof-card">
           <div class="proof-value">Accessible</div>
@@ -294,7 +294,7 @@
         <div class="section-head">
           <h2 id="features-title">Built for multi-project workflows</h2>
           <p class="section-lead">
-            Open the panel, find the port in under two seconds, and act in one click or one keystroke without noticing Vibe Kit in Activity Monitor.
+            Open the panel, find the port in under two seconds, and open, restart, or stop servers without noticing Vibe Kit in Activity Monitor.
           </p>
         </div>
 
@@ -303,7 +303,7 @@
             <span class="card-tag">Discovery</span>
             <h3>Finds servers by port</h3>
             <p>
-              Recognises Vite, Next.js, Astro, Django, FastAPI, Rails, Phoenix, Go, Rust, Swift, local AI servers
+              Recognizes Vite, Next.js, Astro, Django, FastAPI, Rails, Phoenix, Go, Rust, Swift, local AI servers
               (Ollama, llama.cpp, vLLM, MLX LM, LiteLLM), workflow engines (Inngest, Temporal), databases, and services.
             </p>
           </article>
@@ -361,7 +361,7 @@
               <img src="./images/details-light.png" width="1808" height="1472" loading="lazy" alt="Expanded server details panel showing URL, project path, launch command, launcher app, and resource usage beside the Settings view">
             </picture>
           </div>
-          <figcaption class="shot-caption">Expanded server details with one-click editor, terminal, and log actions alongside Settings.</figcaption>
+          <figcaption class="shot-caption">Expanded server details with editor, terminal, and log actions alongside Settings.</figcaption>
         </figure>
       </div>
     </section>
@@ -428,7 +428,7 @@
           <div class="light-card">
             <div class="light-swatch" aria-hidden="true"><span class="dot dot-grey"></span></div>
             <div>
-              <div class="light-name">Dim grey</div>
+              <div class="light-name">Dim gray</div>
               <p class="light-desc">App or system listener folded under Other Listeners.</p>
             </div>
           </div>
@@ -436,8 +436,8 @@
           <div class="light-card">
             <div class="light-swatch" aria-hidden="true"><span class="dot dot-ring-grey"></span></div>
             <div>
-              <div class="light-name">Hollow grey ring</div>
-              <p class="light-desc">Stopped. Start it again with one click.</p>
+              <div class="light-name">Hollow gray ring</div>
+              <p class="light-desc">Stopped. Click to start it again.</p>
             </div>
           </div>
 
@@ -457,15 +457,14 @@
         <div class="section-head">
           <h2 id="prompts-title">Reusable prompts for coding agents</h2>
           <p class="section-lead">
-            Press <kbd>Tab</kbd> in the panel or <kbd>⌃⌥⌘P</kbd> from anywhere to keep the prompts you send to agents
-            one keystroke away.
+            Press <kbd>Tab</kbd> in the panel or <kbd>⌃⌥⌘P</kbd> from anywhere to copy or paste saved prompts for coding agents.
           </p>
         </div>
 
         <div class="prompts-layout">
           <ul class="prompts-points">
             <li>
-              <strong>Use in a keystroke</strong>
+              <strong>Fast copy or paste</strong>
               <span>Press <kbd>↩</kbd> or <kbd>⌘1</kbd> to <kbd>⌘9</kbd> to copy, or paste into the front app and restore your clipboard.</span>
             </li>
             <li>
@@ -565,7 +564,7 @@ vibekit prompt review       <span class="code-comment"># expand saved prompt</sp
             <h3>Download the app</h3>
             <ol class="install-steps">
               <li>Open <code>Vibe-Kit.dmg</code> and drag <strong>Vibe Kit</strong> into <strong>Applications</strong>. Running from Applications enables automatic updates, lid-sleep setup, launch at login, and installing the <code>vibekit</code> command-line link (avoid running directly from the mounted DMG or Downloads).</li>
-              <li>Open <strong>Vibe Kit</strong> from Applications. Because it is signed and notarized with Apple Developer ID, macOS only asks once to confirm opening an app from the internet; click <strong>Open</strong> (no Terminal workaround needed), then click the <strong>V</strong> in the menu bar or press <kbd>⌃⌥⌘V</kbd>.</li>
+              <li>Open <strong>Vibe Kit</strong> from Applications. The app is signed and notarized with Apple Developer ID, so macOS asks once to confirm opening it with no Terminal workaround. Click the <strong>V</strong> in the menu bar or press <kbd>⌃⌥⌘V</kbd>.</li>
               <li>Type a project name or port to filter, then press <kbd>↩</kbd> to open it in your browser. If no servers appear yet, start one as usual and Vibe Kit detects it automatically.</li>
             </ol>
             <div class="hero-cta">
@@ -616,11 +615,10 @@ cd vibekit
             <summary class="faq-q">Does Vibe Kit send telemetry or store my environment variables?</summary>
             <div class="faq-a">
               <p>
-                No. Vibe Kit runs locally on your Mac with zero analytics or telemetry. When restarting a server,
-                environment variables are kept in memory only and are never written to disk, logged, or shown. Release
-                builds fetch <code>appcast.xml</code> from GitHub once a day for Sparkle updates with no system profile
-                or identifiers, and you can turn update checks off in Settings › Updates. Source builds never check for
-                updates.
+                No. Vibe Kit runs locally on your Mac with no analytics or usage tracking. When restarting a server,
+                environment variables stay in memory only and are not written to disk, logged, or shown. Release builds
+                check GitHub once a day for Sparkle updates without sending a system profile or personal identifiers.
+                You can turn update checks off in Settings › Updates, and source builds do not check for updates.
               </p>
             </div>
           </details>
@@ -704,14 +702,15 @@ cd vibekit
           <li><a href="https://github.com/aryarashid/vibekit">GitHub</a></li>
           <li><a href="https://github.com/aryarashid/vibekit/releases/latest">Releases</a></li>
           <li><a href="https://github.com/aryarashid/vibekit#troubleshooting">Troubleshooting</a></li>
-          <li><a href="https://github.com/aryarashid/vibekit#privacy">Privacy</a></li>
+          <li><a href="./privacy.html">Privacy policy</a></li>
+          <li><a href="./terms.html">Terms of use</a></li>
           <li><a href="https://github.com/aryarashid/vibekit/issues">Support</a></li>
           <li><a href="https://github.com/aryarashid/vibekit/blob/main/LICENSE">MIT License</a></li>
           <li><a href="./llms.txt">llms.txt</a></li>
         </ul>
       </div>
       <p class="footer-note">
-        Free and open source under the MIT License. Native Swift app for macOS 14 or later. Runs locally and sends no analytics.
+        &copy; 2026 Rubix Labs, Inc. Free and open source under the MIT License. Native Swift app for macOS 14 or later.
       </p>
     </div>
   </footer>

@@ -122,7 +122,7 @@ check("Info.plist NSHumanReadableCopyright matches MIT license",
 check("Info.plist CFBundleDisplayName is Vibe Kit",
       plist.get("CFBundleDisplayName") == "Vibe Kit", str(plist.get("CFBundleDisplayName")))
 check("Info.plist disables Sparkle system profile (matches Privacy docs)",
-      plist.get("SUEnableSystemProfile") is False and "sends no system profile" in readme,
+      plist.get("SUEnableSystemProfile") is False and "send no system profile" in readme,
       str(plist.get("SUEnableSystemProfile")))
 check("Info.plist checks for updates daily (86400s, matches Updates docs)",
       plist.get("SUScheduledCheckInterval") == 86400 and "once a day" in readme,
@@ -515,13 +515,15 @@ check("README links to the public landing site", site_origin in readme, f"missin
 if build_site.returncode == 0:
     site_index = open(os.path.join(site_out, "index.html"), encoding="utf-8").read()
     site_404 = open(os.path.join(site_out, "404.html"), encoding="utf-8").read()
+    site_privacy = open(os.path.join(site_out, "privacy.html"), encoding="utf-8").read()
+    site_terms = open(os.path.join(site_out, "terms.html"), encoding="utf-8").read()
     site_css = open(os.path.join(site_out, "styles.css"), encoding="utf-8").read()
     site_robots = open(os.path.join(site_out, "robots.txt"), encoding="utf-8").read()
     site_sitemap = open(os.path.join(site_out, "sitemap.xml"), encoding="utf-8").read()
     site_manifest_raw = open(os.path.join(site_out, "site.webmanifest"), encoding="utf-8").read()
     site_llms = open(os.path.join(site_out, "llms.txt"), encoding="utf-8").read()
 
-    for name, text in (("site/index.html", site_index), ("site/404.html", site_404), ("site/llms.txt", site_llms)):
+    for name, text in (("site/index.html", site_index), ("site/404.html", site_404), ("site/privacy.html", site_privacy), ("site/terms.html", site_terms), ("site/llms.txt", site_llms)):
         check(f"{name} has no em dashes", "\u2014" not in text, f"found em dash in {name}")
 
     class SiteHTMLParser(HTMLParser):
@@ -721,8 +723,9 @@ if build_site.returncode == 0:
     check("site/index.html displays current VERSION in download copy",
           f"v{version}" in site_index and f"Vibe Kit {version}" in site_index,
           f"expected v{version} and 'Vibe Kit {version}' in site/index.html")
-    check("site/index.html links Privacy, Support/Issues, Troubleshooting, and CLI & MCP docs",
-          "https://github.com/aryarashid/vibekit#privacy" in site_index
+    check("site/index.html links Privacy, Terms, Support/Issues, Troubleshooting, and CLI & MCP docs",
+          "./privacy.html" in site_index
+          and "./terms.html" in site_index
           and "https://github.com/aryarashid/vibekit/issues" in site_index
           and "https://github.com/aryarashid/vibekit#troubleshooting" in site_index
           and "https://github.com/aryarashid/vibekit#command-line--mcp" in site_index)
@@ -753,8 +756,9 @@ if build_site.returncode == 0:
     except json.JSONDecodeError as exc:
         check("site/site.webmanifest is valid JSON", False, str(exc))
     check("site/llms.txt matches current VERSION", f"Latest version: {version}" in site_llms)
-    check("site/llms.txt links Privacy and Support/Issues",
-          "https://github.com/aryarashid/vibekit#privacy" in site_llms
+    check("site/llms.txt links Privacy, Terms, and Support/Issues",
+          f"{site_origin}privacy.html" in site_llms
+          and f"{site_origin}terms.html" in site_llms
           and "https://github.com/aryarashid/vibekit/issues" in site_llms)
 
     # CSS & HTML accessibility: hide whole mobile nav landmark before it wraps/overflows, keep header wrappable

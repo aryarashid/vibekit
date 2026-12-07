@@ -207,8 +207,8 @@ struct SettingsPage: View {
                         .disabled(settings.lidHelperBusy)
                 }
             } else if settings.lidStayAwake {
-                lidNotice("The screen turns off when the lid closes, and work keeps running until the time is up. While not docked, on battery at 15% or less it stops holding the Mac awake (sleeping at once if the lid is closed); while docked to a display it stays awake."
-                    + (settings.hotspotRescue ? " If Wi-Fi is on but disconnected with no wired network and at least 2 minutes left, Vibe Kit tries to join your own iPhone's hotspot, using its cellular data." : ""))
+                lidNotice("The screen turns off when the lid closes, and work keeps running until the timer ends. While not docked, battery at 15% or less stops holding the Mac awake and lets it sleep. Docked Macs stay awake."
+                    + (settings.hotspotRescue ? " With Wi-Fi disconnected, no wired network, and at least 2 minutes left, Vibe Kit tries to join your iPhone's hotspot over cellular data." : ""))
             } else if settings.lidHelperInstalled {
                 HStack(alignment: .firstTextBaseline, spacing: 6) {
                     Text("Off. The helper is installed but does nothing.")

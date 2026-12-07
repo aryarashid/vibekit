@@ -12,21 +12,21 @@
 ## Requirements
 
 - macOS 14 or later (Apple silicon and Intel)
-- Runs locally on your Mac with no telemetry or analytics
+- Runs locally on your Mac with no analytics or usage tracking
 - Automatic updates via Sparkle when installed in `/Applications` or `~/Applications` (can be disabled in Settings)
 
-## What Vibe Kit Does
+## What Vibe Kit does
 
-- **Dev server discovery:** Reads local listeners directly from the kernel via `libproc` (no shelling out to `lsof` or `ps`). Recognises Vite, Next.js, Astro, Django, FastAPI, Rails, Phoenix, Go, Rust, Swift, local AI servers (Ollama, llama.cpp, vLLM, MLX LM, LiteLLM), workflow engines (Inngest, Temporal), databases (PostgreSQL, Redis, MySQL, MongoDB, MinIO), and services (Docker, OrbStack, Mailpit, RabbitMQ, ngrok, Cloudflare Tunnel).
-- **Docker and OrbStack containers:** Queries the local Docker Unix socket (`DOCKER_HOST`, `~/.orbstack/run/docker.sock`, `/var/run/docker.sock`, `~/.docker/run/docker.sock`) to display published container ports as the service running inside each container.
-- **Project, branch, and worktree naming:** Shows git repository, subfolder, branch, linked worktree slug (including bare repositories), and the launcher app or coding agent (such as Claude Code, Ghostty, or launchd).
-- **One-click and keyboard control:** Open in browser, copy URL or database connection URL, restart in a detached session with live color logs, stop or force quit, stop all dev servers, open folder in editor or terminal, and view LAN QR codes.
-- **Crash notices and shared port warnings:** Surfaces crashed servers with exit codes and logs, and flags IPv4/IPv6 port conflicts (including macOS AirPlay Receiver on ports 5000 and 7000) with explicit `127.0.0.1` or `[::1]` URLs.
-- **Prompts tab (`⌃⌥⌘P`):** Stores reusable prompts for coding agents in `~/Library/Application Support/VibeKit/prompts.json` with `{{url}}`, `{{port}}`, `{{branch}}`, `{{project}}`, and `{{clipboard}}` variables, pinning, and optional paste-into-front-app.
-- **Lid-sleep timer:** Optional 15, 30, 45, or 60 minute timer to keep a MacBook awake after closing the lid, with a 15% low-battery cutoff and optional iPhone Personal Hotspot reconnect.
-- **Accessibility:** Full keyboard navigation (`⌃⌥⌘V` / `⌃⌥⌘P`), VoiceOver custom actions and announcements, Reduce Motion support, and macOS Increase Contrast support.
+- **Dev server discovery.** Reads local listeners directly from the kernel via `libproc` (no shelling out to `lsof` or `ps`). Recognizes Vite, Next.js, Astro, Django, FastAPI, Rails, Phoenix, Go, Rust, Swift, local AI servers (Ollama, llama.cpp, vLLM, MLX LM, LiteLLM), workflow engines (Inngest, Temporal), databases (PostgreSQL, Redis, MySQL, MongoDB, MinIO), and services (Docker, OrbStack, Mailpit, RabbitMQ, ngrok, Cloudflare Tunnel).
+- **Docker and OrbStack containers.** Queries the local Docker Unix socket (`DOCKER_HOST`, `~/.orbstack/run/docker.sock`, `/var/run/docker.sock`, `~/.docker/run/docker.sock`) to display published container ports as the service running inside each container.
+- **Project, branch, and worktree naming.** Shows git repository, subfolder, branch, linked worktree slug (including bare repositories), and the launcher app or coding agent (such as Claude Code, Ghostty, or launchd).
+- **Direct server actions.** Open in browser, copy URL or database connection URL, restart in a detached session with live color logs, stop or force quit, stop all dev servers, open folder in editor or terminal, and view LAN QR codes.
+- **Crash notices and shared port warnings.** Surfaces crashed servers with exit codes and logs, and flags IPv4/IPv6 port conflicts (including macOS AirPlay Receiver on ports 5000 and 7000) with explicit `127.0.0.1` or `[::1]` URLs.
+- **Prompts tab (`⌃⌥⌘P`).** Stores reusable prompts for coding agents in `~/Library/Application Support/VibeKit/prompts.json` with `{{url}}`, `{{port}}`, `{{branch}}`, `{{project}}`, and `{{clipboard}}` variables, pinning, and optional paste-into-front-app.
+- **Lid-sleep timer.** Optional 15, 30, 45, or 60 minute timer to keep a MacBook awake after closing the lid, with a 15% low-battery cutoff and optional iPhone Personal Hotspot reconnect.
+- **Accessibility.** Full keyboard navigation (`⌃⌥⌘V` / `⌃⌥⌘P`), VoiceOver custom actions and announcements, Reduce Motion support, and macOS Increase Contrast support.
 
-## Command Line (`vibekit`)
+## Command line (`vibekit`)
 
 Install the symlink from **Settings › Command line**, or invoke `/Applications/Vibe Kit.app/Contents/MacOS/VibeKit` directly:
 
@@ -40,7 +40,7 @@ Install the symlink from **Settings › Command line**, or invoke `/Applications
 - `vibekit --toggle [servers|prompts] [--query <text>]`
 - `vibekit --mcp [--allow-control]`
 
-## MCP Server
+## MCP server
 
 Register the binary as a stdio MCP server for Claude Code, Codex, Cursor, or other MCP clients:
 
@@ -56,17 +56,18 @@ Tools:
 - `stop_server` (requires `--allow-control`)
 - `restart_server` (requires `--allow-control`)
 
-## Privacy, Permissions, and Lifecycle
+## Privacy, permissions, and lifecycle
 
-- **Privacy:** Runs locally on your Mac with zero analytics or telemetry. Environment variables read to restart a server stay in memory only and are never written to disk, logged, or shown. Release builds fetch `appcast.xml` from GitHub once a day for Sparkle updates with no system profile or identifiers (disable in Settings › Updates); source builds never check for updates.
-- **Permissions:** Signed and notarized with Apple Developer ID (no Terminal workaround). No special permissions are needed to discover, open, restart, or stop your own servers. Optional Accessibility access is requested only if you enable auto-pasting prompts, and an optional one-time administrator password is requested only if you enable the MacBook lid-sleep helper.
-- **Detached server sessions:** Servers Vibe Kit starts or restarts run in their own detached session and stay running even if you quit or update Vibe Kit.
-- **Clean uninstall:** Remove the optional lid-sleep helper and `vibekit` command-line link in Settings first if enabled, then quit and delete the app. Local state and prompts live in `~/Library/Application Support/VibeKit` and server logs live in `~/Library/Logs/VibeKit`.
+- **Privacy.** Runs locally on your Mac with no analytics or usage tracking. Environment variables read to restart a server stay in memory only and are not written to disk, logged, or shown. Release builds check GitHub for Sparkle updates without sending a system profile or personal identifiers (disable in Settings › Updates); source builds do not check for updates.
+- **Permissions.** Signed and notarized with Apple Developer ID (no Terminal workaround). No special permissions are needed to discover, open, restart, or stop your own servers. Optional Accessibility access is requested only if you enable auto-pasting prompts, and an optional one-time administrator password is requested only if you enable the MacBook lid-sleep helper.
+- **Detached server sessions.** Servers Vibe Kit starts or restarts run in their own detached session and stay running even if you quit or update Vibe Kit.
+- **Clean uninstall.** Remove the optional lid-sleep helper and `vibekit` command-line link in Settings first if enabled, then quit and delete the app. Local state and prompts live in `~/Library/Application Support/VibeKit` and server logs live in `~/Library/Logs/VibeKit`.
 
-## Documentation Links
+## Documentation links
 
-- [README and Install Guide](https://github.com/aryarashid/vibekit#install-and-try-it)
+- [README and install guide](https://github.com/aryarashid/vibekit#install-and-try-it)
 - [Troubleshooting](https://github.com/aryarashid/vibekit#troubleshooting)
-- [Privacy](https://github.com/aryarashid/vibekit#privacy)
-- [Command Line and MCP Reference](https://github.com/aryarashid/vibekit#command-line--mcp)
-- [Support and Issues](https://github.com/aryarashid/vibekit/issues)
+- [Privacy policy](https://aryarashid.github.io/vibekit/privacy.html)
+- [Terms of use](https://aryarashid.github.io/vibekit/terms.html)
+- [Command line and MCP reference](https://github.com/aryarashid/vibekit#command-line--mcp)
+- [Support and issues](https://github.com/aryarashid/vibekit/issues)
