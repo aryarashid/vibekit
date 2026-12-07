@@ -51,6 +51,9 @@ do {
             launcher.waitUntilExit()
             exit(launcher.terminationStatus)
         }
+        // A second copy, such as the one just dragged to Applications while the disk image copy runs, shows the
+        // running copy's panel and exits, or takes over from a disk image copy. See SingleInstance.swift.
+        guard SingleInstance.claim() else { exit(0) }
         let app = NSApplication.shared
         let delegate = AppDelegate()
         app.delegate = delegate
