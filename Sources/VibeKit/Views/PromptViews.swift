@@ -142,7 +142,7 @@ struct PromptListPage: View {
                 emptyState
             } else if list.isEmpty {
                 VStack(spacing: 6) {
-                    Text("No prompts match “\(query)”").font(.system(size: 13, weight: .semibold))
+                    Text("No prompts match \"\(query)\"").font(.system(size: 13, weight: .semibold))
                     Text("Search looks in titles and text.").font(Theme.metaFont).foregroundStyle(.secondary)
                 }
                 .frame(maxWidth: .infinity)
@@ -192,7 +192,7 @@ struct PromptListPage: View {
                 .foregroundStyle(Theme.violet)
                 .padding(.bottom, 2)
                 .accessibilityHidden(true)
-            Text("Keep your best prompts one key away")
+            Text("Save prompts for coding agents")
                 .font(.system(size: 13, weight: .semibold))
             Text("Pick a prompt to copy it, or paste it straight into the app you are in. To save text from any app, select it, right-click and choose Services › Add to Vibe Kit.")
                 .font(Theme.metaFont)
@@ -219,7 +219,7 @@ struct PromptListPage: View {
             Divider().opacity(0.6)
             HStack(spacing: 8) {
                 if let deleted = prompts.deleted {
-                    Text("Deleted “\(deleted.displayTitle)”")
+                    Text("Deleted \"\(deleted.displayTitle)\"")
                         .font(Theme.metaFont)
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
@@ -344,7 +344,7 @@ struct PromptListPage: View {
 
     private func copyOnly(_ prompt: Prompt) {
         prompts.copy(prompt, expandedText: expandedText(for: prompt))
-        store.show(Toast(message: "Copied “\(prompt.displayTitle)”"))
+        store.show(Toast(message: "Copied \"\(prompt.displayTitle)\""))
     }
 
     private func togglePin(_ prompt: Prompt) {
