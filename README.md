@@ -22,6 +22,14 @@ Requires macOS 14 or later. The signed, notarized download supports Apple silico
 2. Open **Vibe Kit** from Applications. The panel opens automatically on first launch; click the **V** in the menu bar or press **⌃⌥⌘V** anytime after.
 3. Type a project name or port to find a running server, or type any port number to check if it is free. Select a server and press **Return** to open it. If no dev servers appear yet, start one as you normally would and it appears automatically. Still missing? See [Troubleshooting](#troubleshooting).
 
+### Or install with Homebrew
+
+```sh
+brew install --cask rubix-labs-hq/tap/vibekit
+```
+
+This installs the same signed release into `/Applications`. Vibe Kit then updates itself, so `brew upgrade` leaves it alone unless you pass `--greedy`.
+
 ### Try it from the terminal
 
 The app binary doubles as the command line. With the current release installed, these work right away:

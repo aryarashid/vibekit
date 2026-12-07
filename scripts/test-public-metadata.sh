@@ -68,6 +68,10 @@ for tag in re.findall(r"<img\b[^>]*>", prose):
 for alt, src in re.findall(r"!\[([^\]]*)\]\(([^)]+)\)", prose):
     check(f"README image has alt text: {src}", bool(alt.strip()), "empty alt")
 
+# The Homebrew cask lives in the Rubix Labs tap; every install surface should offer the same command.
+BREW_INSTALL = "brew install --cask rubix-labs-hq/tap/vibekit"
+check("README offers the Homebrew cask", BREW_INSTALL in readme)
+
 # The first lines are what GitHub and search results quote.
 first = [line for line in readme.splitlines() if line.strip()][:2]
 check("README opens with the product name", first and first[0].strip() == "# Vibe Kit", first[:1])
@@ -484,6 +488,7 @@ check("release page starts with the tagline", body.startswith("**Find and manage
 check("release page links this version's DMG",
       "https://github.com/aryarashid/vibekit/releases/download/v9.8.7/Vibe-Kit.dmg" in body, body)
 check(f"release page says what it needs (macOS {min_os_major})", f"macOS {min_os_major} or later" in body, body)
+check("release page offers the Homebrew cask", BREW_INSTALL in body, body)
 check("release page links Troubleshooting", "github.com/aryarashid/vibekit#troubleshooting" in body, body)
 check("release page has no em dashes", "\u2014" not in body, "found em dash in release page")
 check("release page keeps the generated notes after the intro",
@@ -755,6 +760,10 @@ if build_site.returncode == 0:
                 check(f"site/site.webmanifest icon {isrc} exists", os.path.exists(os.path.join(site_out, isrc[2:])))
     except json.JSONDecodeError as exc:
         check("site/site.webmanifest is valid JSON", False, str(exc))
+    check("site/index.html offers the Homebrew cask with a copy button",
+          f'data-copy-text="{BREW_INSTALL}"' in site_index and 'id="homebrew"' in site_index
+          and 'href="#homebrew"' in site_index)
+    check("site/llms.txt offers the Homebrew cask", BREW_INSTALL in site_llms)
     check("site/llms.txt matches current VERSION", f"Latest version: {version}" in site_llms)
     check("site/llms.txt links Privacy, Terms, and Support/Issues",
           f"{site_origin}privacy.html" in site_llms
