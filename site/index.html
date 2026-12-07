@@ -509,7 +509,7 @@ vibekit prompt review       <span class="code-comment"># expand saved prompt</sp
             <div class="code-block">
               <div class="code-block-head">
                 <span class="code-block-label">Claude Code</span>
-                <button type="button" class="copy-btn" hidden data-copy-text='claude mcp add vibekit -- "/Applications/Vibe Kit.app/Contents/MacOS/VibeKit" --mcp' data-copied-announcement="Claude Code MCP command copied." aria-label="Copy Claude Code MCP command">Copy</button>
+                <button type="button" class="copy-btn" hidden data-copy-text='claude mcp add vibekit -- "/Applications/Vibe Kit.app/Contents/MacOS/VibeKit" --mcp' data-copied-announcement="Claude Code MCP command copied." data-copied-aria-label="Copied Claude Code MCP command" aria-label="Copy Claude Code MCP command">Copy</button>
               </div>
               <pre tabindex="0"><code>claude mcp add vibekit -- \
   "/Applications/Vibe Kit.app/Contents/MacOS/VibeKit" \
@@ -518,13 +518,13 @@ vibekit prompt review       <span class="code-comment"># expand saved prompt</sp
             <div class="code-block">
               <div class="code-block-head">
                 <span class="code-block-label">Codex</span>
-                <button type="button" class="copy-btn" hidden data-copy-text='codex mcp add vibekit -- "/Applications/Vibe Kit.app/Contents/MacOS/VibeKit" --mcp' data-copied-announcement="Codex MCP command copied." aria-label="Copy Codex MCP command">Copy</button>
+                <button type="button" class="copy-btn" hidden data-copy-text='codex mcp add vibekit -- "/Applications/Vibe Kit.app/Contents/MacOS/VibeKit" --mcp' data-copied-announcement="Codex MCP command copied." data-copied-aria-label="Copied Codex MCP command" aria-label="Copy Codex MCP command">Copy</button>
               </div>
               <pre tabindex="0"><code>codex mcp add vibekit -- \
   "/Applications/Vibe Kit.app/Contents/MacOS/VibeKit" \
   --mcp</code></pre>
             </div>
-            <ul class="tool-pills" aria-label="Available MCP tools">
+            <ul class="tool-pills" role="list" aria-label="Available MCP tools">
               <li>list_servers</li>
               <li>check_port</li>
               <li>probe_server</li>
@@ -575,7 +575,7 @@ vibekit prompt review       <span class="code-comment"># expand saved prompt</sp
             <div class="code-block">
               <div class="code-block-head">
                 <span class="code-block-label">Terminal</span>
-                <button type="button" class="copy-btn" hidden data-copy-text="git clone https://github.com/aryarashid/vibekit.git&#10;cd vibekit&#10;./scripts/install.sh" data-copied-announcement="Build from source commands copied." aria-label="Copy build from source commands">Copy</button>
+                <button type="button" class="copy-btn" hidden data-copy-text="git clone https://github.com/aryarashid/vibekit.git&#10;cd vibekit&#10;./scripts/install.sh" data-copied-announcement="Build from source commands copied." data-copied-aria-label="Copied build from source commands" aria-label="Copy build from source commands">Copy</button>
               </div>
               <pre tabindex="0"><code>git clone \
   https://github.com/aryarashid/vibekit.git
@@ -774,6 +774,12 @@ cd vibekit
         }
         var defaultLabel = btn.getAttribute("data-copy-label") || btn.textContent.trim();
         var copiedLabel = btn.getAttribute("data-copied-label") || "Copied";
+        var defaultAriaLabel = btn.getAttribute("aria-label");
+        var copiedAriaLabel = btn.getAttribute("data-copied-aria-label");
+        if (!copiedAriaLabel && defaultAriaLabel !== null) {
+          var replacedAria = defaultAriaLabel.replace(/^Copy\b/i, copiedLabel);
+          copiedAriaLabel = replacedAria !== defaultAriaLabel ? replacedAria : (copiedLabel + ": " + defaultAriaLabel);
+        }
         var copiedAnnouncement = btn.getAttribute("data-copied-announcement") || (copiedLabel + ".");
         var timer = null;
 
@@ -785,10 +791,16 @@ cd vibekit
             }
             if (ok) {
               btn.textContent = copiedLabel;
+              if (copiedAriaLabel !== null) {
+                btn.setAttribute("aria-label", copiedAriaLabel);
+              }
               btn.setAttribute("data-copied", "true");
               announceStatus(copiedAnnouncement);
               timer = setTimeout(function () {
                 btn.textContent = defaultLabel;
+                if (defaultAriaLabel !== null) {
+                  btn.setAttribute("aria-label", defaultAriaLabel);
+                }
                 btn.removeAttribute("data-copied");
               }, 2000);
             } else {

@@ -532,7 +532,8 @@ if build_site.returncode == 0:
             self.pres = []
             self.mains = []
             self.prohibited_aria = []
-            self.shortcut_lists = []
+            self.labeled_lists = []
+            self.copy_buttons = []
             self.faq_questions = []
             self.in_faq_q = False
             self.cur_faq_q = ""
@@ -571,8 +572,10 @@ if build_site.returncode == 0:
                 self.mains.append(d)
             if tag in ("div", "span") and "aria-label" in d and not d.get("role"):
                 self.prohibited_aria.append((tag, d))
-            if tag == "ul" and "shortcut-strip" in d.get("class", "").split():
-                self.shortcut_lists.append(d)
+            if tag == "ul" and ("aria-label" in d or "shortcut-strip" in d.get("class", "").split()):
+                self.labeled_lists.append(d)
+            if tag == "button" and "data-copy-text" in d:
+                self.copy_buttons.append(d)
             if tag == "summary" and "faq-q" in d.get("class", "").split():
                 self.in_faq_q = True
                 self.cur_faq_q = ""
@@ -671,11 +674,20 @@ if build_site.returncode == 0:
               f"visible={len(idx_p.faq_questions)} schema={len(schema_qs)}")
     check("site/index.html keeps OS-aware notice hidden by default and includes polite live status region",
           'id="os-notice" hidden' in site_index and 'aria-live="polite"' in site_index)
-    copy_buttons = re.findall(r"<button\b[^>]*data-copy-text=[^>]*>", site_index)
     check("site/index.html copy buttons define distinct data-copied-announcement messages",
-          bool(copy_buttons) and all('data-copied-announcement="' in b for b in copy_buttons)
+          bool(idx_p.copy_buttons) and all(bool(b.get("data-copied-announcement", "").strip()) for b in idx_p.copy_buttons)
           and "announceStatus(" in site_index,
-          f"found {len(copy_buttons)} copy buttons")
+          f"found {len(idx_p.copy_buttons)} copy buttons")
+    labeled_copy_buttons = [b for b in idx_p.copy_buttons if "aria-label" in b]
+    check("site/index.html copy buttons with aria-label sync copied accessible name (WCAG 2.5.3 Label in Name)",
+          bool(labeled_copy_buttons)
+          and all(
+              (b.get("data-copied-label", "Copied").lower() in b.get("data-copied-aria-label", "").lower())
+              for b in labeled_copy_buttons
+          )
+          and 'btn.setAttribute("aria-label", copiedAriaLabel)' in site_index
+          and 'btn.setAttribute("aria-label", defaultAriaLabel)' in site_index,
+          str(labeled_copy_buttons))
     pages_workflow = open(".github/workflows/pages.yml", encoding="utf-8").read()
     check("pages.yml separates build and deploy jobs so failed deploy reruns do not upload duplicate artifacts",
           bool(re.search(r"^\s+build:\s*$", pages_workflow, flags=re.M))
@@ -761,9 +773,9 @@ if build_site.returncode == 0:
     check("site/index.html <main id=\"main\"> accepts programmatic focus (tabindex=\"-1\")",
           any(m.get("id") == "main" and m.get("tabindex") == "-1" for m in idx_p.mains),
           str(idx_p.mains))
-    check("site/index.html shortcut-strip preserves Safari list semantics (role=\"list\")",
-          bool(idx_p.shortcut_lists) and all(u.get("role") == "list" for u in idx_p.shortcut_lists),
-          str(idx_p.shortcut_lists))
+    check("site/index.html labeled unordered lists preserve Safari list semantics (role=\"list\")",
+          len(idx_p.labeled_lists) >= 2 and all(u.get("role") == "list" for u in idx_p.labeled_lists),
+          str(idx_p.labeled_lists))
     check("site/index.html has no prohibited aria-label on generic div/span without role",
           not idx_p.prohibited_aria, str(idx_p.prohibited_aria))
 
