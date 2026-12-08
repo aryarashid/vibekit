@@ -249,6 +249,8 @@ With `--mcp`, coding agents (Claude Code, Codex, Cursor and others) can call Vib
 | `stop_server` (`--allow-control`) | `target` (string, required) | Stop a server by port, PID or project/title. Refuses containers. |
 | `restart_server` (`--allow-control`) | `target` (string, required) | Restart a server in a detached session, wait up to 10 s for a port, and fail with recent log lines if it exits first. Refuses containers, missing folders, missing executables and servers without a launch command. |
 
+Each tool describes itself to the client: a title, what every argument means, and whether it only reads. The five tools without `--allow-control` are marked read-only, so a client that honors MCP tool annotations can run them without asking, and `stop_server` and `restart_server` are marked destructive. On connect, the server also sends short instructions on when to call each tool.
+
 To connect an agent, register the app binary as a stdio server. The full path works even without the `vibekit` link:
 
 ```sh
