@@ -606,11 +606,22 @@ public final class PortScanner: @unchecked Sendable {
     /// When a port is bound on several addresses, all interfaces wins, then localhost, so the URL reaches it.
     static func orderedPorts(_ bindings: [PortBinding], argvs: [[String]], preferred: [UInt16] = []) -> [PortBinding] {
         func reach(_ binding: PortBinding) -> Int {
-            binding.isWildcard ? (binding.acceptsIPv4 ? 4 : 3) : binding.isLocalhost ? 2 : binding.isLoopback ? 1 : 0
+            if binding.isWildcard { return binding.acceptsIPv4 ? 5 : 4 }
+            if binding.isLocalhost { return binding.acceptsIPv4 ? 3 : 2 }
+            return binding.isLoopback ? 1 : 0
         }
         var byPort: [UInt16: PortBinding] = [:]
         for binding in bindings {
-            if let existing = byPort[binding.port], reach(existing) >= reach(binding) { continue }
+            if let existing = byPort[binding.port] {
+                // Separate IPv4 and IPv6 wildcard sockets on the same port (AirPlay Receiver, nginx, Docker) accept
+                // both families, just like a single dual-stack `::` socket. Keep that dual-stack capability so
+                // shared-port disambiguation knows which address family still reaches this server.
+                if existing.isWildcard && binding.isWildcard && existing.isIPv6 != binding.isIPv6 {
+                    byPort[binding.port] = PortBinding(port: binding.port, address: "::", isIPv6: true, acceptsIPv4: true)
+                    continue
+                }
+                if reach(existing) >= reach(binding) { continue }
+            }
             byPort[binding.port] = binding
         }
         let inspectors = inspectorPorts(argvs)

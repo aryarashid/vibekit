@@ -34,6 +34,20 @@ struct PortSelectionTests {
         #expect(PortScanner.orderedPorts([v4(5174), v4(5173)], hints: []).map(\.port) == [5173, 5174])
     }
 
+    /// Separate IPv4 and IPv6 wildcard sockets on the same port (AirPlay Receiver, nginx, Docker) collapse into one
+    /// dual-stack `::` binding regardless of socket order, and `127.0.0.1` deterministically beats `::1`.
+    @Test func orderedPortsPreservesDualStackWildcardsAndPrefersIPv4LoopbackDeterministically() {
+        let mergedForward = PortScanner.orderedPorts([v4(5000, "0.0.0.0"), v6(5000, "::", acceptsIPv4: false)], hints: [])
+        let mergedReverse = PortScanner.orderedPorts([v6(5000, "::", acceptsIPv4: false), v4(5000, "0.0.0.0")], hints: [])
+        #expect(mergedForward == [PortBinding(port: 5000, address: "::", isIPv6: true, acceptsIPv4: true)])
+        #expect(mergedReverse == [PortBinding(port: 5000, address: "::", isIPv6: true, acceptsIPv4: true)])
+
+        let loopbackV6First = PortScanner.orderedPorts([v6(5173, "::1", acceptsIPv4: false), v4(5173, "127.0.0.1")], hints: [])
+        let loopbackV4First = PortScanner.orderedPorts([v4(5173, "127.0.0.1"), v6(5173, "::1", acceptsIPv4: false)], hints: [])
+        #expect(loopbackV6First == [v4(5173, "127.0.0.1")])
+        #expect(loopbackV4First == [v4(5173, "127.0.0.1")])
+    }
+
     /// A debugger port answers only WebSocket requests, so it is never the page to open.
     @Test func anInspectorPortIsNeverThePage() {
         let named = PortScanner.orderedPorts([v4(43183), v4(43184)], hints: ["node", "--inspect=127.0.0.1:43183", "server.js"])
@@ -115,6 +129,38 @@ struct PortURLTests {
         #expect(s.localURL(for: 3001)?.absoluteString == "http://localhost:3001")
         #expect(s.host(for: v4(8080, "192.168.1.5"), explicitLoopback: true) == "192.168.1.5")
         #expect(s.host(for: v6(8080, "fe80::1%en0")) == "[fe80::1%25en0]")
+    }
+
+    /// A dual-stack `::` listener sharing a port with a `127.0.0.1` listener (e.g. Node beside Flask) is only reached
+    /// on `[::1]`, because macOS delivers `127.0.0.1` to the more specific IPv4 socket. Against a `::1` peer, `127.0.0.1`
+    /// reaches the dual-stack listener instead.
+    @Test func peerAwareHostRoutesDualStackWildcardToTheUncontestedFamily() {
+        let dualBinding = v6(3000, "::", acceptsIPv4: true)
+        let ipv4Binding = v4(3000, "127.0.0.1")
+        let ipv6Binding = v6(3000, "::1", acceptsIPv4: false)
+        let dual = Server(id: "dual", pid: 1, rootPid: 1, listenerPids: [1], startDate: Date(), ports: [dualBinding],
+                          framework: .next, project: nil, processName: "node", executable: "/bin/node", command: "next dev",
+                          directory: nil, launch: nil)
+        let ipv4Peer = Server(id: "v4", pid: 2, rootPid: 2, listenerPids: [2], startDate: Date(), ports: [ipv4Binding],
+                              framework: .python, project: nil, processName: "python3", executable: "/usr/bin/python3",
+                              command: "python3 -m http.server 3000", directory: nil, launch: nil)
+        let ipv6Peer = Server(id: "v6", pid: 3, rootPid: 3, listenerPids: [3], startDate: Date(), ports: [ipv6Binding],
+                              framework: .vite, project: nil, processName: "vite", executable: "/bin/node", command: "vite",
+                              directory: nil, launch: nil)
+
+        #expect(dual.localURL(for: dualBinding, among: [dual])?.absoluteString == "http://localhost:3000")
+
+        let withV4 = [dual, ipv4Peer]
+        #expect(dual.host(for: dualBinding, among: withV4) == "[::1]")
+        #expect(dual.localURL(for: dualBinding, among: withV4)?.absoluteString == "http://[::1]:3000")
+        #expect(ipv4Peer.host(for: ipv4Binding, among: withV4) == "127.0.0.1")
+        #expect(ipv4Peer.localURL(for: ipv4Binding, among: withV4)?.absoluteString == "http://127.0.0.1:3000")
+
+        let withV6 = [dual, ipv6Peer]
+        #expect(dual.host(for: dualBinding, among: withV6) == "127.0.0.1")
+        #expect(dual.localURL(for: dualBinding, among: withV6)?.absoluteString == "http://127.0.0.1:3000")
+        #expect(ipv6Peer.host(for: ipv6Binding, among: withV6) == "[::1]")
+        #expect(ipv6Peer.localURL(for: ipv6Binding, among: withV6)?.absoluteString == "http://[::1]:3000")
     }
 
     @Test func secureURL() {

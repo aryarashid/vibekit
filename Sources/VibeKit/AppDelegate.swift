@@ -176,6 +176,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let login = NSMenuItem(title: "Launch at Login", action: #selector(toggleLaunchAtLogin), keyEquivalent: "")
         login.target = self
         login.state = settings.launchAtLogin ? .on : .off
+        login.isEnabled = !settings.isRunningFromTemporaryLocation || settings.launchAtLogin
+        if settings.isRunningFromTemporaryLocation && !settings.launchAtLogin {
+            login.toolTip = "Move Vibe Kit to Applications to launch at login."
+        } else if settings.launchAtLoginRequiresApproval {
+            login.toolTip = "Allow Vibe Kit in System Settings › Login Items & Extensions."
+        }
         menu.addItem(login)
         let logs = NSMenuItem(title: "Show Logs Folder", action: #selector(openLogs), keyEquivalent: "")
         logs.target = self

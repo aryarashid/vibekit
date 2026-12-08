@@ -398,6 +398,7 @@ final class PanelTests: XCTestCase {
             try? FileManager.default.removeItem(at: tempDir)
         }
         let store = ServerStore(settings: Settings(defaults: defaults), persistenceDirectory: tempDir, logsDirectory: tempDir)
+        store.liveScanning = false
         let now = Date()
         let v4 = Server(
             id: "v4", pid: 10, rootPid: 10, listenerPids: [10], startDate: now,
@@ -693,6 +694,150 @@ final class PanelTests: XCTestCase {
         while panel.frame.height >= heightWithBanner - 20 && Date() < deadline { pump(0.01) }
         XCTAssertLessThan(panel.frame.height, heightWithBanner - 20,
                           "Dismissing the install-location banner must shrink the panel height")
+    }
+
+    /// Dual-stack `::` servers sharing a port with `127.0.0.1` or `::1` peers must get consistent badges, URLs,
+    /// CLI records, and fresh HTTP probes whenever their effective host or primary port changes.
+    func testDualStackSharedPortDisambiguationAndProbeEndpointInvalidation() throws {
+        let name = "VibeKitTests.dualstack.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: name)!
+        let tempDir = FileManager.default.temporaryDirectory.appendingPathComponent(name)
+        defer {
+            defaults.removePersistentDomain(forName: name)
+            try? FileManager.default.removeItem(at: tempDir)
+        }
+        let store = ServerStore(settings: Settings(defaults: defaults), persistenceDirectory: tempDir, logsDirectory: tempDir)
+        store.liveScanning = false
+        let now = Date()
+        func makeServer(id: String, port: UInt16, address: String, isIPv6: Bool, acceptsIPv4: Bool) -> Server {
+            Server(
+                id: id, pid: 10, rootPid: 10, listenerPids: [10], startDate: now,
+                ports: [PortBinding(port: port, address: address, isIPv6: isIPv6, acceptsIPv4: acceptsIPv4)],
+                framework: .next, project: Project(name: id, root: "/tmp/\(id)", subpath: nil, branch: "main", worktree: nil),
+                processName: "node", executable: "/usr/bin/node", command: "next dev", directory: "/tmp/\(id)", launch: nil
+            )
+        }
+
+        store.probePage = { host, port in
+            PageInfo(status: 200, title: "\(host):\(port)")
+        }
+
+        // 1. Dual-stack server alone uses `localhost:3000`.
+        let dual3000 = makeServer(id: "dual", port: 3000, address: "::", isIPv6: true, acceptsIPv4: true)
+        store.isPanelOpen = true
+        store.apply([dual3000])
+        let d1 = Date().addingTimeInterval(2)
+        while store.pages["dual"]?.title != "localhost:3000" && Date() < d1 { pump(0.01) }
+        XCTAssertEqual(store.url(for: dual3000)?.absoluteString, "http://localhost:3000")
+        XCTAssertEqual(store.pages["dual"]?.title, "localhost:3000")
+
+        // 2. An IPv4 `127.0.0.1:3000` peer arrives: dual-stack server must route and re-probe on `[::1]:3000`,
+        // while the IPv4 peer routes on `127.0.0.1:3000`, and CLI JSON agrees.
+        let ipv4Peer = makeServer(id: "v4", port: 3000, address: "127.0.0.1", isIPv6: false, acceptsIPv4: true)
+        store.apply([dual3000, ipv4Peer])
+        XCTAssertEqual(store.sharedPortLabel(for: dual3000, binding: dual3000.ports[0]), "shared · IPv6")
+        XCTAssertEqual(store.sharedPortLabel(for: ipv4Peer, binding: ipv4Peer.ports[0]), "shared · IPv4")
+        XCTAssertEqual(store.url(for: dual3000)?.absoluteString, "http://[::1]:3000")
+        XCTAssertEqual(store.url(for: ipv4Peer)?.absoluteString, "http://127.0.0.1:3000")
+        let dualRecord = ListCommand.record(dual3000, host: nil, log: nil, cpu: false, allServers: [dual3000, ipv4Peer])
+        let v4Record = ListCommand.record(ipv4Peer, host: nil, log: nil, cpu: false, allServers: [dual3000, ipv4Peer])
+        XCTAssertEqual(dualRecord["url"] as? String, "http://[::1]:3000")
+        XCTAssertEqual(v4Record["url"] as? String, "http://127.0.0.1:3000")
+
+        let d2 = Date().addingTimeInterval(2)
+        while store.pages["dual"]?.title != "[::1]:3000" && Date() < d2 { pump(0.01) }
+        XCTAssertEqual(store.pages["dual"]?.title, "[::1]:3000", "shared-port arrival must invalidate stale localhost probe")
+
+        // 3. Against an IPv6-only `::1:3000` peer, dual-stack server routes to `127.0.0.1` and badges `shared · IPv4`.
+        let ipv6Peer = makeServer(id: "v6", port: 3000, address: "::1", isIPv6: true, acceptsIPv4: false)
+        store.apply([dual3000, ipv6Peer])
+        XCTAssertEqual(store.sharedPortLabel(for: dual3000, binding: dual3000.ports[0]), "shared · IPv4")
+        XCTAssertEqual(store.url(for: dual3000)?.absoluteString, "http://127.0.0.1:3000")
+        XCTAssertEqual(store.url(for: ipv6Peer)?.absoluteString, "http://[::1]:3000")
+
+        // 4. Same server `id` rebinds in place to port 3001: probe cache must invalidate and re-probe port 3001.
+        let dual3001 = makeServer(id: "dual", port: 3001, address: "::", isIPv6: true, acceptsIPv4: true)
+        store.apply([dual3001])
+        let d3 = Date().addingTimeInterval(2)
+        while store.pages["dual"]?.title != "localhost:3001" && Date() < d3 { pump(0.01) }
+        XCTAssertEqual(store.pages["dual"]?.title, "localhost:3001", "in-place port rebind must re-probe the new port")
+        store.isPanelOpen = false
+    }
+
+    /// If macOS dismisses the transient panel window outside `close()`, both `windowDidResignKey` and an explicit
+    /// `close()` must recover `store.isPanelOpen` and notify visibility observers even when `panel.isVisible` is already false.
+    func testCloseRecoversControllerAndStoreStateAfterExternalOrderOut() throws {
+        let (controller, store, name) = fixture()
+        defer { UserDefaults.standard.removePersistentDomain(forName: name) }
+        var visibilityEvents: [Bool] = []
+        controller.onVisibilityChange = { visibilityEvents.append($0) }
+
+        // 1. Key panel ordered out externally: resign-key recovery cleans up automatically.
+        controller.show(from: nil, tab: .servers)
+        pump(0.1)
+        let panel = try XCTUnwrap(NSApp.windows.compactMap { $0 as? Panel }.first { $0.isVisible })
+        XCTAssertTrue(store.isPanelOpen)
+        XCTAssertEqual(visibilityEvents, [true])
+
+        panel.orderOut(nil)
+        pump(0.05)
+        XCTAssertFalse(controller.isVisible)
+        XCTAssertFalse(store.isPanelOpen)
+        XCTAssertEqual(visibilityEvents, [true, false])
+
+        // 2. Even if the window is hidden without delegate delivery, `close()` still tears down controller and store state.
+        visibilityEvents.removeAll()
+        controller.show(from: nil, tab: .servers)
+        pump(0.1)
+        let savedDelegate = panel.delegate
+        panel.delegate = nil
+        panel.orderOut(nil)
+        panel.delegate = savedDelegate
+        XCTAssertFalse(controller.isVisible)
+        XCTAssertTrue(store.isPanelOpen)
+
+        controller.close()
+        pump(0.05)
+        XCTAssertFalse(store.isPanelOpen, "close() must recover store.isPanelOpen even when panel.isVisible is already false")
+        XCTAssertEqual(visibilityEvents, [true, false])
+    }
+
+    /// System sleep and session resign (screen lock / Fast User Switching) must dismiss the open popover cleanly.
+    func testWorkspaceSleepAndSessionResignCloseTheOpenPanel() {
+        let (controller, store, name) = fixture()
+        defer { UserDefaults.standard.removePersistentDomain(forName: name) }
+
+        for notification in [NSWorkspace.willSleepNotification, NSWorkspace.sessionDidResignActiveNotification] {
+            controller.show(from: nil, tab: .servers)
+            pump(0.05)
+            XCTAssertTrue(controller.isVisible)
+            XCTAssertTrue(store.isPanelOpen)
+
+            NSWorkspace.shared.notificationCenter.post(name: notification, object: NSWorkspace.shared)
+            pump(0.05)
+            XCTAssertFalse(controller.isVisible, "\(notification.rawValue) must close the panel")
+            XCTAssertFalse(store.isPanelOpen, "\(notification.rawValue) must clear store.isPanelOpen")
+        }
+    }
+
+    /// When the panel already resigned key while the pointer stayed in the menu bar, switching to another app
+    /// must close the panel immediately rather than waiting for the pointer to leave the menu bar.
+    func testMenuBarPollClosesWhenAppSwitchedWhilePointerRemainsInMenuBar() throws {
+        let (controller, store, name) = fixture()
+        defer { UserDefaults.standard.removePersistentDomain(forName: name) }
+
+        controller.show(from: nil, tab: .servers)
+        pump(0.05)
+        XCTAssertTrue(controller.isVisible)
+
+        // Same frontmost app while pointer is in menu bar and panel is not key: panel stays open.
+        controller.pollMenuBar(front: .current, pointerInMenuBar: true, frontmost: .current, isKeyWindow: false)
+        XCTAssertTrue(controller.isVisible)
+
+        // User switches apps (different frontmost app) while pointer stays in menu bar: panel closes immediately.
+        controller.pollMenuBar(front: nil, pointerInMenuBar: true, frontmost: .current, isKeyWindow: false)
+        XCTAssertFalse(controller.isVisible)
+        XCTAssertFalse(store.isPanelOpen)
     }
 
     private func pump(_ seconds: TimeInterval) {

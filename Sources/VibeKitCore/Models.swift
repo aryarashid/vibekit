@@ -237,6 +237,13 @@ public struct Server: Identifiable, Hashable, Sendable {
     /// Stable key for per-server HTTP check preferences.
     public var httpCheckKey: String { launch?.signature ?? "\(directory ?? processName):\(primaryPort)" }
 
+    /// The other servers in `servers` that also accept `localhost` traffic on `port`.
+    public func peersSharing(port: UInt16, in servers: [Server]) -> [Server] {
+        servers.filter { other in
+            other.id != id && other.ports.contains { $0.port == port && ($0.isWildcard || $0.isLocalhost) }
+        }
+    }
+
     /// How this Mac reaches `binding`. `localhost` covers loopback and all-interfaces listeners. With
     /// `explicitLoopback`, those name the address family instead (`127.0.0.1` or `[::1]`), for when two processes
     /// hold the same port on IPv4 and IPv6 and `localhost` would reach whichever the system tries first.
@@ -247,6 +254,25 @@ public struct Server: Identifiable, Hashable, Sendable {
         }
         let address = binding.address.replacingOccurrences(of: "%", with: "%25")
         return binding.isIPv6 ? "[\(address)]" : address
+    }
+
+    /// How this Mac reaches `binding`, taking other servers on the same port into account.
+    ///
+    /// On macOS, a specific `127.0.0.1` listener takes IPv4 loopback traffic ahead of a dual-stack `::` wildcard
+    /// listener on the same port, leaving `[::1]` as the address that actually reaches the `::` server (and vice
+    /// versa against a `::1` peer).
+    public func host(for binding: PortBinding, among servers: [Server]) -> String {
+        guard binding.isWildcard || binding.isLocalhost else {
+            return host(for: binding, explicitLoopback: false)
+        }
+        let peers = peersSharing(port: binding.port, in: servers)
+        guard !peers.isEmpty else { return "localhost" }
+        if binding.isIPv6 && binding.isWildcard && binding.acceptsIPv4 {
+            let peerBindings = peers.compactMap { $0.ports.first { $0.port == binding.port && ($0.isWildcard || $0.isLocalhost) } }
+            if !peerBindings.isEmpty && peerBindings.allSatisfy({ !$0.isIPv6 }) { return "[::1]" }
+            if !peerBindings.isEmpty && peerBindings.allSatisfy({ $0.isIPv6 && !$0.acceptsIPv4 }) { return "127.0.0.1" }
+        }
+        return host(for: binding, explicitLoopback: true)
     }
 
     /// How this Mac reaches the primary port: `localhost`, unless the server listens on one other address only.
@@ -272,7 +298,15 @@ public struct Server: Identifiable, Hashable, Sendable {
     /// Local URL for a specific port binding on this server. A port in `framework.preferredPorts` (or its remapped
     /// host port on a container) is a web UI and gets `http://`, even on a tool whose other ports take a connection string.
     public func localURL(for binding: PortBinding, secure: Bool = false, explicitLoopback: Bool = false) -> URL? {
-        let host = host(for: binding, explicitLoopback: explicitLoopback)
+        localURL(for: binding, host: host(for: binding, explicitLoopback: explicitLoopback), secure: secure)
+    }
+
+    /// Local URL for `binding`, choosing an unambiguous loopback host when another server in `servers` shares its port.
+    public func localURL(for binding: PortBinding, secure: Bool = false, among servers: [Server]) -> URL? {
+        localURL(for: binding, host: host(for: binding, among: servers), secure: secure)
+    }
+
+    private func localURL(for binding: PortBinding, host: String, secure: Bool) -> URL? {
         let webUI = isWebUIPort(binding.port)
         if let scheme = framework.urlScheme, !webUI {
             return URL(string: "\(scheme)://\(host):\(binding.port)")
