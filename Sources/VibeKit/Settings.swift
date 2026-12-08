@@ -30,7 +30,17 @@ final class Settings {
     var editorID: String? { didSet { defaults.set(editorID, forKey: "editorID") } }
     var terminalID: String? { didSet { defaults.set(terminalID, forKey: "terminalID") } }
 
-    private(set) var launchAtLogin: Bool = SMAppService.mainApp.status == .enabled
+    private(set) var launchAtLogin: Bool = false
+    /// macOS requires the user to enable Vibe Kit in System Settings › Login Items.
+    private(set) var launchAtLoginRequiresApproval: Bool = false
+    @ObservationIgnored var readLaunchAtLoginStatus: () -> SMAppService.Status = { SMAppService.mainApp.status }
+    @ObservationIgnored var registerLaunchAtLogin: () throws -> Void = { try SMAppService.mainApp.register() }
+    @ObservationIgnored var unregisterLaunchAtLogin: () throws -> Void = { try SMAppService.mainApp.unregister() }
+    @ObservationIgnored private var lidRefreshGeneration: UInt64 = 0
+    @ObservationIgnored var readLidState: () -> LidSleep.HelperState = { LidSleep.helperState() }
+    @ObservationIgnored var readLidMinutes: () -> Int = { LidSleep.readMinutes() }
+    @ObservationIgnored var readLidLoaded: @Sendable () -> Bool = { LidSleep.isLoaded() }
+    @ObservationIgnored var readLidAppExists: () -> Bool = { LidSleep.installedAppExists() }
     /// How long the Mac stays awake after the lid closes, when that is on. Kept while it is off.
     var lidSleepMinutes: Int { didSet { defaults.set(lidSleepMinutes, forKey: "lidSleepMinutes") } }
     /// While the Mac stays awake with the lid closed, turn on your iPhone's hotspot and join it
@@ -80,6 +90,7 @@ final class Settings {
         terminalID = defaults.string(forKey: "terminalID")
         let minutes = defaults.integer(forKey: "lidSleepMinutes")
         lidSleepMinutes = LidSleep.choices.contains(minutes) ? minutes : LidSleep.defaultMinutes
+        refreshLaunchAtLogin()
     }
 
     /// Turns lid sleep delay on or off. The first time it installs the helper, which asks for an
@@ -87,6 +98,7 @@ final class Settings {
     /// and writes 0, so turning it back on needs no password.
     func setLidStayAwake(_ on: Bool) async {
         guard !lidHelperBusy else { return }
+        lidRefreshGeneration &+= 1
         lidHelperError = nil
         defer { refreshLidStayAwake() }
         guard on else {
@@ -104,6 +116,7 @@ final class Settings {
     /// administrator prompt. The old one keeps working if it is cancelled.
     func updateLidHelper() async {
         guard !lidHelperBusy else { return }
+        lidRefreshGeneration &+= 1
         lidHelperError = nil
         defer { refreshLidStayAwake() }
         let wasActive = lidHelperOutdatedActive
@@ -132,6 +145,7 @@ final class Settings {
     }
 
     func setLidSleepMinutes(_ minutes: Int) {
+        lidRefreshGeneration &+= 1
         lidSleepMinutes = minutes
         if lidStayAwake && !LidSleep.writeMinutes(minutes) {
             lidHelperError = "Couldn't change the delay."
@@ -142,6 +156,7 @@ final class Settings {
     /// Removes the helper entirely, for people who no longer want it on their Mac.
     func removeLidHelper() async {
         guard !lidHelperBusy else { return }
+        lidRefreshGeneration &+= 1
         lidHelperError = nil
         lidHelperBusy = true
         let removed = await LidSleep.uninstall()
@@ -151,26 +166,36 @@ final class Settings {
     }
 
     func refreshLidStayAwake() {
-        let state = LidSleep.helperState()
-        let minutes = LidSleep.readMinutes()
-        let loaded = state != .missing && LidSleep.isLoaded()
-        let appExists = state == .missing || LidSleep.installedAppExists()
+        lidRefreshGeneration &+= 1
+        let state = readLidState()
+        let minutes = readLidMinutes()
+        let loaded = state != .missing && readLidLoaded()
+        let appExists = state == .missing || readLidAppExists()
         applyLidStayAwake(state: state, minutes: minutes, loaded: loaded, appExists: appExists)
     }
 
     /// Refreshes lid sleep state without blocking launch. When no helper files exist, no `launchctl` process runs.
+    /// Any newer refresh or user change invalidates this in-flight check so stale values never overwrite newer state.
     func refreshLidStayAwakeLazily() {
         guard LidSleep.isSupported else { return }
-        let state = LidSleep.helperState()
-        let minutes = LidSleep.readMinutes()
+        lidRefreshGeneration &+= 1
+        let generation = lidRefreshGeneration
+        let state = readLidState()
+        let minutes = readLidMinutes()
         guard state != .missing else {
             applyLidStayAwake(state: state, minutes: minutes, loaded: false, appExists: true)
             return
         }
-        let appExists = LidSleep.installedAppExists()
+        let checkLoaded = readLidLoaded
+        let probe = Task.detached(priority: .utility) { checkLoaded() }
         Task { [weak self] in
-            let loaded = await Task.detached(priority: .utility) { LidSleep.isLoaded() }.value
-            self?.applyLidStayAwake(state: state, minutes: minutes, loaded: loaded, appExists: appExists)
+            let loaded = await probe.value
+            guard let self, self.lidRefreshGeneration == generation else { return }
+            let freshState = self.readLidState()
+            let freshMinutes = self.readLidMinutes()
+            let freshAppExists = freshState == .missing || self.readLidAppExists()
+            self.applyLidStayAwake(state: freshState, minutes: freshMinutes,
+                                   loaded: freshState != .missing && loaded, appExists: freshAppExists)
         }
     }
 
@@ -196,8 +221,13 @@ final class Settings {
     }
 
     func setLaunchAtLogin(_ enabled: Bool) {
+        // Never register a login item pointing at a disk image or Gatekeeper translocation path that will vanish.
+        if enabled && isRunningFromTemporaryLocation {
+            refreshLaunchAtLogin()
+            return
+        }
         do {
-            if enabled { try SMAppService.mainApp.register() } else { try SMAppService.mainApp.unregister() }
+            if enabled { try registerLaunchAtLogin() } else { try unregisterLaunchAtLogin() }
         } catch {
             NSLog("Vibe Kit: launch at login change failed: \(error.localizedDescription)")
         }
@@ -206,8 +236,11 @@ final class Settings {
 
     /// Re-reads the system Login Items state in case it was changed in System Settings.
     func refreshLaunchAtLogin() {
-        let enabled = SMAppService.mainApp.status == .enabled
+        let status = readLaunchAtLoginStatus()
+        let enabled = status == .enabled
+        let approval = status == .requiresApproval
         if launchAtLogin != enabled { launchAtLogin = enabled }
+        if launchAtLoginRequiresApproval != approval { launchAtLoginRequiresApproval = approval }
     }
 
     /// Turn on launch at login the first time the app runs from where it is installed.

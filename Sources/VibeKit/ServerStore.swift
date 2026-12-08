@@ -165,6 +165,8 @@ final class ServerStore {
     @ObservationIgnored private let queue = DispatchQueue(label: "dev.vibekit.scan", qos: .utility)
     @ObservationIgnored private var timer: DispatchSourceTimer?
     @ObservationIgnored private(set) var isDemo = false
+    /// Disabled by tests that feed synthetic scan snapshots directly into `apply(_:)`.
+    @ObservationIgnored var liveScanning = true
     @ObservationIgnored private var probing = Set<String>()
     @ObservationIgnored private var probeTokens: [String: UInt64] = [:]
     @ObservationIgnored private var nextProbeToken: UInt64 = 0
@@ -172,6 +174,16 @@ final class ServerStore {
     @ObservationIgnored private var probeAttempts: [String: Int] = [:]
     @ObservationIgnored private var retryAt: [String: Date] = [:]
     @ObservationIgnored private var probedAt: [String: Date] = [:]
+    @ObservationIgnored private var probedEndpoints: [String: ProbeEndpoint] = [:]
+    /// Probes a server's `/` page. Replaced in tests.
+    @ObservationIgnored var probePage: @Sendable (String, UInt16) async -> PageInfo? = { host, port in
+        await Probe.page(host: host, port: port)
+    }
+
+    private struct ProbeEndpoint: Equatable {
+        let host: String
+        let port: UInt16
+    }
     /// Exit codes of servers Vibe Kit started, by PID, kept until the scan notices they are gone.
     @ObservationIgnored private var exitCodes: [Int32: Int32] = [:]
     @ObservationIgnored private var managed: [String: ManagedProcess] = [:]
@@ -256,7 +268,7 @@ final class ServerStore {
     /// 1.5 s while the panel is open, 4 s with generous leeway while it is closed, so the system can batch wakeups.
     private func schedule() {
         timer?.cancel()
-        guard !isDemo else { return }
+        guard !isDemo, liveScanning else { return }
         let open = isPanelOpen || !pending.isEmpty
         let interval: DispatchTimeInterval = open ? .milliseconds(1500) : .seconds(4)
         let timer = DispatchSource.makeTimerSource(queue: queue)
@@ -268,7 +280,7 @@ final class ServerStore {
     }
 
     func scanNow(fullSweep: Bool = false) {
-        guard !isDemo else { return }
+        guard !isDemo, liveScanning else { return }
         queue.async(execute: Self.scanJob(scanner, categories: scanCategories, fullSweep: fullSweep,
                                           resolveContainers: isPanelOpen, store: self))
     }
@@ -307,7 +319,7 @@ final class ServerStore {
         }.map(\.id))
     }
 
-    private func apply(_ scanned: [Server]) {
+    func apply(_ scanned: [Server]) {
         guard !isDemo else { return }
         // Restarts from the CLI can publish logs while the panel is running.
         let registry = ManagedRegistry(directory: persistenceDirectory)
@@ -357,17 +369,30 @@ final class ServerStore {
             history[server.id] = samples
         }
         history = history.filter { ids.contains($0.key) }
-        if pages.keys.contains(where: { !ids.contains($0) }) { pages = pages.filter { ids.contains($0.key) } }
-        if unanswered.contains(where: { !ids.contains($0) }) { unanswered = unanswered.filter { ids.contains($0) } }
-        probeAttempts = probeAttempts.filter { ids.contains($0.key) }
-        probeTokens = probeTokens.filter { ids.contains($0.key) }
-        probing = probing.filter { ids.contains($0) }
-        retryAt = retryAt.filter { ids.contains($0.key) }
-        probedAt = probedAt.filter { ids.contains($0.key) }
 
         // Ports where `localhost` could reach more than one server. Other listeners count: AirPlay holds 5000 and 7000.
         let shared = Server.sharedPorts(in: sorted)
         if shared != sharedPorts { sharedPorts = shared }
+
+        // A server that rebinds to a new port in place or changes its loopback target (when a peer starts or stops on
+        // the same port) keeps its `id`. Drop its cached and in-flight probe state so it re-probes the new endpoint
+        // instead of keeping the old port's or other server's status, title or HTTPS flag.
+        var invalidatedProbes = Set<String>()
+        for server in sorted {
+            guard let previous = probedEndpoints[server.id] else { continue }
+            let target = Self.probeEndpoint(for: server, among: sorted)
+            if previous != target { invalidatedProbes.insert(server.id) }
+        }
+        let keepProbe: (String) -> Bool = { ids.contains($0) && !invalidatedProbes.contains($0) }
+        if pages.keys.contains(where: { !keepProbe($0) }) { pages = pages.filter { keepProbe($0.key) } }
+        if unanswered.contains(where: { !keepProbe($0) }) { unanswered = unanswered.filter { keepProbe($0) } }
+        probeAttempts = probeAttempts.filter { keepProbe($0.key) }
+        probeTokens = probeTokens.filter { keepProbe($0.key) }
+        probing = probing.filter { keepProbe($0) }
+        retryAt = retryAt.filter { keepProbe($0.key) }
+        probedAt = probedAt.filter { keepProbe($0.key) }
+        staleProbes = staleProbes.filter { keepProbe($0) }
+        probedEndpoints = probedEndpoints.filter { keepProbe($0.key) }
         // Drop finished managed entries now that `remember` has copied any log onto Recently Stopped.
         // Keep headless CLI entries (which have `owner != nil`) for 24h while their log exists so
         // `vibekit logs` can still read a server that crashed before a GUI scan saw it listening.
@@ -421,8 +446,10 @@ final class ServerStore {
         probeTokens[id] = token
         let host = host(for: server)
         let port = server.primaryPort
+        probedEndpoints[id] = ProbeEndpoint(host: host, port: port)
+        let probePage = probePage
         Task {
-            let page = await Probe.page(host: host, port: port)
+            let page = await probePage(host, port)
             guard self.probeTokens[id] == token else { return }
             self.probing.remove(id)
             guard self.servers.contains(where: { $0.id == id }) else { return }
@@ -472,6 +499,7 @@ final class ServerStore {
             staleProbes.remove(server.id)
             retryAt[server.id] = nil
             probeAttempts[server.id] = nil
+            probedEndpoints[server.id] = nil
         }
     }
 
@@ -504,10 +532,13 @@ final class ServerStore {
 
     // MARK: Shared Ports
 
+    private static func probeEndpoint(for server: Server, among servers: [Server]) -> ProbeEndpoint {
+        let targetHost = server.ports.first.map { server.host(for: $0, among: servers) } ?? server.host
+        return ProbeEndpoint(host: targetHost, port: server.primaryPort)
+    }
+
     func otherServers(sharingPort port: UInt16, with server: Server) -> [Server] {
-        servers.filter { other in
-            other.id != server.id && other.ports.contains { $0.port == port && ($0.isWildcard || $0.isLocalhost) }
-        }
+        server.peersSharing(port: port, in: servers)
     }
 
     /// Tag label for a port shared with another listener, naming the address family when it distinguishes this server.
@@ -515,10 +546,10 @@ final class ServerStore {
         if !binding.isIPv6 { return "shared · IPv4" }
         if !binding.acceptsIPv4 { return "shared · IPv6" }
         let others = otherServers(sharingPort: binding.port, with: server)
-        let allOthersIPv4 = !others.isEmpty && others.allSatisfy { other in
-            other.ports.first { $0.port == binding.port }.map { !$0.isIPv6 } ?? false
-        }
-        return allOthersIPv4 ? "shared · IPv6" : "shared port"
+        let peerBindings = others.compactMap { $0.ports.first { $0.port == binding.port && ($0.isWildcard || $0.isLocalhost) } }
+        if !peerBindings.isEmpty && peerBindings.allSatisfy({ !$0.isIPv6 }) { return "shared · IPv6" }
+        if !peerBindings.isEmpty && peerBindings.allSatisfy({ $0.isIPv6 && !$0.acceptsIPv4 }) { return "shared · IPv4" }
+        return "shared port"
     }
 
     // MARK: Actions
@@ -526,7 +557,7 @@ final class ServerStore {
     /// Host for reaching a server binding, using explicit `127.0.0.1` / `[::1]` when another server shares the port.
     func host(for server: Server, binding: PortBinding? = nil) -> String {
         guard let target = binding ?? server.ports.first else { return server.host }
-        return server.host(for: target, explicitLoopback: sharedPorts.contains(target.port))
+        return server.host(for: target, among: servers)
     }
 
     /// The server's address on this Mac, over HTTPS when that is all it answered.
@@ -535,7 +566,7 @@ final class ServerStore {
             return server.localURL(secure: pages[server.id]?.isSecure ?? false)
         }
         let secure = target.port == server.primaryPort && (pages[server.id]?.isSecure ?? false)
-        return server.localURL(for: target, secure: secure, explicitLoopback: sharedPorts.contains(target.port))
+        return server.localURL(for: target, secure: secure, among: servers)
     }
 
     /// The probe only asks the primary port, so its HTTPS answer applies only when that is the port shared on the network.

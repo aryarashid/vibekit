@@ -1,3 +1,4 @@
+import ServiceManagement
 import SwiftUI
 import VibeKitCore
 
@@ -26,6 +27,36 @@ struct SettingsPage: View {
                 VStack(alignment: .leading, spacing: 12) {
                     group("General") {
                         toggle("Launch at login", isOn: Binding(get: { settings.launchAtLogin }, set: { settings.setLaunchAtLogin($0) }))
+                            .disabled(settings.isRunningFromTemporaryLocation && !settings.launchAtLogin)
+                        if settings.isRunningFromTemporaryLocation && !settings.launchAtLogin {
+                            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                                Image(systemName: "exclamationmark.triangle.fill")
+                                    .foregroundStyle(Theme.warningChip)
+                                    .accessibilityHidden(true)
+                                Text("Move Vibe Kit to Applications to launch at login.")
+                                    .foregroundStyle(.secondary)
+                                    .fixedSize(horizontal: false, vertical: true)
+                            }
+                            .font(Theme.metaFont)
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 4)
+                        } else if settings.launchAtLoginRequiresApproval {
+                            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                                Image(systemName: "exclamationmark.triangle.fill")
+                                    .foregroundStyle(Theme.warningChip)
+                                    .accessibilityHidden(true)
+                                Text("Allow Vibe Kit under General › Login Items & Extensions in System Settings.")
+                                    .foregroundStyle(.secondary)
+                                    .fixedSize(horizontal: false, vertical: true)
+                                Spacer(minLength: 0)
+                                inlineButton("Open", accessibilityLabel: "Open Login Items settings") {
+                                    SMAppService.openSystemSettingsLoginItems()
+                                }
+                            }
+                            .font(Theme.metaFont)
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 4)
+                        }
                         toggle("Show server count in the menu bar", isOn: $settings.showCountInMenuBar)
                         toggle("Show other listeners (apps and system services)", isOn: $settings.showOtherListeners)
                         toggle("Open Servers from anywhere", keys: "⌃⌥⌘V", isOn: $settings.hotKeyEnabled)

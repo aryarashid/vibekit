@@ -1,3 +1,4 @@
+import ServiceManagement
 import XCTest
 @testable import VibeKit
 
@@ -277,5 +278,110 @@ final class SettingsTests: XCTestCase {
         XCTAssertFalse(HotspotRescue.isWired(primary: "utun4", wifiName: "en0"), "a VPN can stay primary with nothing under it")
         XCTAssertTrue(HotspotRescue.isWired(primary: "en0", wifiName: "en1"))
         XCTAssertTrue(HotspotRescue.isWired(primary: "bridge0", wifiName: "en0"), "Thunderbolt Bridge")
+    }
+
+    @MainActor
+    func testLaunchAtLoginRefusesTemporaryLocationAndTracksRequiresApproval() {
+        let suite = "VibeKitTests.login.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suite)!
+        defer { defaults.removePersistentDomain(forName: suite) }
+
+        // From a mounted DMG or Gatekeeper translocation path, enabling launch at login must never register.
+        for tempPath in ["/Volumes/Vibe Kit/Vibe Kit.app", "/private/var/folders/x/T/AppTranslocation/0A1B/d/Vibe Kit.app"] {
+            var registerCalls = 0
+            var status: SMAppService.Status = .notRegistered
+            let settings = Settings(defaults: defaults, bundlePath: tempPath)
+            settings.readLaunchAtLoginStatus = { status }
+            settings.registerLaunchAtLogin = { registerCalls += 1; status = .enabled }
+            settings.refreshLaunchAtLogin()
+
+            settings.setLaunchAtLogin(true)
+            XCTAssertEqual(registerCalls, 0, "must not register login item from \(tempPath)")
+            XCTAssertFalse(settings.launchAtLogin)
+            XCTAssertFalse(settings.launchAtLoginRequiresApproval)
+        }
+
+        // From an installed path, requiresApproval is surfaced and clears once approved in System Settings.
+        var status: SMAppService.Status = .notRegistered
+        var registerCalls = 0
+        var unregisterCalls = 0
+        let installed = Settings(defaults: defaults, bundlePath: "/Applications/Vibe Kit.app")
+        installed.readLaunchAtLoginStatus = { status }
+        installed.registerLaunchAtLogin = { registerCalls += 1; status = .requiresApproval }
+        installed.unregisterLaunchAtLogin = { unregisterCalls += 1; status = .notRegistered }
+        installed.refreshLaunchAtLogin()
+
+        installed.setLaunchAtLogin(true)
+        XCTAssertEqual(registerCalls, 1)
+        XCTAssertFalse(installed.launchAtLogin)
+        XCTAssertTrue(installed.launchAtLoginRequiresApproval)
+
+        // User approves Vibe Kit in System Settings › Login Items.
+        status = .enabled
+        installed.refreshLaunchAtLogin()
+        XCTAssertTrue(installed.launchAtLogin)
+        XCTAssertFalse(installed.launchAtLoginRequiresApproval)
+
+        installed.setLaunchAtLogin(false)
+        XCTAssertEqual(unregisterCalls, 1)
+        XCTAssertFalse(installed.launchAtLogin)
+        XCTAssertFalse(installed.launchAtLoginRequiresApproval)
+    }
+
+    @MainActor
+    func testLazyLidRefreshDoesNotOverwriteNewerState() async throws {
+        guard LidSleep.isSupported else {
+            throw XCTSkip("Lid sleep is only supported on Macs with a lid")
+        }
+        let suite = "VibeKitTests.lidrace.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suite)!
+        defer { defaults.removePersistentDomain(forName: suite) }
+
+        final class LidProbeState: @unchecked Sendable {
+            private let lock = NSLock()
+            let entered = DispatchSemaphore(value: 0)
+            let release = DispatchSemaphore(value: 0)
+            var firstCall = true
+            var loaded = true
+            func nextLoaded() -> Bool {
+                let block = lock.withLock { () -> Bool in
+                    if firstCall { firstCall = false; return true }
+                    return false
+                }
+                if block {
+                    entered.signal()
+                    _ = release.wait(timeout: .now() + 5)
+                    return true
+                }
+                return lock.withLock { loaded }
+            }
+            func setLoaded(_ value: Bool) { lock.withLock { loaded = value } }
+        }
+
+        let probe = LidProbeState()
+        var currentState: LidSleep.HelperState = .current
+        var currentMinutes = 45
+
+        let settings = Settings(defaults: defaults, bundlePath: "/Applications/Vibe Kit.app")
+        settings.readLidState = { currentState }
+        settings.readLidMinutes = { currentMinutes }
+        settings.readLidAppExists = { true }
+        settings.readLidLoaded = { probe.nextLoaded() }
+
+        settings.refreshLidStayAwakeLazily()
+        XCTAssertEqual(probe.entered.wait(timeout: .now() + 5), .success)
+
+        // Newer refresh sees lid sleep turned off (minutes == 0).
+        currentMinutes = 0
+        probe.setLoaded(false)
+        settings.refreshLidStayAwake()
+        XCTAssertFalse(settings.lidStayAwake)
+        XCTAssertTrue(settings.lidHelperInstalled)
+
+        // Let the older lazy check finish; its stale result must not flip lidStayAwake back on.
+        currentState = .current
+        probe.release.signal()
+        try await Task.sleep(for: .milliseconds(150))
+        XCTAssertFalse(settings.lidStayAwake, "stale lazy refresh must not overwrite newer state")
     }
 }

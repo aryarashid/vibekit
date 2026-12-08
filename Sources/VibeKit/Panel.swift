@@ -68,6 +68,9 @@ final class PanelController: NSObject, NSWindowDelegate {
 
     /// True while the panel is open off screen to warm up. It does not count as visible.
     private var prewarming = false
+    /// Tracks whether `show()` presented the panel and `close()` has not torn it down yet, so external
+    /// dismissal (such as macOS ordering out a transient window) can still recover all controller and store state.
+    private var presented = false
     private var hostingView: NSHostingView<PanelContent>?
     private var preferredHeight: CGFloat = 200
     private var deferredHeight: CGFloat?
@@ -80,6 +83,7 @@ final class PanelController: NSObject, NSWindowDelegate {
     /// The menu bar button that owns this panel, so clicks on it toggle cleanly instead of closing on down and reopening on up.
     private weak var statusButton: NSStatusBarButton?
     nonisolated(unsafe) private var screenObserver: NSObjectProtocol?
+    nonisolated(unsafe) private var workspaceObservers: [NSObjectProtocol] = []
 
     var isVisible: Bool { panel.isVisible && !prewarming }
     var onVisibilityChange: ((Bool) -> Void)?
@@ -94,10 +98,18 @@ final class PanelController: NSObject, NSWindowDelegate {
                                                                 queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.screensChanged() }
         }
+        // Close across sleep and screen lock / user switches so the popover never lingers stale on wake.
+        let ws = NSWorkspace.shared.notificationCenter
+        workspaceObservers = [NSWorkspace.willSleepNotification, NSWorkspace.sessionDidResignActiveNotification].map { name in
+            ws.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.close() }
+            }
+        }
     }
 
     deinit {
         if let screenObserver { NotificationCenter.default.removeObserver(screenObserver) }
+        for observer in workspaceObservers { NSWorkspace.shared.notificationCenter.removeObserver(observer) }
     }
 
     /// Opens on `tab`, or on the tab used last. A second press of the same shortcut closes the panel;
@@ -145,6 +157,7 @@ final class PanelController: NSObject, NSWindowDelegate {
 
         panel.alphaValue = 1
         frontApp = NSWorkspace.shared.frontmostApplication
+        presented = true
         panel.makeKeyAndOrderFront(nil)
         // The window outlives each opening's views. Without this, reopening on the same page left AppKit's Tab
         // loop pointing at the last opening's controls, so with Keyboard Navigation on, Tab never left the search.
@@ -245,7 +258,10 @@ final class PanelController: NSObject, NSWindowDelegate {
     }
 
     func close(then completion: (@MainActor @Sendable () -> Void)? = nil) {
-        guard isVisible else { return }
+        // Recover cleanly even if macOS ordered the transient window out without going through `close()`,
+        // so scanning cadence, monitors, timers and the menu bar highlight never stay stuck.
+        guard isVisible || presented || store.isPanelOpen || monitor != nil || menuBarWatch != nil else { return }
+        presented = false
         opens += 1
         deferredHeight = nil
         stopMenuBarWatch()
@@ -258,8 +274,15 @@ final class PanelController: NSObject, NSWindowDelegate {
         completion?()
     }
 
+    func windowWillClose(_ notification: Notification) {
+        close()
+    }
+
     func windowDidResignKey(_ notification: Notification) {
-        guard isVisible else { return }
+        guard isVisible else {
+            if presented { close() }
+            return
+        }
         // Clicking our own status bar button lets its action close the panel cleanly instead of closing on down
         // and reopening on up. An auto-hiding menu bar sliding in also keeps the panel open unless you switched apps.
         if NSWorkspace.shared.frontmostApplication == frontApp
@@ -285,15 +308,32 @@ final class PanelController: NSObject, NSWindowDelegate {
         stopMenuBarWatch()
         menuBarWatch = Timer.scheduledTimer(withTimeInterval: 0.1, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated {
-                guard let self, !Self.pointerIsInMenuBar() else { return }
-                self.stopMenuBarWatch()
-                guard self.isVisible, !self.panel.isKeyWindow else { return }
-                if NSWorkspace.shared.frontmostApplication == front {
-                    self.panel.makeKey()
-                } else {
-                    self.close()
-                }
+                self?.pollMenuBar(front: front, pointerInMenuBar: Self.pointerIsInMenuBar(),
+                                  frontmost: NSWorkspace.shared.frontmostApplication)
             }
+        }
+    }
+
+    func pollMenuBar(front: NSRunningApplication?, pointerInMenuBar: Bool, frontmost: NSRunningApplication?,
+                     isKeyWindow: Bool? = nil) {
+        guard isVisible else {
+            close()
+            return
+        }
+        let key = isKeyWindow ?? panel.isKeyWindow
+        // If the panel already resigned key while the pointer stayed in the menu bar, switching apps via ⌘Tab
+        // will not fire `windowDidResignKey` again; close immediately rather than lingering over the new app.
+        if !key && frontmost != front {
+            close()
+            return
+        }
+        guard !pointerInMenuBar else { return }
+        stopMenuBarWatch()
+        guard !key else { return }
+        if frontmost == front {
+            panel.makeKey()
+        } else {
+            close()
         }
     }
 

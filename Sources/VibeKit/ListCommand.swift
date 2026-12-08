@@ -49,7 +49,7 @@ struct ListCommand {
             let managed = try ManagedRegistry(directory: support).load()
             let host = Network.lanAddress()
             let shared = Server.sharedPorts(in: everything)
-            return try .json(servers.map { Self.record($0, host: host, log: managed[$0.id]?.log, cpu: cpu, sharedPorts: shared) })
+            return try .json(servers.map { Self.record($0, host: host, log: managed[$0.id]?.log, cpu: cpu, sharedPorts: shared, allServers: everything) })
         case .port(let port, let next):
             if next {
                 let found = try nextPort(from: port)
@@ -65,7 +65,7 @@ struct ListCommand {
                     message += " " + Self.label(owner)
                     record["owner"] = Self.record(owner, host: Network.lanAddress(),
                                                   log: try ManagedRegistry(directory: support).load()[owner.id]?.log,
-                                                  cpu: false, sharedPorts: shared)
+                                                  cpu: false, sharedPorts: shared, allServers: allServers)
                 }
             }
             return format == .text ? CommandOutput(text: message + "\n", exitCode: free ? 0 : 1)
@@ -119,10 +119,9 @@ struct ListCommand {
         guard !tokens.isEmpty else { return text }
         let needsServer = !tokens.isDisjoint(with: ["url", "port", "branch", "project"])
         let allServers = needsServer ? scan(true, false) : []
-        let shared = Server.sharedPorts(in: allServers)
         let dev = allServers.filter { $0.category == .dev }.max(by: { $0.startDate < $1.startDate })
         let url = dev.flatMap { server in
-            server.ports.first.flatMap { server.localURL(for: $0, explicitLoopback: shared.contains($0.port)) } ?? server.localURL
+            server.ports.first.flatMap { server.localURL(for: $0, among: allServers) } ?? server.localURL
         }
         let clip = tokens.contains("clipboard") ? clipboard().flatMap { $0.isEmpty ? nil : $0 } : nil
         let context = PromptContext(
@@ -135,9 +134,14 @@ struct ListCommand {
         return PromptVariables.expand(text, context: context)
     }
 
-    static func record(_ server: Server, host: String?, log: URL?, cpu: Bool, sharedPorts: Set<UInt16> = []) -> [String: Any] {
-        let localURL = server.ports.first.flatMap { server.localURL(for: $0, explicitLoopback: sharedPorts.contains($0.port)) }
-            ?? server.localURL
+    static func record(_ server: Server, host: String?, log: URL?, cpu: Bool, sharedPorts: Set<UInt16> = [],
+                       allServers: [Server]? = nil) -> [String: Any] {
+        let localURL = server.ports.first.flatMap { binding in
+            if let allServers {
+                return server.localURL(for: binding, among: allServers)
+            }
+            return server.localURL(for: binding, explicitLoopback: sharedPorts.contains(binding.port))
+        } ?? server.localURL
         return ["id": server.id, "primaryPort": server.primaryPort,
          "ports": server.ports.map { ["port": $0.port, "address": $0.address, "isIPv6": $0.isIPv6, "acceptsIPv4": $0.acceptsIPv4] as [String: Any] },
          "title": server.title, "framework": server.framework.name, "category": server.category.rawValue,
