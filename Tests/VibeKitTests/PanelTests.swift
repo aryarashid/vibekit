@@ -764,15 +764,16 @@ final class PanelTests: XCTestCase {
         store.isPanelOpen = false
     }
 
-    /// If macOS dismisses the transient panel window outside `close()`, both `windowDidResignKey` and an explicit
-    /// `close()` must recover `store.isPanelOpen` and notify visibility observers even when `panel.isVisible` is already false.
+    /// If macOS dismisses the transient panel window outside `close()` (whether or not the panel is currently key),
+    /// order-out observation, outside clicks, and an explicit `close()` must all recover `store.isPanelOpen` and
+    /// notify visibility observers even when `panel.isVisible` is already false.
     func testCloseRecoversControllerAndStoreStateAfterExternalOrderOut() throws {
         let (controller, store, name) = fixture()
         defer { UserDefaults.standard.removePersistentDomain(forName: name) }
         var visibilityEvents: [Bool] = []
         controller.onVisibilityChange = { visibilityEvents.append($0) }
 
-        // 1. Key panel ordered out externally: resign-key recovery cleans up automatically.
+        // 1. Panel ordered out externally (even without key status): order-out recovery cleans up automatically.
         controller.show(from: nil, tab: .servers)
         pump(0.1)
         let panel = try XCTUnwrap(NSApp.windows.compactMap { $0 as? Panel }.first { $0.isVisible })
@@ -785,20 +786,40 @@ final class PanelTests: XCTestCase {
         XCTAssertFalse(store.isPanelOpen)
         XCTAssertEqual(visibilityEvents, [true, false])
 
-        // 2. Even if the window is hidden without delegate delivery, `close()` still tears down controller and store state.
+        // 2. Even if the window is hidden without delegate or order-out delivery, `close()` still tears down controller and store state.
         visibilityEvents.removeAll()
         controller.show(from: nil, tab: .servers)
         pump(0.1)
         let savedDelegate = panel.delegate
+        let savedOrderOut = panel.onOrderOut
         panel.delegate = nil
+        panel.onOrderOut = nil
         panel.orderOut(nil)
         panel.delegate = savedDelegate
+        panel.onOrderOut = savedOrderOut
         XCTAssertFalse(controller.isVisible)
         XCTAssertTrue(store.isPanelOpen)
 
         controller.close()
         pump(0.05)
         XCTAssertFalse(store.isPanelOpen, "close() must recover store.isPanelOpen even when panel.isVisible is already false")
+        XCTAssertEqual(visibilityEvents, [true, false])
+
+        // 3. If the window is hidden without delegate or order-out delivery, a global mouse-down also recovers controller and store state.
+        visibilityEvents.removeAll()
+        controller.show(from: nil, tab: .servers)
+        pump(0.1)
+        panel.delegate = nil
+        panel.onOrderOut = nil
+        panel.orderOut(nil)
+        panel.delegate = savedDelegate
+        panel.onOrderOut = savedOrderOut
+        XCTAssertFalse(controller.isVisible)
+        XCTAssertTrue(store.isPanelOpen)
+
+        controller.handleGlobalMouseDown(at: NSPoint(x: 10, y: 10))
+        pump(0.05)
+        XCTAssertFalse(store.isPanelOpen, "handleGlobalMouseDown must recover store.isPanelOpen when panel.isVisible is already false")
         XCTAssertEqual(visibilityEvents, [true, false])
     }
 

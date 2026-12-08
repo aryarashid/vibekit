@@ -33,8 +33,18 @@ final class Panel: NSPanel {
         animationBehavior = .none
     }
 
+    /// Called when the window is ordered out so `PanelController` recovers even if the panel was not key.
+    var onOrderOut: (() -> Void)?
+
     override var canBecomeKey: Bool { true }
     override var canBecomeMain: Bool { false }
+
+    override func order(_ place: NSWindow.OrderingMode, relativeTo otherWin: Int) {
+        super.order(place, relativeTo: otherWin)
+        if place == .out {
+            onOrderOut?()
+        }
+    }
 
     /// The panel sits exactly where it was put. AppKit must not nudge it, for example when the menu bar hides.
     override func constrainFrameRect(_ frameRect: NSRect, to screen: NSScreen?) -> NSRect { frameRect }
@@ -93,6 +103,10 @@ final class PanelController: NSObject, NSWindowDelegate {
         self.prompts = prompts
         super.init()
         panel.delegate = self
+        panel.onOrderOut = { [weak self] in
+            guard let self, self.presented, !self.prewarming else { return }
+            self.close()
+        }
         // Displays come and go, and the menu bar can change height. Keep the open panel under it and on screen.
         screenObserver = NotificationCenter.default.addObserver(forName: NSApplication.didChangeScreenParametersNotification, object: nil,
                                                                 queue: .main) { [weak self] _ in
@@ -124,6 +138,7 @@ final class PanelController: NSObject, NSWindowDelegate {
                 close()
             }
         } else {
+            if presented { close() }
             show(from: button, tab: tab, query: query)
         }
     }
@@ -178,7 +193,11 @@ final class PanelController: NSObject, NSWindowDelegate {
     /// On macOS, the global mouse monitor fires on mouse-down even for clicks on our status item;
     /// closing there would let the button's mouse-up action immediately reopen the panel.
     func handleGlobalMouseDown(at location: NSPoint) {
-        guard isVisible else { return }
+        guard isVisible || presented else { return }
+        if !isVisible {
+            close()
+            return
+        }
         if Self.isPointOnStatusButton(statusButton, at: location) { return }
         close()
     }
@@ -378,7 +397,10 @@ final class PanelController: NSObject, NSWindowDelegate {
     }
 
     private func screensChanged() {
-        guard isVisible, let old = placement else { return }
+        guard isVisible, let old = placement else {
+            if presented { close() }
+            return
+        }
         // Keep the spot the panel opened at, but move it if that display is gone or its menu bar grew.
         // AppKit can hand out new screen objects after a change, so displays are matched by their ID.
         let same = NSScreen.screens.first { $0.displayID == old.screen.displayID }
