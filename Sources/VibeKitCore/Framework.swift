@@ -135,4 +135,6 @@ public extension Framework {
     // Everything else
     static let app = Framework("app", "App", 0x8E8E93, .other, http: false)
     static let tool = Framework("tool", "Process", 0x8E8E93, .other, http: false)
+    /// A test runner or one of its workers, holding the ports its tests opened.
+    static let testRunner = Framework("test", "Test Runner", 0x8E8E93, .other, http: false)
 }
