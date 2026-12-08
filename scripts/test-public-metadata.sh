@@ -778,6 +778,21 @@ if build_site.returncode == 0:
         sm_root = ET.fromstring(site_sitemap)
         locs = [el.text.strip() for el in sm_root.iter() if el.tag.endswith("loc") and el.text]
         check("site/sitemap.xml is valid XML listing the canonical URL", site_origin in locs, str(locs))
+        # Each <lastmod> is the UTC date of the last commit that changed that page. A hand-kept date went stale
+        # when the 1.4.15 release edited index.html and left the sitemap alone.
+        shallow = subprocess.run(["git", "rev-parse", "--is-shallow-repository"], capture_output=True, text=True).stdout.strip()
+        check("git history is complete enough to date sitemap pages", shallow == "false", f"is-shallow-repository={shallow!r}")
+        for url in (el for el in sm_root if el.tag.endswith("url")):
+            loc = next((c.text.strip() for c in url if c.tag.endswith("loc") and c.text), "")
+            lastmod = next((c.text.strip() for c in url if c.tag.endswith("lastmod") and c.text), "")
+            page = loc[len(site_origin):] if loc.startswith(site_origin) else loc
+            source = os.path.join("site", page or "index.html")
+            check(f"site/sitemap.xml {loc} has a source page", os.path.isfile(source), source)
+            committed = subprocess.run(["git", "log", "-1", "--date=format-local:%Y-%m-%d", "--format=%cd", "--", source],
+                                       capture_output=True, text=True, env={**os.environ, "TZ": "UTC"}).stdout.strip()
+            if committed:
+                check(f"site/sitemap.xml {loc} lastmod matches its last change", lastmod == committed,
+                      f"lastmod={lastmod} last commit to {source}={committed}")
     except ET.ParseError as exc:
         check("site/sitemap.xml is valid XML", False, str(exc))
     try:

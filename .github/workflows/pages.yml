@@ -17,6 +17,9 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
+        with:
+          # build-site.sh dates sitemap.xml from each page's last commit.
+          fetch-depth: 0
       - name: Build static site
         run: ./scripts/build-site.sh build/site
       - uses: actions/configure-pages@v6
