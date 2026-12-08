@@ -41,6 +41,7 @@ public struct Classifier: Sendable {
         if process.isRuntime(["node", "bun", "deno"]) || process.hasJSTitle {
             if process.insideAppBundle { return .app }
             if let match = Self.javaScript(process) { return match }
+            if Self.runsJavaScriptTests(facts.argv, runtime: process.exe) { return .testRunner }
             if process.exe == "bun" { return devOrTool(.bun, facts) }
             if process.exe == "deno" { return devOrTool(.deno, facts) }
             return devOrTool(.node, facts)
@@ -49,6 +50,7 @@ public struct Classifier: Sendable {
             // `gunicorn -c conf.py` and `hypercorn -c conf.toml` pass a config file, not code.
             if process.isPythonInterpreter, Self.runsInlinePython(facts.argv) { return .tool }
             if let match = Self.python(process) { return match }
+            if Self.runsPythonTests(facts.argv) { return .testRunner }
             return devOrTool(.python, facts)
         }
         if process.isRuntime(["ruby"]) || process.names.contains("rails") || process.names.contains("puma") {
@@ -79,6 +81,7 @@ public struct Classifier: Sendable {
 
         // Compiled binaries run from a project build folder.
         let exePath = facts.executable
+        if Self.isTestBinary(exePath) { return .testRunner }
         if exePath.contains("/go-build") || process.exe == "air" { return .go }
         if exePath.contains("/target/debug/") || exePath.contains("/target/release/") { return .rust }
         if exePath.contains("/.build/debug/") || exePath.contains("/.build/release/")
@@ -205,6 +208,76 @@ public struct Classifier: Sendable {
             index += 1
         }
         return false
+    }
+
+    // MARK: Test runs
+
+    // A test that starts a server holds a port for as long as the suite runs. That is not a server to open, restart
+    // or start again, so test runners and their workers are listed with the other listeners. Each pattern below was
+    // read from a real run: Vitest 3 and 4, Jest 29, Playwright, Mocha, `node --test`, `bun test`, `deno test`,
+    // pytest, unittest, Django, `cargo test` and (from its source) `go test`.
+
+    /// Where test runners keep the script their worker processes run.
+    private static let testWorkerFolders = ["/vitest/dist/workers/", "/jest-worker/build/workers/", "/playwright/lib/worker/",
+                                            "/mocha/lib/nodejs/"]
+    private static let scriptExtensions: Set<String> = ["js", "mjs", "cjs", "jsx", "ts", "mts", "cts", "tsx"]
+
+    /// True when node, bun or deno is running tests: a runner (`vitest`, `jest`, `mocha`, `playwright test`,
+    /// `node --test`, `bun test`, `deno test`), one of its workers, or a test file run on its own, which is how
+    /// `node --test` runs each file. `playwright show-report` and other subcommands serve something to open, so only
+    /// `playwright test` counts.
+    static func runsJavaScriptTests(_ argv: [String], runtime: String) -> Bool {
+        guard let first = argv.first else { return false }
+        // Vitest up to version 3 names its processes `node (vitest)` and `node (vitest 1)`.
+        if first.hasPrefix("node (vitest") { return true }
+        var rest = argv.dropFirst()
+        var script: String?
+        while let arg = rest.popFirst() {
+            if arg == "--test" { return true }
+            if arg == "--" { script = rest.popFirst(); break }
+            if !arg.hasPrefix("-") { script = arg; break }
+            if valuedNodeOptions.contains(arg) { _ = rest.popFirst() }
+        }
+        guard let script = script?.lowercased() else { return false }
+        if script == "test", runtime == "bun" || runtime == "deno" { return true }
+        // Bun runs the same runners and workers as node: `bun --bun vitest`.
+        if testWorkerFolders.contains(where: script.contains) { return true }
+        let name = (script as NSString).lastPathComponent
+        let stem = (name as NSString).deletingPathExtension
+        if ["vitest", "jest", "mocha", "_mocha"].contains(stem) { return true }
+        if stem == "playwright" || script.hasSuffix("/@playwright/test/cli.js") || script.hasSuffix("/playwright/cli.js") {
+            return rest.first { !$0.hasPrefix("-") } == "test"
+        }
+        // `api.test.js`, `login.spec.ts`.
+        return scriptExtensions.contains((name as NSString).pathExtension) && (stem.hasSuffix(".test") || stem.hasSuffix(".spec"))
+    }
+
+    private static let valuedNodeOptions = Set(PortScanner.nodeValuedOptions)
+
+    /// True for `pytest`, `python -m pytest`, `python -m unittest` and `manage.py test`.
+    static func runsPythonTests(_ argv: [String]) -> Bool {
+        var rest = argv.dropFirst()
+        while let arg = rest.popFirst() {
+            if arg == "-m" { return ["pytest", "unittest"].contains(rest.first ?? "") }
+            if arg.hasPrefix("-") {
+                if arg == "-W" || arg == "-X" { _ = rest.popFirst() }  // These take a value.
+                continue
+            }
+            let name = (arg as NSString).lastPathComponent.lowercased()
+            if name == "pytest" || name == "py.test" { return true }
+            return name == "manage.py" && rest.first { !$0.hasPrefix("-") } == "test"
+        }
+        return false
+    }
+
+    /// True for the binary `go test` builds (`<package>.test`) and the one `cargo test` builds, which cargo names
+    /// `<crate>-<16 hex digits>` under `target`. What `go run` and `cargo run` build has neither name.
+    static func isTestBinary(_ executable: String) -> Bool {
+        let name = (executable as NSString).lastPathComponent
+        if name.hasSuffix(".test") { return true }
+        guard executable.contains("/target/"), let dash = name.lastIndex(of: "-") else { return false }
+        let hash = name[name.index(after: dash)...]
+        return dash != name.startIndex && hash.count == 16 && hash.allSatisfy { $0.isHexDigit && !$0.isUppercase }
     }
 
     @Sendable public static func looksLikeProject(_ dir: String) -> Bool {

@@ -224,7 +224,8 @@ final class ServerStore {
         self.settings = settings
         self.persistenceDirectory = persistenceDirectory
         self.logsDirectory = logsDirectory
-        recents = (try? RecentServer.loadList(from: persistenceDirectory.appendingPathComponent("recents.json"))) ?? []
+        recents = ((try? RecentServer.loadList(from: persistenceDirectory.appendingPathComponent("recents.json"))) ?? [])
+            .filter { !Self.isTestRun($0.launch) }
         managed = (Self.load([String: ManagedProcess].self, from: persistenceDirectory.appendingPathComponent("managed.json")) ?? [:])
             .filter { ManagedRegistry.isCurrent($0.value) }
     }
@@ -815,6 +816,16 @@ final class ServerStore {
     /// A server Vibe Kit started is always kept: its exit code may still arrive and mark it as crashed.
     static func isWorthRemembering(reason: StopReason, lifetime: TimeInterval, managed: Bool) -> Bool {
         managed || reason != .exited || lifetime >= 20
+    }
+
+    /// True for a test runner or one of its workers. Versions up to 1.4.16 listed those as dev servers and saved them
+    /// here, where Start would run the suite again or start a worker with nothing to run.
+    static func isTestRun(_ launch: LaunchSpec) -> Bool {
+        // A replayed title is one string. Vitest 3 names its processes `node (vitest)`, which is never replayed.
+        guard !launch.viaShell else { return false }
+        let facts = ProcessFacts(comm: (launch.executable as NSString).lastPathComponent, executable: launch.executable,
+                                 argv: launch.arguments, cwd: launch.directory)
+        return Classifier().classify(facts) == .testRunner
     }
 
     private func add(_ recent: RecentServer) {

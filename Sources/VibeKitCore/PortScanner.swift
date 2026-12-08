@@ -289,6 +289,9 @@ public final class PortScanner: @unchecked Sendable {
             // A parent that started after its child is a reused PID: the real parent exited. Joining it would make Stop
             // signal an unrelated process and leave the server running.
             guard parent.start <= current.start else { break }
+            // A server that a test started (`bun test` spawning `bun server.js`) is not the test run: Restart must not
+            // run the suite again, and Stop must not end it.
+            if classify(parent) == .testRunner { break }
             // Something that runs several servers (turbo, concurrently) is not part of this one. Wrangler's CLI is one
             // server made of several listeners: its proxy, and a workerd for the worker and one for its internals.
             if !Self.isWranglerCLI(parent.facts.argv), runsAnotherServer(parent.pid, besides: current.pid) { break }

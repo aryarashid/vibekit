@@ -50,6 +50,39 @@ final class RecentsTests: XCTestCase {
         XCTAssertEqual(label(nil, 3 * 86_400), "3d ago")
     }
 
+    /// Versions up to 1.4.16 listed a test runner that held a port as a dev server and saved it in Recently Stopped,
+    /// where Start would run the suite again or start a worker with nothing to run.
+    func testTestRunsSavedByEarlierVersionsAreDropped() throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent("vk-recents-\(UUID())")
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let node = "/Users/dev/.nvm/versions/node/v22.0.0/bin/node"
+        let vitest = "/Users/dev/code/app/node_modules/.pnpm/vitest@4.1.12_vite@6.4.6/node_modules/vitest"
+        func recent(_ name: String, _ executable: String, _ arguments: [String], viaShell: Bool = false) -> RecentServer {
+            RecentServer(title: "app", frameworkName: name, frameworkColor: nil, port: 5173, branch: nil,
+                         launch: LaunchSpec(executable: executable, arguments: arguments, directory: "/Users/dev/code/app",
+                                            viaShell: viaShell, environment: nil),
+                         stoppedAt: Date(timeIntervalSince1970: 1_000), reason: .exited)
+        }
+        // The entry this Mac's own list held: a Vitest 4 worker, saved as "Node.js".
+        let worker = recent("Node.js", node, [node, "--experimental-import-meta-resolve", "--require", "\(vitest)/suppress-warnings.cjs",
+                                              "--conditions", "node", "--conditions", "development", "\(vitest)/dist/workers/forks.js"])
+        let pytest = recent("Python", "/usr/bin/python3", ["python3", "-m", "pytest", "-q"])
+        let vite = recent("Vite", node, ["node", "/Users/dev/code/app/node_modules/.bin/vite"])
+        let server = recent("Node.js", node, ["node", "server.js"])
+        let title = recent("Next.js", "/bin/sh", ["npm run dev"], viaShell: true)
+        XCTAssertTrue(ServerStore.isTestRun(worker.launch))
+        XCTAssertTrue(ServerStore.isTestRun(pytest.launch))
+        XCTAssertFalse(ServerStore.isTestRun(vite.launch))
+        XCTAssertFalse(ServerStore.isTestRun(server.launch))
+        XCTAssertFalse(ServerStore.isTestRun(title.launch))
+
+        try JSONEncoder().encode([worker, vite, pytest, server, title]).write(to: directory.appendingPathComponent("recents.json"))
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: "VibeKitTests.\(UUID().uuidString)"))
+        let store = ServerStore(settings: Settings(defaults: defaults), persistenceDirectory: directory)
+        XCTAssertEqual(store.recents, [vite, server, title])
+    }
+
     /// One entry the app cannot read must not wipe Recently Stopped, which the next save would make permanent.
     func testOneUnreadableEntryKeepsTheRestOfRecentlyStopped() throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent("vk-recents-\(UUID())")
