@@ -25,4 +25,40 @@ do
   test -f "$out/$required" || { echo "Missing built site file: $out/$required" >&2; exit 1; }
 done
 
+# Each sitemap <lastmod> is the UTC date of the last commit that changed that page, so a release that edits a
+# page (its version strings, for example) cannot leave a stale date behind. That needs the full git history.
+if git rev-parse --git-dir > /dev/null 2>&1; then
+  if [ "$(git rev-parse --is-shallow-repository)" = "true" ]; then
+    echo "build-site.sh needs full git history to date sitemap.xml (actions/checkout: fetch-depth: 0)" >&2
+    exit 1
+  fi
+  python3 - "$out/sitemap.xml" <<'EOF'
+import datetime, os, re, subprocess, sys
+
+path = sys.argv[1]
+origin = "https://aryarashid.github.io/vibekit/"
+sitemap = open(path, encoding="utf-8").read()
+
+def stamp(match):
+    block = match.group(0)
+    loc = re.search(r"<loc>\s*([^<]+?)\s*</loc>", block).group(1)
+    if not loc.startswith(origin):
+        sys.exit(f"sitemap.xml lists a URL outside {origin}: {loc}")
+    source = os.path.join("site", loc[len(origin):] or "index.html")
+    if not os.path.isfile(source):
+        sys.exit(f"sitemap.xml lists {loc}, but {source} does not exist")
+    date = subprocess.run(["git", "log", "-1", "--date=format-local:%Y-%m-%d", "--format=%cd", "--", source],
+                          capture_output=True, text=True, check=True, env={**os.environ, "TZ": "UTC"}).stdout.strip()
+    # A page with no commit yet is being added right now.
+    date = date or datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%d")
+    if "<lastmod>" not in block:
+        sys.exit(f"sitemap.xml entry for {loc} has no <lastmod>")
+    return re.sub(r"<lastmod>[^<]*</lastmod>", f"<lastmod>{date}</lastmod>", block)
+
+open(path, "w", encoding="utf-8").write(re.sub(r"<url>.*?</url>", stamp, sitemap, flags=re.S))
+EOF
+else
+  echo "warning: not a git checkout, so sitemap.xml keeps its committed <lastmod> dates" >&2
+fi
+
 echo "Built static site in $out"
