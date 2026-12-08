@@ -45,7 +45,7 @@ struct SettingsPage: View {
                                 Image(systemName: "exclamationmark.triangle.fill")
                                     .foregroundStyle(Theme.warningChip)
                                     .accessibilityHidden(true)
-                                Text("Allow Vibe Kit under General › Login Items & Extensions in System Settings.")
+                                Text(verbatim: "Allow Vibe Kit under \(Settings.loginItemsPane()) in System Settings.")
                                     .foregroundStyle(.secondary)
                                     .fixedSize(horizontal: false, vertical: true)
                                 Spacer(minLength: 0)
