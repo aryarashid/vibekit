@@ -170,7 +170,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                                  action: #selector(toggleLidStayAwake), keyEquivalent: "")
             lid.target = self
             lid.state = settings.lidStayAwake ? .on : .off
-            lid.isEnabled = !settings.lidHelperBusy
+            let item = settings.lidMenuItem
+            lid.isEnabled = item.enabled
+            lid.toolTip = item.toolTip
             menu.addItem(lid)
         }
         let login = NSMenuItem(title: "Launch at Login", action: #selector(toggleLaunchAtLogin), keyEquivalent: "")
@@ -180,7 +182,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if settings.isRunningFromTemporaryLocation && !settings.launchAtLogin {
             login.toolTip = "Move Vibe Kit to Applications to launch at login."
         } else if settings.launchAtLoginRequiresApproval {
-            login.toolTip = "Allow Vibe Kit in System Settings › Login Items & Extensions."
+            login.toolTip = "Allow Vibe Kit in System Settings › \(Settings.loginItemsPane())."
         }
         menu.addItem(login)
         let logs = NSMenuItem(title: "Show Logs Folder", action: #selector(openLogs), keyEquivalent: "")

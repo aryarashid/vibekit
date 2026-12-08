@@ -274,6 +274,24 @@ final class Settings {
         isRunningFromTemporaryLocation && !dismissedInstallLocationNotice
     }
 
+    /// The right-click menu's "Stay Awake on Lid Close" item. Settings shows `lidHelperError` under its
+    /// toggle, but the menu has nowhere to show it, so the item says why in its tooltip instead. From a
+    /// disk image the helper can't be installed at all, so the item is off there, like Launch at Login.
+    var lidMenuItem: (enabled: Bool, toolTip: String?) {
+        if lidHelperBusy { return (false, nil) }
+        if isRunningFromTemporaryLocation && !lidStayAwake {
+            return (false, "Move Vibe Kit to Applications to keep the Mac awake with the lid closed.")
+        }
+        return (true, lidHelperError)
+    }
+
+    /// Where macOS lists login items. macOS 15 renamed the Login Items pane to Login Items & Extensions.
+    nonisolated static func loginItemsPane(
+        _ version: OperatingSystemVersion = ProcessInfo.processInfo.operatingSystemVersion
+    ) -> String {
+        version.majorVersion >= 15 ? "General › Login Items & Extensions" : "General › Login Items"
+    }
+
     nonisolated static func isRunningFromTemporaryLocation(bundlePath: String = Bundle.main.bundlePath) -> Bool {
         bundlePath.hasSuffix(".app") && !isInstalled(at: bundlePath)
     }

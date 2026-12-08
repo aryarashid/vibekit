@@ -165,6 +165,51 @@ final class SettingsTests: XCTestCase {
         XCTAssertEqual([flags.on, flags.paused, flags.outdatedActive], [false, false, false])
     }
 
+    @MainActor
+    func testLidMenuItemExplainsWhyItCannotTurnOnFromADiskImage() {
+        let suite = "VibeKitTests.lidmenu.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suite)!
+        defer { defaults.removePersistentDomain(forName: suite) }
+
+        func settings(at path: String, helperOn: Bool) -> Settings {
+            let settings = Settings(defaults: defaults, bundlePath: path)
+            settings.readLidState = { helperOn ? .current : .missing }
+            settings.readLidMinutes = { helperOn ? 45 : 0 }
+            settings.readLidLoaded = { helperOn }
+            settings.readLidAppExists = { true }
+            settings.refreshLidStayAwake()
+            return settings
+        }
+
+        // From the disk image or Downloads the helper can't be installed, so picking the item would
+        // do nothing visible. It is off and says why, like Launch at Login.
+        for tempPath in ["/Volumes/Vibe Kit/Vibe Kit.app", "/private/var/folders/x/T/AppTranslocation/0A1B/d/Vibe Kit.app"] {
+            let item = settings(at: tempPath, helperOn: false).lidMenuItem
+            XCTAssertFalse(item.enabled, tempPath)
+            XCTAssertEqual(item.toolTip, "Move Vibe Kit to Applications to keep the Mac awake with the lid closed.")
+        }
+
+        // A helper that is already on can still be switched off from there.
+        let onFromDiskImage = settings(at: "/Volumes/Vibe Kit/Vibe Kit.app", helperOn: true)
+        XCTAssertTrue(onFromDiskImage.lidStayAwake)
+        XCTAssertTrue(onFromDiskImage.lidMenuItem.enabled)
+
+        // Installed: on offer, with nothing to explain.
+        let installed = settings(at: "/Applications/Vibe Kit.app", helperOn: false).lidMenuItem
+        XCTAssertTrue(installed.enabled)
+        XCTAssertNil(installed.toolTip)
+    }
+
+    func testLoginItemsPaneNameMatchesTheMacOSVersion() {
+        // macOS 14, the oldest supported, calls the pane Login Items. macOS 15 renamed it.
+        XCTAssertEqual(Settings.loginItemsPane(OperatingSystemVersion(majorVersion: 14, minorVersion: 7, patchVersion: 0)),
+                       "General › Login Items")
+        XCTAssertEqual(Settings.loginItemsPane(OperatingSystemVersion(majorVersion: 15, minorVersion: 0, patchVersion: 0)),
+                       "General › Login Items & Extensions")
+        XCTAssertEqual(Settings.loginItemsPane(OperatingSystemVersion(majorVersion: 26, minorVersion: 1, patchVersion: 0)),
+                       "General › Login Items & Extensions")
+    }
+
     func testTheBuiltHelperFitsInTheInstallCommand() throws {
         let helper = Bundle(for: PanelTests.self).bundleURL.deletingLastPathComponent().appendingPathComponent(LidSleep.helperName)
         let data = try Data(contentsOf: helper)
