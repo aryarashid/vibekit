@@ -82,6 +82,11 @@ struct TestRunnerTests {
         #expect(classifier.classify(facts("\(app)/target/debug/build/app/f407b47cb8340083/out/app-f407b47cb8340083",
                                           ["\(app)/target/debug/build/app/f407b47cb8340083/out/app-f407b47cb8340083"])) == .testRunner)
         #expect(classifier.classify(facts("\(app)/target/debug/deps/my_api-0a1b2c3d4e5f6789", ["my_api-0a1b2c3d4e5f6789"])) == .testRunner)
+        // Cargo used to keep `target/debug/<crate>` as a hard link to `deps/<crate>-<hash>`, and macOS names a running
+        // process by whichever link was looked up last. A `cargo run` server is known by the name it was started with.
+        #expect(classifier.classify(facts("\(app)/target/debug/deps/my_api-0a1b2c3d4e5f6789", ["target/debug/my_api"])) == .rust)
+        #expect(classifier.classify(facts("\(app)/target/debug/examples/demo-0a1b2c3d4e5f6789",
+                                          ["\(app)/target/debug/examples/demo", "--port", "8080"])) == .rust)
         // go test builds `<package>.test`, into its build folder or wherever `go test -c` puts it.
         #expect(classifier.classify(facts("/private/var/folders/x/T/go-build123/b001/api.test", ["api.test", "-test.v"],
                                           cwd: "/Users/dev/code/api")) == .testRunner)
