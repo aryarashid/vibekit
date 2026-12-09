@@ -541,7 +541,7 @@ struct ProcessControlTests {
         let started = try #require(LibProc.startDate(process.processIdentifier))
         let result = await ProcessControl.stop(root: process.processIdentifier, started: started, grace: 2)
         #expect(result == .stopped)
-        process.waitUntilExit()
+        try await process.exited()
         #expect(process.terminationReason == .uncaughtSignal)
     }
 
