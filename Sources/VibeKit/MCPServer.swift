@@ -66,7 +66,8 @@ struct MCPServer {
                 let requested = params["protocolVersion"] as? String ?? ""
                 return response("result", ["protocolVersion": versions.contains(requested) ? requested : versions[0],
                                            "capabilities": ["tools": [String: Any]()],
-                                           "serverInfo": ["name": "VibeKit", "version": CLIArguments.versionString]])
+                                           "serverInfo": ["name": "VibeKit", "title": "Vibe Kit", "version": CLIArguments.versionString],
+                                           "instructions": instructions])
             case "ping": return response("result", [String: Any]())
             case "tools/list":
                 return response("result", ["tools": Tool.allCases.filter { allowControl || !$0.control }.map(\.schema)])
@@ -86,6 +87,21 @@ struct MCPServer {
         } catch let error as RPCError {
             return Self.failure(id: id, error)
         } catch { return Self.failure(id: id, RPCError(-32603, "Internal error")) }
+    }
+
+    /// What a client tells its model about this server when it connects. Every protocol version has `instructions`.
+    var instructions: String {
+        let control = allowControl
+            ? "stop_server ends a server's processes. restart_server ends them and runs the server's command again."
+            : "stop_server and restart_server are off: they need --allow-control in the command that starts this MCP server."
+        return """
+            Vibe Kit knows which dev servers, databases and services are listening on this Mac. \
+            Call list_servers before starting a dev server: the one you need may already be running, and the result has \
+            its URL, folder and branch. Call check_port with next_free to choose a free port instead of guessing one. \
+            Call probe_server to confirm that a server answers. read_server_logs has output only for servers that \
+            Vibe Kit started or restarted. A target is a port, a PID, or a project name or title from list_servers. \
+            \(control)
+            """
     }
 
     /// A request ID is echoed back untouched, so any whole number will do, including one past `Int.max`.
@@ -113,6 +129,35 @@ struct MCPServer {
             case .prompts: "Search saved prompts by title and text, in library order."
             case .stop: "Stop a server by port, PID or project/title. Refuses containers."
             case .restart: "Restart a server by port, PID or project/title and capture its output. Fails with log lines if it exits before listening; refuses containers, missing folders, missing executables and servers without a launch command."
+            }
+        }
+
+        /// The name a client shows a person in place of `list_servers`.
+        var title: String {
+            switch self {
+            case .list: "List servers"
+            case .port: "Check port"
+            case .probe: "Probe server"
+            case .logs: "Read server logs"
+            case .prompts: "List prompts"
+            case .stop: "Stop server"
+            case .restart: "Restart server"
+            }
+        }
+
+        /// What an argument means for this tool. The model reads it next to the argument's type.
+        func summary(of field: Field) -> String {
+            switch (self, field) {
+            case (_, .includeOther): "Also list listeners that are not dev servers, databases or services, such as apps and system processes. Default false."
+            case (_, .includeCPU): "Measure CPU use, which takes about a third of a second longer. Without it, cpu is null. Default false."
+            case (.port, .port): "The port to check, or the port to start looking from with next_free."
+            case (_, .port): "The port the server listens on."
+            case (_, .nextFree): "Return the first free port at or above port, in place of who holds port. Default false."
+            case (_, .host): "localhost, a loopback address, or one of this Mac's own IPv4 addresses. Default localhost."
+            case (.logs, .target): "A port, a PID, or a project name or title from list_servers. A server that has stopped is found by its name or its last port."
+            case (_, .target): "A port, a PID, or a project name or title from list_servers. It must name one running server."
+            case (_, .tail): "How many lines to return from the end of the log. Default 50."
+            case (_, .query): "Text to find in prompt titles and bodies. Leave it out to list every prompt."
             }
         }
 
@@ -151,10 +196,21 @@ struct MCPServer {
             }
         }
         var schema: [String: Any] {
-            let properties = Dictionary(uniqueKeysWithValues: fields.map { ($0.rawValue, $0.schema) })
+            let properties = Dictionary(uniqueKeysWithValues: fields.map { field in
+                (field.rawValue, field.schema.merging(["description": summary(of: field)]) { _, new in new })
+            })
             let input: [String: Any] = ["type": "object", "properties": properties, "required": fields.filter(\.required).map(\.rawValue),
                                         "additionalProperties": false]
-            return ["name": rawValue, "description": description, "inputSchema": input]
+            // Every tool works on this Mac only. A client can run the read-only ones without asking and in parallel,
+            // and knows to confirm the two that end a server's processes.
+            var annotations: [String: Any] = ["title": title, "readOnlyHint": !control, "openWorldHint": false]
+            if control {
+                annotations["destructiveHint"] = true
+                annotations["idempotentHint"] = false
+            }
+            // `annotations` came with protocol 2025-03-26 and `title` with 2025-06-18. A client on an older version
+            // ignores the fields it does not know.
+            return ["name": rawValue, "title": title, "description": description, "inputSchema": input, "annotations": annotations]
         }
 
         func action(_ args: [String: Any]) throws -> ServerAction {

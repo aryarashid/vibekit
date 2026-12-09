@@ -188,6 +188,62 @@ final class CLIMCPTests: XCTestCase {
         XCTAssertEqual(try content(restart), "started")
     }
 
+    /// An agent decides what to call, and a client decides what needs a person's approval, from what the tools say
+    /// about themselves: a title, whether they only read, and what each argument means.
+    func testMCPToolsSayWhatTheyDoAndWhatTheirArgumentsMean() async throws {
+        let readOnly = MCPServer { _ in XCTFail("Unexpected tool invocation"); return CommandOutput(text: "") }
+        let rw = MCPServer(allowControl: true) { _ in XCTFail("Unexpected tool invocation"); return CommandOutput(text: "") }
+
+        let listed = try await rpc(rw, "tools/list")
+        let tools = try XCTUnwrap((listed["result"] as? Object)?["tools"] as? [Object])
+        XCTAssertEqual(tools.count, 7)
+        for tool in tools {
+            let name = try XCTUnwrap(tool["name"] as? String)
+            let control = name == "stop_server" || name == "restart_server"
+            let title = try XCTUnwrap(tool["title"] as? String, name)
+            XCTAssertFalse(title.isEmpty || title.contains("_"), name)
+            let annotations = try XCTUnwrap(tool["annotations"] as? Object, name)
+            XCTAssertEqual(annotations["title"] as? String, title, name)
+            XCTAssertEqual(annotations["readOnlyHint"] as? Bool, !control, name)
+            XCTAssertEqual(annotations["openWorldHint"] as? Bool, false, name)
+            // Only the tools that end a server's processes are marked, so a client confirms those and no others.
+            XCTAssertEqual(annotations["destructiveHint"] as? Bool, control ? true : nil, name)
+            XCTAssertEqual(annotations["idempotentHint"] as? Bool, control ? false : nil, name)
+            let properties = try XCTUnwrap((tool["inputSchema"] as? Object)?["properties"] as? [String: Object], name)
+            XCTAssertFalse(properties.isEmpty, name)
+            for (argument, schema) in properties {
+                XCTAssertGreaterThan((schema["description"] as? String ?? "").count, 20, "\(name).\(argument)")
+                XCTAssertNotNil(schema["type"], "\(name).\(argument)")
+            }
+        }
+        let byName = Dictionary(uniqueKeysWithValues: tools.compactMap { tool in (tool["name"] as? String).map { ($0, tool) } })
+        func describes(_ tool: String, _ argument: String) -> String? {
+            (((byName[tool]?["inputSchema"] as? Object)?["properties"] as? [String: Object])?[argument])?["description"] as? String
+        }
+        // One argument name means different things to different tools.
+        XCTAssertNotEqual(describes("check_port", "port"), describes("probe_server", "port"))
+        XCTAssertNotEqual(describes("read_server_logs", "target"), describes("stop_server", "target"))
+        XCTAssertEqual(describes("stop_server", "target"), describes("restart_server", "target"))
+        // The limits a client validates against are still there beside the description.
+        let port = try XCTUnwrap(((byName["check_port"]?["inputSchema"] as? Object)?["properties"] as? [String: Object])?["port"])
+        XCTAssertEqual(port["minimum"] as? Int, 1)
+        XCTAssertEqual(port["maximum"] as? Int, 65535)
+
+        for server in [readOnly, rw] {
+            let reply = try await rpc(server, "initialize", params: ["protocolVersion": "2025-11-25"])
+            let result = try XCTUnwrap(reply["result"] as? Object)
+            XCTAssertEqual((result["serverInfo"] as? Object)?["name"] as? String, "VibeKit")
+            XCTAssertEqual((result["serverInfo"] as? Object)?["title"] as? String, "Vibe Kit")
+            let instructions = try XCTUnwrap(result["instructions"] as? String)
+            for tool in ["list_servers", "check_port", "probe_server", "read_server_logs"] {
+                XCTAssertTrue(instructions.contains(tool), tool)
+            }
+            // A read-only connection says how to get the control tools, and one that has them does not.
+            XCTAssertEqual(instructions.contains("--allow-control"), !server.allowControl)
+            XCTAssertFalse(instructions.contains("\n"), "one paragraph")
+        }
+    }
+
     func testMCPPortAndPromptTools() async throws {
         let dir = try temporaryDirectory()
         let prompts = [Prompt(title: "Write review", text: "the exact\nbody", pinned: true), Prompt(title: "Greeting", text: "hello")]
