@@ -38,7 +38,7 @@ struct ScannerStalenessTests {
         #expect(scanner.inspect(pid)?.ppid == parent.processIdentifier)
 
         kill(parent.processIdentifier, SIGKILL)
-        parent.waitUntilExit()
+        try await parent.exited()
         for _ in 0..<100 where LibProc.shortInfo(pid)?.ppid != 1 { try await Task.sleep(for: .milliseconds(20)) }
         try #require(LibProc.shortInfo(pid)?.ppid == 1, "the child should have been reparented to launchd")
 
