@@ -81,7 +81,7 @@ public struct Classifier: Sendable {
 
         // Compiled binaries run from a project build folder.
         let exePath = facts.executable
-        if Self.isTestBinary(exePath) { return .testRunner }
+        if Self.isTestBinary(exePath, startedAs: facts.argv.first) { return .testRunner }
         if exePath.contains("/go-build") || process.exe == "air" { return .go }
         if exePath.contains("/target/debug/") || exePath.contains("/target/release/") { return .rust }
         if exePath.contains("/.build/debug/") || exePath.contains("/.build/release/")
@@ -272,12 +272,19 @@ public struct Classifier: Sendable {
 
     /// True for the binary `go test` builds (`<package>.test`) and the one `cargo test` builds, which cargo names
     /// `<crate>-<16 hex digits>` under `target`. What `go run` and `cargo run` build has neither name.
-    static func isTestBinary(_ executable: String) -> Bool {
-        let name = (executable as NSString).lastPathComponent
-        if name.hasSuffix(".test") { return true }
-        guard executable.contains("/target/"), let dash = name.lastIndex(of: "-") else { return false }
+    ///
+    /// The cargo name is read from `startedAs`, the path the process was started with, not from `executable`.
+    /// macOS names a running process by whichever hard link to its binary was looked up last. Where the binary
+    /// `cargo run` starts, `target/debug/<crate>`, is a hard link to `target/debug/deps/<crate>-<hash>`, the server
+    /// would read as a test run as soon as anything opened the other name. Cargo before 1.59 links the two on macOS,
+    /// and later versions copy. A test binary has one name, and cargo starts it by that name.
+    static func isTestBinary(_ executable: String, startedAs: String?) -> Bool {
+        if (executable as NSString).lastPathComponent.hasSuffix(".test") { return true }
+        guard executable.contains("/target/"), let startedAs else { return false }
+        let name = (startedAs as NSString).lastPathComponent
+        guard let dash = name.lastIndex(of: "-"), dash != name.startIndex else { return false }
         let hash = name[name.index(after: dash)...]
-        return dash != name.startIndex && hash.count == 16 && hash.allSatisfy { $0.isHexDigit && !$0.isUppercase }
+        return hash.count == 16 && hash.allSatisfy { $0.isHexDigit && !$0.isUppercase }
     }
 
     @Sendable public static func looksLikeProject(_ dir: String) -> Bool {
