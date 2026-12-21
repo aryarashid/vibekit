@@ -1276,3 +1276,17 @@ pre code {
     outline-color: Highlight;
   }
 }
+
+.workspace-demo {
+  max-width: 860px;
+  margin: 0 auto 44px;
+  scroll-margin-top: 96px;
+}
+
+.workspace-demo video {
+  display: block;
+  width: 100%;
+  height: auto;
+  border-radius: 18px;
+  background: #14131b;
+}

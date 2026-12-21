@@ -123,6 +123,9 @@ final class ServerStore {
     /// Managed servers that crashed while the panel was closed, cleared on the next open.
     private(set) var unreadCrashes = 0
 
+    let workspaces: WorkspaceLibrary
+    var promptServerID: String?
+    private(set) var detachedAgents: [String: String] = [:]
     let settings: Settings
     @ObservationIgnored private let persistenceDirectory: URL
     @ObservationIgnored private let logsDirectory: URL
@@ -222,6 +225,7 @@ final class ServerStore {
 
     init(settings: Settings, persistenceDirectory: URL = ServerStore.supportDirectory, logsDirectory: URL = ServerStore.logsDirectory) {
         self.settings = settings
+        workspaces = WorkspaceLibrary(directory: persistenceDirectory)
         self.persistenceDirectory = persistenceDirectory
         self.logsDirectory = logsDirectory
         recents = ((try? RecentServer.loadList(from: persistenceDirectory.appendingPathComponent("recents.json"))) ?? [])
@@ -320,6 +324,12 @@ final class ServerStore {
         }.map(\.id))
     }
 
+    static func detachedAgent(previous: String?, current: String?, parent: @autoclosure () -> Int32?) -> String? {
+        guard current == nil, let previous, ["Codex", "Claude Code", "Cursor", "Antigravity"].contains(previous),
+              parent() == 1 else { return nil }
+        return previous
+    }
+
     func apply(_ scanned: [Server]) {
         guard !isDemo else { return }
         // Restarts from the CLI can publish logs while the panel is running.
@@ -332,6 +342,14 @@ final class ServerStore {
             return a.primaryPort < b.primaryPort
         }
         let previous = servers
+        if !workspaces.workers.isEmpty { workspaces.refresh() }
+        var detached: [String: String] = [:]
+        for server in sorted where server.category == .dev && server.launcher == nil {
+            let old = previous.first(where: { $0.id == server.id })?.launcher
+            detached[server.id] = detachedAgents[server.id] ?? Self.detachedAgent(
+                previous: old, current: server.launcher, parent: LibProc.shortInfo(server.rootPid)?.ppid)
+        }
+        if detached != detachedAgents { detachedAgents = detached }
         let ids = Set(sorted.map(\.id))
 
         // Dev servers that disappeared become "recently stopped", unless we are restarting them.
@@ -510,6 +528,7 @@ final class ServerStore {
     /// otherwise the single or most recently started dev server.
     var contextServer: Server? {
         let dev = devServers
+        if let promptServerID { return dev.first { $0.id == promptServerID } }
         guard !dev.isEmpty else { return nil }
         let failing = dev.filter { light(for: $0) == .failing }
         if !failing.isEmpty {
@@ -593,12 +612,29 @@ final class ServerStore {
         copy(url.absoluteString)
     }
 
+    // A database must be allowed to finish flushing to disk. Signal only its root and
+    // refuse a replacement if the original takes too long to shut down.
+    nonisolated static func stopProcess(_ server: Server) async -> ProcessControl.StopResult {
+        guard server.category == .database else {
+            return await ProcessControl.stop(root: server.rootPid, started: server.startDate)
+        }
+        let pid = server.rootPid
+        guard pid > 1, pid != getpid(), let started = LibProc.startDate(pid),
+              abs(started.timeIntervalSince(server.startDate)) < 0.001 else { return .failed }
+        guard kill(pid, SIGTERM) == 0 else { return .failed }
+        for _ in 0..<150 {
+            if LibProc.startDate(pid) != started { return .stopped }
+            try? await Task.sleep(for: .milliseconds(100))
+        }
+        return .failed
+    }
+
     func stop(_ server: Server) {
         guard !server.isContainerControlled, pending[server.id] == nil else { return }
         pending[server.id] = .stopping
         schedule()
         Task {
-            let result = await ProcessControl.stop(root: server.rootPid, started: server.startDate)
+            let result = await Self.stopProcess(server)
             if result == .failed {
                 pending[server.id] = nil
                 show(Toast(message: "Could not stop \(server.title)", isError: true))
@@ -667,7 +703,7 @@ final class ServerStore {
                 }
                 env = loaded
             }
-            let result = await ProcessControl.stop(root: server.rootPid, started: server.startDate)
+            let result = await Self.stopProcess(server)
             guard result != .failed else {
                 pending[server.id] = nil
                 show(Toast(message: "Could not stop \(server.title)", isError: true))
@@ -763,7 +799,7 @@ final class ServerStore {
     }
 
     /// Starts that need the shell's environment at the same moment share one read.
-    private func loadShellEnvironment() async -> [String] {
+    func loadShellEnvironment() async -> [String] {
         let loaded = await readLoginShellEnvironment()
         guard let loaded else { return ShellEnvironment.fallback() }
         return loaded
@@ -820,7 +856,7 @@ final class ServerStore {
 
     /// True for a test runner or one of its workers. Versions up to 1.4.16 listed those as dev servers and saved them
     /// here, where Start would run the suite again or start a worker with nothing to run.
-    static func isTestRun(_ launch: LaunchSpec) -> Bool {
+    nonisolated static func isTestRun(_ launch: LaunchSpec) -> Bool {
         // A replayed title is one string. Vitest 3 names its processes `node (vitest)`, which is never replayed.
         guard !launch.viaShell else { return false }
         let facts = ProcessFacts(comm: (launch.executable as NSString).lastPathComponent, executable: launch.executable,
@@ -934,6 +970,8 @@ final class ServerStore {
     /// Shows fixed sample servers instead of scanning, for `--snapshot --demo` screenshots. Nothing is saved.
     func showDemo(servers: [Server], pages: [String: PageInfo], history: [String: [Double]], recents: [RecentServer]) {
         isDemo = true
+        let selected = servers.filter { ["ds-vite", "ds-storybook"].contains($0.id) }
+        workspaces.demo((try? Workspace(name: "Design system", servers: selected)).map { [$0] } ?? [])
         timer?.cancel()
         self.servers = servers
         self.pages = pages

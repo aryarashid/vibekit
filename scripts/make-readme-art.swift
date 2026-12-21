@@ -252,7 +252,7 @@ func socialCard(panel name: String, file: String) {
     drawGlyph(canvas, at: CGPoint(x: left, y: 64), color: color(0xFFFFFF))
     canvas.text("Vibe Kit", at: CGPoint(x: left + 28, y: 54), font: .systemFont(ofSize: 34, weight: .bold), color: .white)
     let tagline = NSFont.systemFont(ofSize: 19, weight: .semibold)
-    for (i, line) in ["Every dev server on", "your Mac, one click", "away in the menu bar."].enumerated() {
+    for (i, line) in ["Which branch is", "running on", "port 3000?"].enumerated() {
         canvas.text(line, at: CGPoint(x: left, y: 118 + CGFloat(i) * 25), font: tagline, color: NSColor(white: 0.92, alpha: 1))
     }
     let small = NSFont.systemFont(ofSize: 12.5, weight: .medium)

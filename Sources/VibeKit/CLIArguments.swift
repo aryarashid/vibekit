@@ -11,7 +11,7 @@ struct CLIError: LocalizedError {
 enum ServerAction: Equatable {
     case list(all: Bool, cpu: Bool)
     case port(UInt16, next: Bool)
-    case stop(String), restart(String), logs(String, tail: Int), prompts(String), probe(UInt16, host: String)
+    case stop(String), restart(String), logs(String, tail: Int), prompts(String, server: String? = nil), probe(UInt16, host: String)
 }
 
 enum CLIArguments: Equatable {
@@ -26,7 +26,7 @@ enum CLIArguments: Equatable {
       port --next <N> [--json]           Find a free port starting at N.
       stop|restart <target> [--json]     Match a port, PID, or project/title (exit 2 if ambiguous).
       logs <target> [--tail N]           Print the last N log lines (default 50; exit 2 if ambiguous).
-      prompt [query] [--json]            List prompts, or print the best match's text.
+      prompt [query] [--server <target>] [--json]  List prompts or expand one for a dev server.
       --toggle [servers|prompts] [--query <text>]  Toggle or filter the running panel.
       --mcp [--allow-control]            Serve MCP on stdio. Control tools require the flag.
       --bench [seconds] [--open]         Benchmark the scanner.
@@ -125,10 +125,11 @@ enum CLIArguments: Equatable {
             guard let tail = Int(count), tail >= 0 else { throw CLIError("Expected a nonnegative line count.", code: 2) }
             parsed = .action(.logs(try positional("a log target"), tail: tail), json: false)
         case "prompt":
-            let json = flag("--json")
+            let json = flag("--json"), server = try value("--server")
             var words: [String] = []
             while !args.isEmpty { words.append(try positional("a prompt query")) }
-            parsed = .action(.prompts(words.joined(separator: " ")), json: json)
+            if server != nil && words.isEmpty { throw CLIError("Give a prompt query with --server.", code: 2) }
+            parsed = .action(.prompts(words.joined(separator: " "), server: server), json: json)
         default:
             // Finder and Xcode can supply Cocoa defaults when launching the GUI.
             if command.hasPrefix("-psn_") || command.hasPrefix("-NS") || command.hasPrefix("-Apple") { return .app }

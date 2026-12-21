@@ -122,7 +122,7 @@ struct MCPServer {
         var control: Bool { self == .stop || self == .restart }
         var description: String {
             switch self {
-            case .list: "List local servers as JSON, optionally including other listeners and sampled CPU usage. Uses explicit 127.0.0.1 or [::1] URLs when another listener shares the port (such as AirPlay Receiver on 5000 or 7000)."
+            case .list: "List local servers with projectRoot, branch, worktree, saved workspaces and directoryMissing. Match the current checkout before reusing a URL. Optionally include other listeners and sampled CPU usage. Uses explicit 127.0.0.1 or [::1] URLs when another listener shares the port (such as AirPlay Receiver on 5000 or 7000)."
             case .port: "Check port availability and ownership, or find the next free port."
             case .probe: "Read the HTTP status, title and HTTPS indicator from a local server. Pass 127.0.0.1 or ::1 as host when a port is shared (such as AirPlay Receiver on 5000 or 7000) so localhost does not reach the other listener."
             case .logs: "Read the last lines of a server's recorded log (newest run if stopped) without terminal escapes."

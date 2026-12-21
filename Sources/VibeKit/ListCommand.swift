@@ -49,7 +49,14 @@ struct ListCommand {
             let managed = try ManagedRegistry(directory: support).load()
             let host = Network.lanAddress()
             let shared = Server.sharedPorts(in: everything)
-            return try .json(servers.map { Self.record($0, host: host, log: managed[$0.id]?.log, cpu: cpu, sharedPorts: shared, allServers: everything) })
+            let saved = (try? JSONDecoder().decode([Workspace].self, from: Data(contentsOf: support.appendingPathComponent("workspaces.json")))) ?? []
+            return try .json(servers.map { server in
+                var record = Self.record(server, host: host, log: managed[server.id]?.log, cpu: cpu,
+                                         sharedPorts: shared, allServers: everything)
+                record["workspaces"] = saved.filter { $0.members.contains { $0.matches(server) } }.map(\.name)
+                record["directoryMissing"] = !server.directoryExists
+                return record
+            })
         case .port(let port, let next):
             if next {
                 let found = try nextPort(from: port)
@@ -70,7 +77,7 @@ struct ListCommand {
             }
             return format == .text ? CommandOutput(text: message + "\n", exitCode: free ? 0 : 1)
                 : try .json(record, exitCode: free ? 0 : 1)
-        case .prompts(let query):
+        case .prompts(let query, let target):
             let file = support.appendingPathComponent("prompts.json")
             let now = Date()
             let prompts = PromptLibrary.search(try PromptLibrary.load(from: file), query: query, now: now)
@@ -80,7 +87,7 @@ struct ListCommand {
             }
             if !query.isEmpty, format != .mcp {
                 guard let first = prompts.first else { throw CLIError("No matching prompt.") }
-                let expanded = expandPrompt(first.text)
+                let expanded = try expandPrompt(first.text, target: target)
                 if format == .json { return try .json(record(first, text: expanded)) }
                 return CommandOutput(text: expanded)
             }
@@ -114,12 +121,13 @@ struct ListCommand {
         }
     }
 
-    private func expandPrompt(_ text: String) -> String {
+    private func expandPrompt(_ text: String, target: String?) throws -> String {
         let tokens = Set(PromptVariables.tokens(in: text))
-        guard !tokens.isEmpty else { return text }
         let needsServer = !tokens.isDisjoint(with: ["url", "port", "branch", "project"])
-        let allServers = needsServer ? scan(true, false) : []
-        let dev = allServers.filter { $0.category == .dev }.max(by: { $0.startDate < $1.startDate })
+        let allServers = needsServer || target != nil ? scan(true, false) : []
+        let candidates = allServers.filter { $0.category == .dev }
+        let dev = try target.map { try Self.resolve($0, servers: candidates) }
+            ?? candidates.max(by: { $0.startDate < $1.startDate })
         let url = dev.flatMap { server in
             server.ports.first.flatMap { server.localURL(for: $0, among: allServers) } ?? server.localURL
         }

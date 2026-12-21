@@ -4,6 +4,7 @@ import VibeKitCore
 enum Route: Equatable {
     case list
     case settings
+    case workspaces
     case logs(subtitle: String, url: URL)
     /// The prompt editor. `nil` writes a new prompt.
     case prompt(UUID?)
@@ -54,6 +55,8 @@ struct PanelRootView: View {
                                selectFirst: initial.selectFirst)
             case .list:
                 ServerListPage(store: store, tab: $tab, route: $route, onHeightChange: onHeightChange, close: close, initial: initial)
+            case .workspaces:
+                WorkspacePage(store: store, back: { route = .list }, onHeightChange: onHeightChange)
             case .settings:
                 SettingsPage(store: store, prompts: prompts, back: { route = .list }, onHeightChange: onHeightChange)
             case .logs(let subtitle, let url):
@@ -265,6 +268,8 @@ struct ServerListPage: View {
             if !query.isEmpty {
                 IconButton(symbol: "xmark.circle.fill", help: "Clear search", size: 22) { query = "" }
             }
+            IconButton(symbol: "square.stack.3d.up", help: "Workspaces") { route = .workspaces }
+                .keyboardShortcut("w", modifiers: [.command, .shift])
             TabSwitch(tab: $tab, fullKeyboardAccess: store.fullKeyboardAccess())
             IconButton(symbol: "gearshape", help: "Settings") { route = .settings }
         }
@@ -409,15 +414,14 @@ struct ServerListPage: View {
                 .padding(.bottom, 4)
             Text("No dev servers running")
                 .font(.system(size: 13, weight: .semibold))
-            Text("Start one in your terminal and it appears here automatically. Type a port above to check if it is free.")
+            Text("Start a server in Terminal or open a saved workspace. Type a port above to see who owns it.")
                 .font(Theme.metaFont)
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
                 .frame(maxWidth: 268)
             if !hasOtherContent {
                 HStack(spacing: 6) {
-                    PillButton(title: "Prompts", symbol: "text.bubble") { tab = .prompts }
-                        .help("Switch to saved coding-agent prompts (\(TabSwitch.switchKeyName(fullKeyboardAccess: store.fullKeyboardAccess())))")
+                    PillButton(title: "Workspaces", symbol: "square.stack.3d.up") { route = .workspaces }
                     PillButton(title: "CLI & Settings", symbol: "gearshape") { route = .settings }
                         .help("Install the vibekit CLI, pick your editor and terminal, or change shortcuts")
                 }

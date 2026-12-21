@@ -18,7 +18,7 @@ import sys
 TAGLINE = "Find and manage your local dev servers from the macOS menu bar."
 SUMMARY = (
     "Vibe Kit shows every dev server on your Mac with its project, branch and status, "
-    "and lets you open, restart or stop it from one panel. "
+    "and lets you save local servers and workers as a workspace. Start, stop or restart the group together. "
     "It also keeps your coding-agent prompts, and has a `vibekit` command line and an MCP server."
 )
 

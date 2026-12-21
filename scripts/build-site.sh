@@ -8,7 +8,7 @@ out="${1:-build/site}"
 rm -rf "$out"
 mkdir -p "$out/images"
 
-cp site/index.html site/404.html site/privacy.html site/terms.html site/styles.css site/robots.txt site/sitemap.xml site/llms.txt site/favicon.svg site/site.webmanifest "$out/"
+cp site/workspace-tour.mp4 site/index.html site/404.html site/privacy.html site/terms.html site/styles.css site/robots.txt site/sitemap.xml site/llms.txt site/favicon.svg site/site.webmanifest "$out/"
 # The page shows the .webp screenshots (about 10x smaller); og:image and JSON-LD keep the .png files.
 cp docs/images/*.png docs/images/*.webp "$out/images/"
 cp assets/icon.png "$out/images/icon.png"
