@@ -7,6 +7,8 @@ struct Workspace: Codable, Identifiable, Equatable {
         let entry: RecentServer
         let root: String?
         let worktree: String?
+        // The concrete binary found by a workspace Start after a runtime upgrade.
+        var recoveredExecutable: String?
         var id: String { entry.id }
 
         init?(_ server: Server) {
@@ -21,9 +23,11 @@ struct Workspace: Codable, Identifiable, Equatable {
         // Never adopt a different command just because it took over the same port or folder.
         func matches(_ server: Server) -> Bool {
             guard !server.isContainerControlled, server.category != .other,
-                  server.primaryPort == entry.port, var launch = server.launch else { return false }
-            launch.environment = nil
-            return launch == entry.launch && server.project?.root == root
+                  server.primaryPort == entry.port, let launch = server.launch else { return false }
+            let saved = entry.launch
+            return (launch.executable == saved.executable || launch.executable == recoveredExecutable)
+                && launch.arguments == saved.arguments && launch.directory == saved.directory
+                && launch.viaShell == saved.viaShell && server.project?.root == root
                 && server.project?.branch == entry.branch && server.project?.worktree == worktree
         }
 
@@ -37,7 +41,7 @@ struct Workspace: Codable, Identifiable, Equatable {
 
     let id: UUID
     let name: String
-    let members: [Member]
+    var members: [Member]
     let workers: [String]
 
     init(name: String, servers: [Server], workers: [String] = []) throws {
@@ -105,6 +109,8 @@ final class WorkspaceLibrary {
     private(set) var workers: [String: WorkspaceWorker] = [:]
     private(set) var busy = false
     private(set) var readError = false
+    // Scope by workspace as well as command. Two checkouts can use the same launch signature.
+    @ObservationIgnored private var environments: [UUID: [String: [String]]] = [:]
     private let directory: URL
 
     init(directory: URL) {
@@ -129,6 +135,13 @@ final class WorkspaceLibrary {
 
     func refresh() { workers = workers.filter { $0.value.running } }
 
+    func rememberEnvironment(of server: Server) {
+        guard let launch = server.launch else { return }
+        for workspace in saved where workspace.members.contains(where: { $0.matches(server) }) {
+            environments[workspace.id, default: [:]][launch.signature] = launch.environment
+        }
+    }
+
     func demo(_ examples: [Workspace]) {
         saved = examples
         workers = [:]
@@ -150,24 +163,36 @@ final class WorkspaceLibrary {
         }
         let remaining = saved.filter { $0.id != workspace.id }
         try write(remaining, "workspaces.json")
+        environments[workspace.id] = nil
         saved = remaining
     }
 
-    func perform(_ action: Workspace.Action, on workspace: Workspace, store: ServerStore) async throws {
-        guard !store.isDemo, !busy, !readError, saved.contains(workspace),
+    func perform(_ action: Workspace.Action, on selection: Workspace, store: ServerStore) async throws {
+        guard !store.isDemo, !busy, !readError, let index = saved.firstIndex(where: { $0.id == selection.id }),
               store.hasScanned, store.pending.isEmpty else { throw CLIError("Wait for the current operation to finish.") }
+        let workspace = saved[index]
         busy = true
         defer { busy = false }
         let env = action == .stop ? [] : await store.loadShellEnvironment()
         guard store.pending.isEmpty else { throw CLIError("A server is still changing.") }
         refresh()
         let plan = try workspace.plan(for: action, among: store.servers)
+        let captured = environments[workspace.id] ?? [:]
+        var prepared = workspace
         if action != .stop {
-            for member in workspace.members {
+            for (offset, member) in workspace.members.enumerated() {
                 let live = plan.running.first(where: member.matches)
                 if live != nil && action == .start { continue }
                 try member.checkCheckout()
-                _ = try ProcessControl.resolveCommand(member.entry.launch, environment: live?.launch?.environment ?? env)
+                let spec = live?.launch ?? member.entry.launch
+                let environment = live == nil ? captured[member.id] ?? env : spec.environment ?? env
+                let resolved = try ProcessControl.resolveCommand(spec, environment: environment)
+                if !spec.viaShell, resolved.executable != spec.executable {
+                    // proc_pidpath reports the target of a Homebrew symlink. Never use the
+                    // candidate listener's own PATH to decide which process we may stop.
+                    prepared.members[offset].recoveredExecutable =
+                        URL(fileURLWithPath: resolved.executable).resolvingSymlinksInPath().path
+                }
             }
             for path in workspace.workers where !Workspace.executable(path) {
                 throw CLIError("Check the executable for \((path as NSString).lastPathComponent).")
@@ -213,6 +238,12 @@ final class WorkspaceLibrary {
         guard store.pending.isEmpty, latest.running.map(\.id) == plan.running.map(\.id) else {
             throw CLIError("Servers changed while managing workers. Review the group and try again.")
         }
+        if prepared != workspace {
+            var updated = saved
+            updated[index] = prepared
+            try write(updated, "workspaces.json")
+            saved = updated
+        }
         for server in latest.running {
             switch action {
             case .stop: store.stop(server)
@@ -220,6 +251,6 @@ final class WorkspaceLibrary {
             case .start: break
             }
         }
-        for entry in latest.missing { store.start(entry) }
+        for entry in latest.missing { store.start(entry, environment: captured[entry.id] ?? env) }
     }
 }

@@ -118,6 +118,108 @@ final class WorkspaceTests: XCTestCase {
         XCTAssertFalse(ProcessControl.isAlive(pid))
     }
 
+    private func database(in folder: URL, executable: String, port: UInt16, pid: Int32,
+                          environment: [String]?) throws -> Server {
+        let spec = LaunchSpec(executable: executable, arguments: ["sleep", "60"], directory: folder.path,
+                              viaShell: false, environment: environment)
+        let started = try XCTUnwrap(LibProc.startDate(pid))
+        return Server(id: "\(pid)-\(Int(started.timeIntervalSince1970))", pid: pid, rootPid: pid, listenerPids: [pid],
+                      startDate: started, ports: [PortBinding(port: port, address: "127.0.0.1", isIPv6: false)],
+                      framework: .postgres, project: nil, processName: "sleep", executable: executable,
+                      command: "sleep 60", directory: folder.path, launch: spec)
+    }
+
+    func testWorkspaceDatabaseStopStartKeepsSessionEnvironment() async throws {
+        let dir = try temporary()
+        let store = ServerStore(settings: Settings(), persistenceDirectory: dir, logsDirectory: dir.appendingPathComponent("logs"))
+        store.liveScanning = false
+        store.readShellEnvironment = { ["PATH=/usr/bin:/bin"] }
+        let marker = "VK_TEST_DATA=workspace-only"
+        let tool = dir.appendingPathComponent("sleep")
+        try """
+        #!/bin/sh
+        if [ "$VK_TEST_DATA" = workspace-only ]; then echo present; else echo missing; fi
+        exec /bin/sleep "$1"
+        """.write(to: tool, atomically: true, encoding: .utf8)
+        try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: tool.path)
+        let process = Process()
+        process.executableURL = tool
+        process.standardOutput = FileHandle.nullDevice
+        process.arguments = ["60"]
+        process.environment = ["VK_TEST_DATA": "workspace-only", "PATH": "/bin"]
+        try process.run()
+        defer { if process.isRunning { process.terminate() } }
+        let server = try database(in: dir, executable: tool.path, port: freePort(), pid: process.processIdentifier,
+                                  environment: ["PATH=/bin", marker])
+        store.apply([server])
+        let workspace = try Workspace(name: "Database", servers: [server])
+        try store.workspaces.save(workspace)
+        try await store.workspaces.perform(.stop, on: workspace, store: store)
+        for _ in 0..<100 where process.isRunning { try await Task.sleep(for: .milliseconds(30)) }
+        XCTAssertFalse(process.isRunning)
+        store.apply([])
+        XCTAssertTrue(store.recents.isEmpty)
+        try await store.workspaces.perform(.start, on: workspace, store: store)
+        let record = try await spawned(in: dir)
+        defer { ProcessControl.forceKill(root: record.pid, started: record.started) }
+        let output = try await childOutput(record)
+        XCTAssertEqual(output, "present", "Workspace Start lost the database environment")
+        let data = try Data(contentsOf: dir.appendingPathComponent("workspaces.json"))
+        XCTAssertFalse(String(decoding: data, as: UTF8.self).contains(marker))
+    }
+
+    private func childOutput(_ record: ManagedProcess) async throws -> String {
+        for _ in 0..<100 {
+            let text = try String(contentsOf: record.log, encoding: .utf8)
+            if !text.isEmpty { return text.trimmingCharacters(in: .whitespacesAndNewlines) }
+            try await Task.sleep(for: .milliseconds(30))
+        }
+        throw CLIError("No output from workspace launch")
+    }
+
+    func testWorkspaceRecognizesOnlyTheRuntimeItResolved() async throws {
+        let dir = try temporary()
+        let store = ServerStore(settings: Settings(), persistenceDirectory: dir, logsDirectory: dir.appendingPathComponent("logs"))
+        store.liveScanning = false
+        try FileManager.default.createSymbolicLink(at: dir.appendingPathComponent("sleep"),
+                                                  withDestinationURL: URL(fileURLWithPath: "/bin/sleep"))
+        store.readShellEnvironment = { ["PATH=" + dir.path] }
+        store.apply([])
+        let port = freePort()
+        let original = try database(in: dir, executable: dir.appendingPathComponent("removed/sleep").path,
+                                    port: port, pid: getpid(), environment: nil)
+        let workspace = try Workspace(name: "Moved", servers: [original])
+        try store.workspaces.save(workspace)
+        try await store.workspaces.perform(.start, on: workspace, store: store)
+        let record = try await spawned(in: dir)
+        defer { ProcessControl.forceKill(root: record.pid, started: record.started) }
+        let actual = try XCTUnwrap(LibProc.executablePath(record.pid))
+        let live = try database(in: dir, executable: actual, port: port, pid: record.pid, environment: nil)
+        let unrelated = try database(in: dir, executable: "/different/sleep", port: port, pid: record.pid,
+                                     environment: ["PATH=/different"])
+        let reloaded = try XCTUnwrap(WorkspaceLibrary(directory: dir).saved.first)
+        XCTAssertThrowsError(try reloaded.plan(for: .stop, among: [unrelated]))
+        XCTAssertEqual(try reloaded.plan(for: .stop, among: [live]).running.map(\.id), [live.id])
+        store.apply([live])
+        try await store.workspaces.perform(.stop, on: workspace, store: store)
+        for _ in 0..<100 where ProcessControl.isAlive(record.pid) { try await Task.sleep(for: .milliseconds(30)) }
+        XCTAssertFalse(ProcessControl.isAlive(record.pid))
+    }
+
+    private func freePort() -> UInt16 {
+        var port: UInt16
+        repeat { port = .random(in: 41_000...49_000) } while !Network.isPortFree(port)
+        return port
+    }
+
+    private func spawned(in dir: URL) async throws -> ManagedProcess {
+        for _ in 0..<100 {
+            if let record = try ManagedRegistry(directory: dir).load().values.first { return record }
+            try await Task.sleep(for: .milliseconds(30))
+        }
+        throw CLIError("No workspace process registered")
+    }
+
     func testStartRestartStopRealStack() async throws {
         let dir = try temporary()
         let worker = dir.resolvingSymlinksInPath().appendingPathComponent("worker")

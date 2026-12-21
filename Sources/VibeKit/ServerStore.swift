@@ -354,8 +354,11 @@ final class ServerStore {
 
         // Dev servers that disappeared become "recently stopped", unless we are restarting them.
         let restarting = Set(pending.filter { $0.value == .restarting }.keys)
-        for gone in previous where gone.category == .dev && !ids.contains(gone.id) && !restarting.contains(gone.id) {
-            remember(gone, reason: pending[gone.id] == .stopping ? .stopped : .exited)
+        for gone in previous where !ids.contains(gone.id) {
+            workspaces.rememberEnvironment(of: gone)
+            if gone.category == .dev && !restarting.contains(gone.id) {
+                remember(gone, reason: pending[gone.id] == .stopping ? .stopped : .exited)
+            }
         }
         // A stopped server is back when its command runs again, or when the same project folder holds its port
         // again, for example after a restart with other flags or from another working directory.
@@ -719,11 +722,11 @@ final class ServerStore {
         }
     }
 
-    func start(_ recent: RecentServer) {
+    func start(_ recent: RecentServer, environment: [String]? = nil) {
         guard pending[recent.id] == nil else { return }
         pending[recent.id] = .starting
         schedule()
-        launchServer(recent.launch, environment: recentEnvironments[recent.id], entry: recent, pendingID: recent.id)
+        launchServer(recent.launch, environment: environment ?? recentEnvironments[recent.id], entry: recent, pendingID: recent.id)
     }
 
     func forget(_ recent: RecentServer) {
