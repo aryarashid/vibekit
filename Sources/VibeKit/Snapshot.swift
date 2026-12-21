@@ -30,6 +30,8 @@ enum Snapshot {
         var initial = PanelRootView.InitialState()
         initial.selectFirst = args.contains("--select")
         initial.expandFirst = args.contains("--expand")
+        if args.contains("--workspaces") { initial.route = .workspaces }
+        if demo && args.contains("--context-demo") { store.promptServerID = "ds-vite" }
         if args.contains("--settings") { initial.route = .settings }
         if args.contains("--prompts") { initial.tab = .prompts }
         if args.contains("--edit-prompt") { initial.route = .prompt(prompts.prompts.first?.id) }

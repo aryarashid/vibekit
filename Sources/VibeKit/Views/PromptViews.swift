@@ -153,6 +153,25 @@ struct PromptListPage: View {
             if !store.isDemo && store.settings.showsInstallLocationNotice {
                 InstallLocationBanner(settings: store.settings, onClose: close)
             }
+            if !store.devServers.isEmpty || store.promptServerID != nil {
+                HStack {
+                    Text("Context").foregroundStyle(.secondary)
+                    Spacer()
+                    Menu {
+                        Button("Automatic") { store.promptServerID = nil }
+                        ForEach(store.devServers) { server in
+                            Button(server.contextLabel) { store.promptServerID = server.id }
+                        }
+                    } label: {
+                        Text((store.promptServerID == nil ? "Auto · " : "") + (store.contextServer?.contextLabel ?? "Server stopped"))
+                            .lineLimit(1).truncationMode(.middle)
+                    }
+                    .menuStyle(.borderlessButton).fixedSize(horizontal: false, vertical: true)
+                    .accessibilityLabel("Choose prompt server")
+                }
+                .font(Theme.metaFont).padding(.horizontal, 14).padding(.vertical, 7)
+                Divider()
+            }
             if prompts.prompts.isEmpty {
                 emptyState
             } else if list.isEmpty {
@@ -329,7 +348,12 @@ struct PromptListPage: View {
 
     // MARK: Actions
 
-    private func expandedText(for prompt: Prompt) -> String {
+    private func expandedText(for prompt: Prompt) -> String? {
+        if store.promptServerID != nil, store.contextServer == nil,
+           PromptVariables.tokens(in: prompt.text).contains(where: { ["url", "port", "branch", "project"].contains($0) }) {
+            store.show(Toast(message: "Choose a running server for this prompt.", isError: true))
+            return nil
+        }
         let context = store.promptContext(clipboard: NSPasteboard.general.string(forType: .string))
         return PromptVariables.expand(prompt.text, context: context)
     }
@@ -338,7 +362,7 @@ struct PromptListPage: View {
     /// so it does not jump mid-flash, and closing the panel meanwhile still records the use.
     private func use(_ prompt: Prompt?) {
         guard let prompt else { return }
-        let expanded = expandedText(for: prompt)
+        guard let expanded = expandedText(for: prompt) else { return }
         if store.settings.pasteOnUse && PromptStore.canPaste {
             prompts.copyForPaste(expanded, restore: store.settings.restoreClipboardAfterPaste)
             prompts.recordUse(prompt.id)
@@ -365,7 +389,8 @@ struct PromptListPage: View {
     }
 
     private func copyOnly(_ prompt: Prompt) {
-        prompts.copy(prompt, expandedText: expandedText(for: prompt))
+        guard let text = expandedText(for: prompt) else { return }
+        prompts.copy(prompt, expandedText: text)
         store.show(Toast(message: "Copied \"\(prompt.displayTitle)\""))
     }
 

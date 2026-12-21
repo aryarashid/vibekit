@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Vibe Kit: Local dev server manager for the macOS menu bar</title>
-  <meta name="description" content="Find and manage local dev servers, databases, Docker containers, and agent prompts from the macOS menu bar. Native Swift, CLI, MCP server, free and MIT.">
+  <meta name="description" content="See which branch and coding agent owns each port. Save local dev servers as workspaces and restart a stack from the macOS menu bar. Free and open source.">
   <meta name="color-scheme" content="light dark">
   <meta name="theme-color" content="#f6f6fb" media="(prefers-color-scheme: light)">
   <meta name="theme-color" content="#0b0a12" media="(prefers-color-scheme: dark)">
@@ -16,7 +16,7 @@
   <meta property="og:locale" content="en_US">
   <meta property="og:url" content="https://aryarashid.github.io/vibekit/">
   <meta property="og:title" content="Vibe Kit: Local dev server manager for the macOS menu bar">
-  <meta property="og:description" content="Find and manage local dev servers, databases, Docker containers, and agent prompts from the macOS menu bar. Native Swift, CLI, MCP server, free and MIT.">
+  <meta property="og:description" content="See which branch and coding agent owns each port. Save local dev servers as workspaces and restart a stack from the macOS menu bar. Free and open source.">
   <meta property="og:image" content="https://aryarashid.github.io/vibekit/images/social-preview.png">
   <meta property="og:image:type" content="image/png">
   <meta property="og:image:width" content="1280">
@@ -24,7 +24,7 @@
   <meta property="og:image:alt" content="Vibe Kit menu bar panel showing local dev servers, port numbers, status lights, and live CPU traces">
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="Vibe Kit: Local dev server manager for the macOS menu bar">
-  <meta name="twitter:description" content="Find and manage local dev servers, databases, Docker containers, and agent prompts from the macOS menu bar. Native Swift, CLI, MCP server, free and MIT.">
+  <meta name="twitter:description" content="See which branch and coding agent owns each port. Save local dev servers as workspaces and restart a stack from the macOS menu bar. Free and open source.">
   <meta name="twitter:image" content="https://aryarashid.github.io/vibekit/images/social-preview.png">
   <meta name="twitter:image:alt" content="Vibe Kit menu bar panel showing local dev servers, port numbers, status lights, and live CPU traces">
   <script type="application/ld+json">
@@ -41,7 +41,7 @@
         "isPartOf": {
           "@id": "https://aryarashid.github.io/vibekit/#website"
         },
-        "dateModified": "2026-12-07"
+        "dateModified": "2026-12-21"
       },
       "description": "Find and manage your local dev servers from the macOS menu bar. Shows what is listening, which project and branch it belongs to, and lets you open, restart, or stop servers from one native Swift panel.",
       "inLanguage": "en",
@@ -57,12 +57,13 @@
       },
       "applicationCategory": "DeveloperApplication",
       "applicationSubCategory": "Local Dev Server Manager",
-      "softwareVersion": "1.4.17",
+      "softwareVersion": "1.5.0",
       "operatingSystem": "macOS",
       "softwareRequirements": "macOS 14 or later (Apple silicon and Intel)",
       "processorRequirements": "Apple silicon or Intel",
       "permissions": "Runs locally with no analytics. Optional Accessibility access for prompt pasting and optional administrator setup for lid-sleep helper.",
       "featureList": [
+        "Saves workspaces of local servers and background workers",
         "Discovers local dev servers, databases, and services directly via libproc",
         "Unpacks published Docker and OrbStack containers over the local Docker Unix socket",
         "Names servers by git repository, branch, worktree slug, and launcher app or agent",
@@ -208,11 +209,10 @@
             <span class="eyebrow-dot" aria-hidden="true"></span>
             <span>macOS 14+ · Apple silicon &amp; Intel · Free &amp; MIT</span>
           </div>
-          <h1 id="hero-title">Every dev server on your Mac, one click away in the menu bar.</h1>
+          <h1 id="hero-title">Which branch is running on port 3000?</h1>
           <p class="hero-lead">
-            For developers juggling several projects, terminals, or coding agents. Vibe Kit shows what is listening,
-            which project and branch it belongs to, and whether it is answering, so you can open, restart, or stop it
-            from one native Swift panel.
+            Vibe Kit maps local dev servers to Git worktrees and shows which coding agent launched them when known.
+            Open the right preview or restart a whole workspace from your Mac’s menu bar.
           </p>
           <div class="hero-cta">
             <a class="btn btn-primary btn-lg" data-download-cta href="https://github.com/aryarashid/vibekit/releases/latest/download/Vibe-Kit.dmg">
@@ -221,6 +221,7 @@
             <a class="btn btn-secondary btn-lg" href="https://github.com/aryarashid/vibekit">
               View source on GitHub
             </a>
+            <a class="meta-link" href="#demo">Watch the 15-second demo</a>
           </div>
           <div class="hero-brew">
             <code class="hero-brew-cmd">brew install --cask rubix-labs-hq/tap/vibekit</code>
@@ -250,7 +251,7 @@
             </div>
           </div>
           <div class="hero-meta">
-            <span>v1.4.17 · Signed and notarized · Automatic updates</span>
+            <span>v1.5.0 · Signed and notarized · Automatic updates</span>
             <a class="meta-link" href="#homebrew">Install with Homebrew</a>
             <a class="meta-link" href="https://github.com/aryarashid/vibekit/releases/latest">Release notes &amp; assets</a>
           </div>
@@ -297,11 +298,18 @@
     <section class="section" id="features" aria-labelledby="features-title">
       <div class="wrap">
         <div class="section-head">
-          <h2 id="features-title">Built for multi-project workflows</h2>
+          <h2 id="features-title">Keep each project together</h2>
           <p class="section-lead">
-            Open the panel, find the port in under two seconds, and open, restart, or stop servers without noticing Vibe Kit in Activity Monitor.
+            Pick your frontend, API and local database, then save them as a workspace. Add a worker script if you need one. Start, stop or restart the group from the same panel.
           </p>
         </div>
+
+        <figure class="workspace-demo" id="demo">
+          <video controls playsinline preload="none" poster="./images/workspace-tour.webp" width="1440" height="900" aria-label="Vibe Kit workspace walkthrough with sample projects" aria-describedby="demo-caption">
+            <source src="./workspace-tour.mp4" type="video/mp4">
+          </video>
+          <figcaption class="shot-caption" id="demo-caption">Sample projects in Vibe Kit. Find a port, open the stack icon to group servers, then choose a server under Prompts to use its URL and branch.</figcaption>
+        </figure>
 
         <div class="feature-grid">
           <article class="card">
@@ -473,8 +481,8 @@
               <span>Press <kbd>↩</kbd> or <kbd>⌘1</kbd> to <kbd>⌘9</kbd> to copy, or paste into the front app and restore your clipboard.</span>
             </li>
             <li>
-              <strong>Live context variables</strong>
-              <span>Fill <code>{{url}}</code>, <code>{{port}}</code>, <code>{{branch}}</code>, <code>{{project}}</code>, and <code>{{clipboard}}</code> from your active server.</span>
+              <strong>Choose a server for your prompt</strong>
+              <span>Pick the server that supplies <code>{{url}}</code>, <code>{{port}}</code>, <code>{{branch}}</code> and <code>{{project}}</code>. Use <code>{{clipboard}}</code> to include copied text.</span>
             </li>
             <li>
               <strong>Best ones float up</strong>
@@ -490,7 +498,7 @@
             <div class="shot-frame">
               <picture>
                 <source media="(prefers-color-scheme: dark)" srcset="./images/prompts-dark.webp">
-                <img src="./images/prompts-light.webp" width="1808" height="1134" loading="lazy" alt="Vibe Kit Prompts tab listing pinned and most-used prompts next to the prompt editor">
+                <img src="./images/prompts-light.webp" width="1808" height="1196" loading="lazy" alt="Vibe Kit Prompts tab listing pinned and most-used prompts next to the prompt editor">
               </picture>
             </div>
             <figcaption class="shot-caption">Pinned and most-used prompts beside the inline editor with context variable hints.</figcaption>
@@ -560,7 +568,7 @@ vibekit prompt review       <span class="code-comment"># expand saved prompt</sp
     <section class="section" id="install" aria-labelledby="install-title">
       <div class="wrap">
         <div class="section-head">
-          <h2 id="install-title">Install in seconds</h2>
+          <h2 id="install-title">Install Vibe Kit on your Mac</h2>
           <p class="section-lead">Requires macOS 14 or later. Signed and notarized for Apple silicon and Intel.</p>
         </div>
 
@@ -574,7 +582,7 @@ vibekit prompt review       <span class="code-comment"># expand saved prompt</sp
             </ol>
             <div class="hero-cta">
               <a class="btn btn-primary btn-lg" href="https://github.com/aryarashid/vibekit/releases/latest/download/Vibe-Kit.dmg">
-                Download Vibe Kit 1.4.17 (.dmg)
+                Download Vibe Kit 1.5.0 (.dmg)
               </a>
               <a class="btn btn-secondary btn-lg" href="https://github.com/aryarashid/vibekit#troubleshooting">
                 Read troubleshooting
@@ -582,7 +590,7 @@ vibekit prompt review       <span class="code-comment"># expand saved prompt</sp
             </div>
             <div class="install-meta">
               <span>Universal binary (Apple silicon &amp; Intel) · SHA-256 checksums on GitHub</span>
-              <a class="meta-link" href="https://github.com/aryarashid/vibekit/releases/latest">All v1.4.17 assets</a>
+              <a class="meta-link" href="https://github.com/aryarashid/vibekit/releases/latest">All v1.5.0 assets</a>
             </div>
           </div>
 
@@ -628,7 +636,7 @@ cd vibekit
         <div class="section-head">
           <h2 id="faq-title">Frequently asked questions</h2>
           <p class="section-lead">
-            Privacy, permissions, performance, and workflow details verified directly against Vibe Kit 1.4.17.
+            How Vibe Kit 1.5.0 handles your data, permissions and running servers.
           </p>
         </div>
 

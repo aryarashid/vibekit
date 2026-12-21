@@ -1,8 +1,8 @@
 # Vibe Kit
 
-**Find and manage your local dev servers from the macOS menu bar.**
+**Manage local dev servers by project and worktree from the macOS menu bar.**
 
-For developers juggling several projects, terminals or coding agents, Vibe Kit shows what's listening, which project and branch it belongs to, and whether it's responding. Open a server in your browser, restart it or stop it from the same panel.
+Two coding agents started two copies of the same app. Which one is on port 3000? Vibe Kit shows the branch, worktree and launcher behind each port. Open the right preview, restart its stack or give a prompt the URL of that exact server.
 
 It also includes:
 
@@ -65,6 +65,18 @@ This builds the app, signs it ad hoc, installs it in `/Applications` (or `~/Appl
 
 _The screenshots use demo data._
 
+## Workspaces
+
+Open **Workspaces** with the stack icon on the Servers tab or ⇧⌘W. Start your frontend, API and local database as usual. Give the workspace a name, check the processes you want, then choose **Save workspace**. The list groups processes by checkout and shows the branch and linked worktree.
+
+- **Start** runs missing members. **Restart** relaunches running members and starts missing ones. **Stop** stops matching processes. Confirm the group action in the panel. The members run independently, with no dependency ordering or automatic rollback.
+- Only local processes with recoverable launch commands qualify. Keep Docker, OrbStack and system-managed services in their own managers. For a database, the panel sends its main process SIGTERM and gives it up to 15 seconds to exit before reporting failure.
+- For a worker without a port, enter an absolute path to a trusted executable script under **Background workers**, one per line. Each runs in its own directory and should stay in the foreground. Worker output goes to `~/Library/Application Support/VibeKit/WorkerLogs`.
+- Commands, arguments, folders, worker paths and ports are saved locally in `workspaces.json` under Vibe Kit's Application Support folder. Leave out commands with credentials in their arguments. Environment variables stay in memory.
+- Check **Review these servers** for missing working folders and servers Vibe Kit saw detach from a coding agent. Review them manually. Vibe Kit never stops them just because the agent disappeared.
+
+[Watch the short demo with sample projects](https://aryarashid.github.io/vibekit/#demo)
+
 ## What it does
 
 <p align="center">
@@ -116,7 +128,7 @@ The **V** in the panel header shows the worst light across all dev servers, and 
 The panel's second tab keeps the prompts you send to coding agents again and again. Press **Tab** in the panel to switch to it, or **⌃⌥⌘P** from anywhere.
 
 - **Fast copy or paste.** Press ↩, or ⌘1 to ⌘9, to copy a prompt. Turn on **Paste into the front app when picking a prompt** in Settings and Vibe Kit pastes it for you when the panel closes. By default it then puts your previous clipboard back (**Restore clipboard after pasting**). Pasting needs Accessibility access, which macOS asks for the first time.
-- **Context variables.** Prompts can include `{{url}}`, `{{port}}`, `{{branch}}`, `{{project}}` and `{{clipboard}}`. Vibe Kit fills them from your active dev server (preferring a failing one) and your clipboard right when you use the prompt.
+- **Context variables.** Prompts can include `{{url}}`, `{{port}}`, `{{branch}}`, `{{project}}` and `{{clipboard}}`. Use **Context** to choose a running dev server. Automatic mode prefers a failing server, then the newest one. If your selection stops, select a new server or switch back to Automatic.
 - **Your best ones float up.** Pin the ones you always want on top. The rest are ordered by how often and how recently you used them, and the bar on the left of each row shows it.
 - **Save from anywhere.** Select text in any app, then right-click and choose **Services › Add to Vibe Kit**. Or press **New**, or save what is on the clipboard.
 - **A file you own.** Prompts live in `~/Library/Application Support/VibeKit/prompts.json`, readable and sorted, so you can edit it by hand or keep it in your dotfiles. Changes made outside Vibe Kit show up the next time the panel opens.
@@ -217,7 +229,7 @@ vibekit port --next <N> [--json]                     # find the next free port s
 vibekit stop <target> [--json]                       # stop by port, PID, or project/title (exit 2 if ambiguous)
 vibekit restart <target> [--json]                    # restart in a detached session and capture logs (exit 2 if ambiguous)
 vibekit logs <target> [--tail N]                     # print the last N clean log lines (default 50; exit 2 if ambiguous)
-vibekit prompt [query] [--json]                      # list prompts, or expand and print the best match
+vibekit prompt [query] [--server <target>] [--json]                      # list prompts, or expand and print the best match
 vibekit --toggle [servers|prompts] [--query <text>]  # open or filter the running panel (Raycast, Alfred, scripts)
 vibekit --mcp [--allow-control]                      # stdio MCP server for coding agents
 vibekit --bench [sec] [--open]                       # measure scan cost (default 40 s)
@@ -233,7 +245,7 @@ vibekit --help, -h                                   # print every command
 - **Restarts & crash logs.** `restart` (and MCP `restart_server`) returns as soon as the new server opens a port, or after 10 seconds if it is still starting. If the new server exits before listening, the command fails (exit 1 on the CLI, `{"error": ...}` with `--json`, `isError: true` over MCP) with its exit code, log file path, and last 5 lines of output. The crash log stays readable with `vibekit logs <port>` (or `read_server_logs`) for 24 hours. A launcher that forks into the background and exits (`mongod --fork`, `memcached -d`) counts as restarted once the port is held again. `logs` then reads the forked server's output by port or PID, and `--json` reports the running PID.
 - **Automatic cleanup.** Each CLI or MCP restart drops expired headless entries (no longer running and either older than 24 hours or missing their log file) from `managed.json` while leaving running servers and panel-owned entries intact, and prunes unreferenced logs in `~/Library/Logs/VibeKit` by the panel's rule (keeping at most the newest 50 logs under 30 days old, plus every log referenced by the registry or Recently Stopped; pruning is skipped if `recents.json` cannot be read).
 - **Reading logs.** `logs` reads output from servers Vibe Kit started or restarted (including stopped or crashed ones) and strips terminal escape sequences. If a stopped server has multiple recorded logs sharing the same project folder and port, `logs` and `read_server_logs` return the most recently modified log, while matches across different folders or ports stay ambiguous (exit 2 on the CLI, `isError: true` over MCP).
-- **Prompt expansion.** `prompt <query>` expands `{{url}}`, `{{port}}`, `{{branch}}`, `{{project}}` and `{{clipboard}}` using the most recently started dev server and your clipboard.
+- **Prompt expansion.** `prompt <query>` expands `{{url}}`, `{{port}}`, `{{branch}}`, `{{project}}` and `{{clipboard}}` using the most recently started dev server and your clipboard. Use `vibekit prompt review --server 5173` to select a port, PID or project explicitly. Ambiguous targets fail with exit 2.
 
 ### MCP tools
 
@@ -241,7 +253,7 @@ With `--mcp`, coding agents (Claude Code, Codex, Cursor and others) can call Vib
 
 | Tool | Arguments | What it does |
 | --- | --- | --- |
-| `list_servers` | `include_other` (bool), `include_cpu` (bool) | List local servers as JSON, optionally including Other Listeners and sampled CPU. Uses explicit `127.0.0.1` or `[::1]` URLs when another listener shares the port (such as AirPlay Receiver on 5000 or 7000). |
+| `list_servers` | `include_other` (bool), `include_cpu` (bool) | List local servers as JSON with saved workspace names (`workspaces`) and a `directoryMissing` flag, optionally including Other Listeners and sampled CPU. Uses explicit `127.0.0.1` or `[::1]` URLs when another listener shares the port (such as AirPlay Receiver on 5000 or 7000). |
 | `check_port` | `port` (int, required), `next_free` (bool) | Check port availability and owner, or find the next free port. |
 | `probe_server` | `port` (int, required), `host` (string, default `localhost`) | Read HTTP status, page title and HTTPS flag from a local host. Pass `127.0.0.1` or `::1` on shared ports (such as AirPlay Receiver on 5000 or 7000) so `localhost` does not reach the other listener. Refuses remote hosts. |
 | `read_server_logs` | `target` (string, required), `tail_lines` (int, default `50`) | Read the last clean log lines of a server Vibe Kit started or restarted (newest run if stopped). |

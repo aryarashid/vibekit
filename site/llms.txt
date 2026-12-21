@@ -1,10 +1,10 @@
 # Vibe Kit
 
-> Find and manage your local dev servers from the macOS menu bar. Native Swift, tiny, free, and open source (MIT).
+> Find and manage your local dev servers from the macOS menu bar. Save local processes and worker scripts in workspaces, inspect Git worktrees and select a server for prompt variables. Free and open source (MIT).
 
 - Website: https://aryarashid.github.io/vibekit/
 - GitHub repository: https://github.com/aryarashid/vibekit
-- Latest version: 1.4.17
+- Latest version: 1.5.0
 - Latest macOS download (DMG, signed and notarized, Apple silicon and Intel): https://github.com/aryarashid/vibekit/releases/latest/download/Vibe-Kit.dmg
 - Homebrew: `brew install --cask rubix-labs-hq/tap/vibekit`
 - Latest release notes: https://github.com/aryarashid/vibekit/releases/latest
